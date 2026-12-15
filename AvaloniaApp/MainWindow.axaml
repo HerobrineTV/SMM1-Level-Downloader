@@ -84,7 +84,13 @@
         <Grid RowDefinitions="Auto,*" Margin="0,12,0,0">
           <Border Classes="panel" Grid.Row="0">
             <StackPanel Spacing="10">
-              <TextBlock x:Name="SearchCoursesTitle" Text="Search Courses" Classes="sectionTitle" />
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock x:Name="SearchCoursesTitle" Text="Search Courses" Classes="sectionTitle" VerticalAlignment="Center" />
+                <ToggleButton x:Name="SearchFilterToggleButton"
+                              Grid.Column="1"
+                              Content="Filter"
+                              IsCheckedChanged="SearchFilterToggleButton_OnChanged" />
+              </Grid>
               <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                 <TextBox x:Name="SearchTextBox"
                          Watermark="Level name, level ID, creator name or creator ID" />
@@ -97,7 +103,7 @@
                 <CheckBox x:Name="SearchCreatorNameCheckBox" Content="Creator Name" />
                 <CheckBox x:Name="SearchCreatorIdCheckBox" Content="Creator ID" />
               </WrapPanel>
-              <WrapPanel ItemSpacing="8" LineSpacing="6">
+              <WrapPanel x:Name="SearchFilterPanel" ItemSpacing="8" LineSpacing="6" IsVisible="False">
                 <TextBox x:Name="FilterMinStarsTextBox" Width="120" Watermark="Min Stars" />
                 <TextBox x:Name="FilterMinClearRateTextBox" Width="140" Watermark="Min Clear Rate %" />
                 <TextBox x:Name="FilterMaxClearRateTextBox" Width="140" Watermark="Max Clear Rate %" />

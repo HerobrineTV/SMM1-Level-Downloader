@@ -2615,8 +2615,25 @@ public sealed partial class MainWindow : Window
         FilterMaxClearRateTextBox.Text = filters.MaxClearRate?.ToString("0.##", CultureInfo.InvariantCulture) ?? "";
         SelectComboBoxItemByTag(SearchOrderByComboBox, filters.OrderBy);
         SelectComboBoxItemByTag(SearchOrderDirectionComboBox, filters.OrderDirection);
+        UpdateSearchFilterButton();
     }
 
+    private void SearchFilterToggleButton_OnChanged(object? sender, RoutedEventArgs e)
+    {
+        SearchFilterPanel.IsVisible = SearchFilterToggleButton.IsChecked == true;
+        UpdateSearchFilterButton();
+    }
+
+    /// <summary>"Filter" plus the number of active filters, so hidden filters are not forgotten.</summary>
+    private void UpdateSearchFilterButton()
+    {
+        var filters = ReadSearchFiltersFromUi();
+        var active = (filters.MinStars.HasValue ? 1 : 0) +
+                     (filters.MinClearRate.HasValue ? 1 : 0) +
+                     (filters.MaxClearRate.HasValue ? 1 : 0) +
+                     (filters.OrderBy != "entry" || filters.OrderDirection != "desc" ? 1 : 0);
+        SearchFilterToggleButton.Content = active > 0 ? $"{T("Filter")} ({active})" : T("Filter");
+    }
     private SearchFilters ReadSearchFiltersFromUi()
     {
         var minStars = ParseFilterNumber(FilterMinStarsTextBox.Text, 0, int.MaxValue);
@@ -2674,6 +2691,7 @@ public sealed partial class MainWindow : Window
         SearchCreatorNameCheckBox.Content = T("CreatorName");
         SearchCreatorIdCheckBox.Content = T("CreatorId");
         FilterMinStarsTextBox.Watermark = T("FilterMinStars");
+        UpdateSearchFilterButton();
         FilterMinClearRateTextBox.Watermark = T("FilterMinClearRate");
         FilterMaxClearRateTextBox.Watermark = T("FilterMaxClearRate");
         OrderByNewestItem.Content = T("OrderByNewest");
@@ -4778,6 +4796,7 @@ public sealed partial class MainWindow : Window
         ["LevelId"] = "Level ID",
         ["CreatorName"] = "Creator Name",
         ["CreatorId"] = "Creator ID",
+        ["Filter"] = "Filter",
         ["FilterMinStars"] = "Min Stars",
         ["FilterMinClearRate"] = "Min Clear Rate %",
         ["FilterMaxClearRate"] = "Max Clear Rate %",
@@ -5009,6 +5028,7 @@ public sealed partial class MainWindow : Window
         ["LevelId"] = "Level-ID",
         ["CreatorName"] = "Erstellername",
         ["CreatorId"] = "Ersteller-ID",
+        ["Filter"] = "Filter",
         ["FilterMinStars"] = "Min. Sterne",
         ["FilterMinClearRate"] = "Min. Clear-Rate %",
         ["FilterMaxClearRate"] = "Max. Clear-Rate %",
