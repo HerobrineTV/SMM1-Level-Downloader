@@ -43,6 +43,9 @@ public sealed partial class MainWindow : Window
     private readonly ObservableCollection<object> _searchResults = [];
     private readonly LoadMoreSearchResultsItem _loadMoreSearchResultsItem = new();
     private readonly ObservableCollection<LevelInfo> _profileLevels = [];
+    private readonly ObservableCollection<LevelInfo> _profileWorldRecordLevels = [];
+    private string? _profileWorldRecordsLoadedFor;
+    private bool _profileShowingWorldRecords;
     private readonly ObservableCollection<SavedLevelNode> _savedNodes = [];
     private readonly ObservableCollection<SavedLevelNode> _cemuNodes = [];
     private readonly ObservableCollection<LevelInfo> _cemuReplaceResults = [];
@@ -106,6 +109,7 @@ public sealed partial class MainWindow : Window
         ProfileLevelsListBox.ItemsSource = _profileLevels;
         SavedLevelsTreeView.ItemsSource = _savedNodes;
         SavedStyleFilterBar.FilterChanged += (_, _) => ApplySavedFilter();
+        _themeService.Register(RootThemeScope);
         _themeService.Register(SavedThemeScope);
         _themeService.Register(OverlayThemeScope);
         CemuLevelsItemsControl.ItemsSource = _cemuNodes;
@@ -129,10 +133,55 @@ public sealed partial class MainWindow : Window
         _settings = _store.LoadSettings();
         EnsureStartupCourseSounds();
         InitializeDataBackedUi();
+        Dispatcher.UIThread.Post(PrewarmTabs, DispatcherPriority.Background);
         ResetPrereleaseWarningOptOutIfStableRelease();
         await ShowPrereleaseWarningIfNeededAsync();
     }
 
+    /// <summary>
+    /// Builds every tab (and its dropdown lists) once in the background right after startup, so the
+    /// first visit doesn't stall. All of it runs inside one dispatcher job, so no frame is drawn in
+    /// between and the user never sees the tabs switch.
+    /// </summary>
+    private void PrewarmTabs()
+    {
+        if (!MainTabs.IsVisible)
+        {
+            return;
+        }
+
+        var original = MainTabs.SelectedItem;
+        try
+        {
+            foreach (var tab in MainTabs.Items.OfType<TabItem>())
+            {
+                if (ReferenceEquals(tab, original))
+                {
+                    continue;
+                }
+
+                MainTabs.SelectedItem = tab;
+                UpdateLayout();
+                PrewarmDropDowns(tab);
+            }
+        }
+        finally
+        {
+            MainTabs.SelectedItem = original;
+            UpdateLayout();
+        }
+    }
+
+    /// <summary>Opens and closes every dropdown of a tab once, so its item list is built ahead of time.</summary>
+    private void PrewarmDropDowns(Control root)
+    {
+        foreach (var comboBox in root.GetVisualDescendants().OfType<ComboBox>().Where(box => box.IsEffectivelyVisible && box.ItemCount > 0).ToList())
+        {
+            comboBox.IsDropDownOpen = true;
+            UpdateLayout();
+            comboBox.IsDropDownOpen = false;
+        }
+    }
     private void EnsureStartupCourseSounds()
     {
         try
@@ -232,57 +281,15 @@ public sealed partial class MainWindow : Window
 
     private Task ShowLegacyDataMigrationPromptAsync()
     {
-        var dialog = new Window
-        {
-            Title = "Data Migration",
-            Width = 460,
-            SizeToContent = SizeToContent.Height,
-            CanResize = false,
-            Background = Brushes.Transparent,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new Border
-            {
-                Background = new SolidColorBrush(Color.Parse("#FFF1AE")),
-                BorderBrush = new SolidColorBrush(Color.Parse("#7B4A20")),
-                BorderThickness = new Thickness(2),
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(18),
-                Child = new StackPanel
-                {
-                    Spacing = 16,
-                    Children =
-                    {
-                        new TextBlock
-                        {
-                            Text = "Old Data Path Detected! Migrating the Data now!",
-                            TextWrapping = TextWrapping.Wrap,
-                            Foreground = new SolidColorBrush(Color.Parse("#2B1605"))
-                        },
-                        new Button
-                        {
-                            Content = "OK",
-                            HorizontalAlignment = HorizontalAlignment.Right,
-                            MinWidth = 90,
-                            Padding = new Thickness(13, 8),
-                            Background = new SolidColorBrush(Color.Parse("#F9C74F")),
-                            Foreground = new SolidColorBrush(Color.Parse("#2B1605")),
-                            BorderBrush = new SolidColorBrush(Color.Parse("#8F4F17")),
-                            BorderThickness = new Thickness(2),
-                            CornerRadius = new CornerRadius(5)
-                        }
-                    }
-                }
-            }
-        };
-
-        if (dialog.Content is Border { Child: StackPanel panel } && panel.Children[^1] is Button okButton)
-        {
-            okButton.Click += (_, _) => dialog.Close();
-        }
-
+        var okButton = new Button { Content = "OK" };
+        var dialog = DsDialog.Create(
+            "Data Migration",
+            460,
+            [DsDialog.Text("Old Data Path Detected! Migrating the Data now!")],
+            okButton);
+        okButton.Click += (_, _) => dialog.Close();
         return dialog.ShowDialog(this);
     }
-
     private async Task ShowPrereleaseWarningIfNeededAsync()
     {
         var warningTextKeys = GetReleaseWarningTextKeys();
@@ -291,65 +298,13 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var dontShowAgainCheckBox = new CheckBox
-        {
-            Content = T("DontShowAgain"),
-            Foreground = new SolidColorBrush(Color.Parse("#2B1605"))
-        };
-
-        var okButton = new Button
-        {
-            Content = T("Ok"),
-            MinWidth = 90,
-            Padding = new Thickness(13, 8),
-            Background = new SolidColorBrush(Color.Parse("#F9C74F")),
-            Foreground = new SolidColorBrush(Color.Parse("#2B1605")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#8F4F17")),
-            BorderThickness = new Thickness(2),
-            CornerRadius = new CornerRadius(5),
-            HorizontalAlignment = HorizontalAlignment.Right
-        };
-
-        var dialog = new Window
-        {
-            Title = T(warningTextKeys.Value.TitleKey),
-            Width = 520,
-            SizeToContent = SizeToContent.Height,
-            CanResize = false,
-            Background = Brushes.Transparent,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new Border
-            {
-                Background = new SolidColorBrush(Color.Parse("#FFF8D6")),
-                BorderBrush = new SolidColorBrush(Color.Parse("#8F4F17")),
-                BorderThickness = new Thickness(2),
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(18),
-                Child = new StackPanel
-                {
-                    Spacing = 12,
-                    Children =
-                    {
-                        new TextBlock
-                        {
-                            Text = T(warningTextKeys.Value.TitleKey),
-                            FontSize = 18,
-                            FontWeight = FontWeight.Bold,
-                            Foreground = new SolidColorBrush(Color.Parse("#2B1605"))
-                        },
-                        new TextBlock
-                        {
-                            Text = T(warningTextKeys.Value.MessageKey),
-                            TextWrapping = TextWrapping.Wrap,
-                            Foreground = new SolidColorBrush(Color.Parse("#2B1605"))
-                        },
-                        dontShowAgainCheckBox,
-                        okButton
-                    }
-                }
-            }
-        };
-
+        var dontShowAgainCheckBox = new CheckBox { Content = T("DontShowAgain") };
+        var okButton = new Button { Content = T("Ok") };
+        var dialog = DsDialog.Create(
+            T(warningTextKeys.Value.TitleKey),
+            520,
+            [DsDialog.Text(T(warningTextKeys.Value.MessageKey)), dontShowAgainCheckBox],
+            okButton);
         okButton.Click += (_, _) => dialog.Close(dontShowAgainCheckBox.IsChecked == true);
         var hideWarning = await dialog.ShowDialog<bool>(this);
         if (hideWarning)
@@ -387,66 +342,9 @@ public sealed partial class MainWindow : Window
 
     private async Task<bool> ShowConfirmDialogAsync(string title, string message, string confirmText, string cancelText)
     {
-        var confirmButton = new Button
-        {
-            Content = confirmText,
-            MinWidth = 90,
-            Padding = new Thickness(13, 8),
-            Background = new SolidColorBrush(Color.Parse("#F9C74F")),
-            Foreground = new SolidColorBrush(Color.Parse("#2B1605")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#8F4F17")),
-            BorderThickness = new Thickness(2),
-            CornerRadius = new CornerRadius(5)
-        };
-        var cancelButton = new Button
-        {
-            Content = cancelText,
-            MinWidth = 90,
-            Padding = new Thickness(13, 8),
-            Background = new SolidColorBrush(Color.Parse("#FFF8D6")),
-            Foreground = new SolidColorBrush(Color.Parse("#2B1605")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#8F4F17")),
-            BorderThickness = new Thickness(2),
-            CornerRadius = new CornerRadius(5)
-        };
-        var dialog = new Window
-        {
-            Title = title,
-            Width = 500,
-            SizeToContent = SizeToContent.Height,
-            CanResize = false,
-            Background = Brushes.Transparent,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new Border
-            {
-                Background = new SolidColorBrush(Color.Parse("#FFF1AE")),
-                BorderBrush = new SolidColorBrush(Color.Parse("#7B4A20")),
-                BorderThickness = new Thickness(2),
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(18),
-                Child = new StackPanel
-                {
-                    Spacing = 16,
-                    Children =
-                    {
-                        new TextBlock
-                        {
-                            Text = message,
-                            TextWrapping = TextWrapping.Wrap,
-                            Foreground = new SolidColorBrush(Color.Parse("#2B1605"))
-                        },
-                        new StackPanel
-                        {
-                            Orientation = Orientation.Horizontal,
-                            HorizontalAlignment = HorizontalAlignment.Right,
-                            Spacing = 8,
-                            Children = { cancelButton, confirmButton }
-                        }
-                    }
-                }
-            }
-        };
-
+        var cancelButton = new Button { Content = cancelText };
+        var confirmButton = new Button { Content = confirmText };
+        var dialog = DsDialog.Create(title, 500, [DsDialog.Text(message)], cancelButton, confirmButton);
         cancelButton.Click += (_, _) => dialog.Close(false);
         confirmButton.Click += (_, _) => dialog.Close(true);
         return await dialog.ShowDialog<bool>(this);
@@ -648,6 +546,9 @@ public sealed partial class MainWindow : Window
             ProfileSummaryText.Text = $"Loading levels for {userName}...";
             ResetProfileStats();
             _profileLevels.Clear();
+            _profileWorldRecordLevels.Clear();
+            _profileWorldRecordsLoadedFor = null;
+            ShowProfileLevelList(worldRecords: false);
 
             var existingIds = new HashSet<long>();
             var page = 1;
@@ -684,6 +585,100 @@ public sealed partial class MainWindow : Window
         });
     }
 
+    private void ProfileCreatedTabButton_OnClick(object? sender, RoutedEventArgs e) =>
+        ShowProfileLevelList(worldRecords: false);
+
+    private async void ProfileWorldRecordsTabButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        ShowProfileLevelList(worldRecords: true);
+        await LoadProfileWorldRecordsAsync();
+    }
+
+    /// <summary>Switches the profile list between "Levels Created" and "World Record at".</summary>
+    private void ShowProfileLevelList(bool worldRecords)
+    {
+        _profileShowingWorldRecords = worldRecords;
+        ProfileCreatedTabButton.Classes.Set("dsPrimary", !worldRecords);
+        ProfileWorldRecordsTabButton.Classes.Set("dsPrimary", worldRecords);
+        ProfileLevelsListBox.SelectedItem = null;
+        ProfileLevelsListBox.ItemsSource = worldRecords ? _profileWorldRecordLevels : _profileLevels;
+        UpdateProfileSummary();
+    }
+
+    private void UpdateProfileSummary(string? overrideText = null)
+    {
+        if (overrideText != null)
+        {
+            ProfileSummaryText.Text = overrideText;
+            return;
+        }
+
+        var userName = _currentProfileUserName;
+        ProfileSummaryText.Text = _profileShowingWorldRecords
+            ? _profileWorldRecordsLoadedFor == userName
+                ? _profileWorldRecordLevels.Count == 0
+                    ? $"{userName} holds no world records in the archive."
+                    : $"{userName}: world record on {_profileWorldRecordLevels.Count} level(s)."
+                : $"Loading world records for {userName}..."
+            : _profileLevels.Count == 0
+                ? $"No levels found for {userName}."
+                : $"{userName}: {_profileLevels.Count} level(s) loaded.";
+    }
+
+    /// <summary>Loads the world records of the open profile once, on the first visit of that tab.</summary>
+    private async Task LoadProfileWorldRecordsAsync()
+    {
+        var userName = _currentProfileUserName;
+        if (string.IsNullOrWhiteSpace(userName) || _profileWorldRecordsLoadedFor == userName)
+        {
+            return;
+        }
+
+        await RunSafeAsync(async token =>
+        {
+            SetBusy($"Loading world records for {userName}...");
+            _profileWorldRecordLevels.Clear();
+            UpdateProfileSummary();
+            var existingIds = new HashSet<long>();
+            for (var page = 1; page < 500; page++)
+            {
+                var results = await _apiClient.SearchWorldRecordsAsync(_settings, userName, page, token);
+                if (results == null)
+                {
+                    UpdateProfileSummary("World records need the new /worldRecords endpoint on the API server.");
+                    SetStatus("API endpoint /worldRecords is not available yet.");
+                    return;
+                }
+
+                if (_currentProfileUserName != userName)
+                {
+                    return;
+                }
+
+                var added = 0;
+                foreach (var level in results.Where(level => existingIds.Add(level.LevelId)))
+                {
+                    MarkDownloadState(level);
+                    _profileWorldRecordLevels.Add(level);
+                    _ = LoadProfileLevelMiiImagesAsync(level);
+                    added++;
+                }
+
+                if (results.Count < 20 || added == 0)
+                {
+                    break;
+                }
+            }
+
+            _profileWorldRecordsLoadedFor = userName;
+            if (_profileShowingWorldRecords)
+            {
+                UpdateProfileSummary();
+            }
+
+            SetStatus($"Loaded {_profileWorldRecordLevels.Count} world record level(s).");
+        });
+    }
     private async void CreatorMii_OnPointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if ((sender as Control)?.DataContext is LevelInfo level)
@@ -3155,7 +3150,7 @@ public sealed partial class MainWindow : Window
             ApplyDownloadState(result);
         }
 
-        foreach (var result in _profileLevels.Where(result => result.LevelId == levelId))
+        foreach (var result in _profileLevels.Concat(_profileWorldRecordLevels).Where(result => result.LevelId == levelId))
         {
             ApplyDownloadState(result);
         }

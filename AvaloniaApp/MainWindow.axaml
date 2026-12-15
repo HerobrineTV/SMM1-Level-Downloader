@@ -10,254 +10,23 @@
         MinWidth="980"
         MinHeight="640"
         Icon="/Assets/Icon.ico">
-  <Window.Styles>
-    <Style Selector="Button">
-      <Setter Property="Padding" Value="13,8" />
-      <Setter Property="Margin" Value="0,0,8,0" />
-      <Setter Property="Background" Value="#F9C74F" />
-      <Setter Property="Foreground" Value="#2B1605" />
-      <Setter Property="BorderBrush" Value="#8F4F17" />
-      <Setter Property="BorderThickness" Value="2" />
-      <Setter Property="CornerRadius" Value="5" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-    </Style>
-    <Style Selector="Button:pointerover">
-      <Setter Property="Foreground" Value="#2B1605" />
-      <Setter Property="Background" Value="#FFD96A" />
-    </Style>
-    <Style Selector="Button:pressed">
-      <Setter Property="Foreground" Value="#2B1605" />
-      <Setter Property="Background" Value="#EFB934" />
-    </Style>
-    <Style Selector="Button:disabled">
-      <Setter Property="Foreground" Value="#6B4A23" />
-    </Style>
-    <Style Selector="Button /template/ ContentPresenter">
-      <Setter Property="TextElement.Foreground" Value="#2B1605" />
-    </Style>
-    <Style Selector="Button:pointerover /template/ ContentPresenter">
-      <Setter Property="TextElement.Foreground" Value="#2B1605" />
-    </Style>
-    <Style Selector="Button:pressed /template/ ContentPresenter">
-      <Setter Property="TextElement.Foreground" Value="#2B1605" />
-    </Style>
-    <Style Selector="Button:disabled /template/ ContentPresenter">
-      <Setter Property="TextElement.Foreground" Value="#6B4A23" />
-    </Style>
-    <Style Selector="Button.socialButton">
-      <Setter Property="Width" Value="36" />
-      <Setter Property="Height" Value="36" />
-      <Setter Property="MinWidth" Value="36" />
-      <Setter Property="MinHeight" Value="36" />
-      <Setter Property="Padding" Value="0" />
-    </Style>
-    <Style Selector="Button.floatingKofiButton">
-      <Setter Property="Width" Value="78" />
-      <Setter Property="Height" Value="34" />
-      <Setter Property="MinWidth" Value="78" />
-      <Setter Property="MinHeight" Value="34" />
-      <Setter Property="Padding" Value="9,0" />
-      <Setter Property="Margin" Value="0" />
-      <Setter Property="Background" Value="#E94B35" />
-      <Setter Property="BorderBrush" Value="#7B2018" />
-      <Setter Property="Foreground" Value="#FFF8D6" />
-    </Style>
-    <Style Selector="Button.floatingKofiButton:pointerover">
-      <Setter Property="Foreground" Value="#FFF8D6" />
-      <Setter Property="Background" Value="#F45A42" />
-    </Style>
-    <Style Selector="Button.floatingKofiButton:pressed">
-      <Setter Property="Foreground" Value="#FFF8D6" />
-      <Setter Property="Background" Value="#C93A28" />
-    </Style>
-    <Style Selector="Button.floatingKofiButton /template/ ContentPresenter">
-      <Setter Property="TextElement.Foreground" Value="#FFF8D6" />
-    </Style>
-    <Style Selector="TextBox">
-      <Setter Property="MinHeight" Value="32" />
-      <Setter Property="Background" Value="#FFF8D6" />
-      <Setter Property="Foreground" Value="#251505" />
-      <Setter Property="BorderBrush" Value="#A86725" />
-      <Setter Property="BorderThickness" Value="1.5" />
-      <Setter Property="CornerRadius" Value="5" />
-    </Style>
-    <Style Selector="TextBox:pointerover">
-      <Setter Property="Foreground" Value="#251505" />
-    </Style>
-    <Style Selector="TextBox:focus">
-      <Setter Property="Foreground" Value="#251505" />
-    </Style>
-    <Style Selector="ComboBox">
-      <Setter Property="MinHeight" Value="34" />
-      <Setter Property="Background" Value="#FFF8D6" />
-      <Setter Property="Foreground" Value="#251505" />
-      <Setter Property="BorderBrush" Value="#A86725" />
-      <Setter Property="BorderThickness" Value="1.5" />
-      <Setter Property="CornerRadius" Value="5" />
-      <Setter Property="Margin" Value="0,0,8,0" />
-    </Style>
-    <Style Selector="ComboBox:pointerover">
-      <Setter Property="Foreground" Value="#251505" />
-    </Style>
-    <Style Selector="ComboBoxItem">
-      <Setter Property="Foreground" Value="#251505" />
-    </Style>
-    <Style Selector="ComboBoxItem:pointerover">
-      <Setter Property="Foreground" Value="#251505" />
-    </Style>
-    <Style Selector="ComboBoxItem:selected">
-      <Setter Property="Foreground" Value="#251505" />
-    </Style>
-    <Style Selector="ComboBoxItem:pointerover TextBlock">
-      <Setter Property="Foreground" Value="#251505" />
-    </Style>
-    <Style Selector="ComboBoxItem:selected TextBlock">
-      <Setter Property="Foreground" Value="#251505" />
-    </Style>
-    <Style Selector="CheckBox">
-      <Setter Property="Margin" Value="0,0,14,0" />
-      <Setter Property="Foreground" Value="#2B1605" />
-    </Style>
-    <Style Selector="CheckBox:pointerover">
-      <Setter Property="Foreground" Value="#2B1605" />
-    </Style>
-    <Style Selector="CheckBox:pressed">
-      <Setter Property="Foreground" Value="#2B1605" />
-    </Style>
-    <Style Selector="CheckBox:checked">
-      <Setter Property="Foreground" Value="#2B1605" />
-    </Style>
-    <Style Selector="CheckBox /template/ ContentPresenter">
-      <Setter Property="TextElement.Foreground" Value="#2B1605" />
-    </Style>
-    <Style Selector="CheckBox:pointerover /template/ ContentPresenter">
-      <Setter Property="TextElement.Foreground" Value="#2B1605" />
-    </Style>
-    <Style Selector="CheckBox:pressed /template/ ContentPresenter">
-      <Setter Property="TextElement.Foreground" Value="#2B1605" />
-    </Style>
-    <Style Selector="CheckBox:checked /template/ ContentPresenter">
-      <Setter Property="TextElement.Foreground" Value="#2B1605" />
-    </Style>
-    <Style Selector="ListBox">
-      <Setter Property="Background" Value="#FFF4BD" />
-      <Setter Property="Foreground" Value="#241301" />
-      <Setter Property="BorderBrush" Value="#9B5A1E" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="5" />
-    </Style>
-    <Style Selector="ListBoxItem">
-      <Setter Property="Foreground" Value="#241301" />
-    </Style>
-    <Style Selector="ListBoxItem:pointerover">
-      <Setter Property="Foreground" Value="#241301" />
-    </Style>
-    <Style Selector="ListBoxItem:selected">
-      <Setter Property="Foreground" Value="#241301" />
-    </Style>
-    <Style Selector="ListBoxItem:pointerover TextBlock">
-      <Setter Property="Foreground" Value="#241301" />
-    </Style>
-    <Style Selector="ListBoxItem:selected TextBlock">
-      <Setter Property="Foreground" Value="#241301" />
-    </Style>
-    <Style Selector="TreeView">
-      <Setter Property="Background" Value="#FFF4BD" />
-      <Setter Property="Foreground" Value="#241301" />
-      <Setter Property="BorderBrush" Value="#9B5A1E" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="5" />
-    </Style>
-    <Style Selector="TreeViewItem">
-      <Setter Property="Foreground" Value="#241301" />
-    </Style>
-    <Style Selector="TreeViewItem:pointerover">
-      <Setter Property="Foreground" Value="#241301" />
-    </Style>
-    <Style Selector="TreeViewItem:selected">
-      <Setter Property="Foreground" Value="#241301" />
-    </Style>
-    <Style Selector="TreeViewItem:pointerover TextBlock">
-      <Setter Property="Foreground" Value="#241301" />
-    </Style>
-    <Style Selector="TreeViewItem:selected TextBlock">
-      <Setter Property="Foreground" Value="#241301" />
-    </Style>
-    <Style Selector="TabControl">
-      <Setter Property="Background" Value="Transparent" />
-    </Style>
-    <Style Selector="TabItem">
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="#2B1605" />
-      <Setter Property="Padding" Value="16,9" />
-    </Style>
-    <Style Selector="TabItem:pointerover">
-      <Setter Property="Foreground" Value="#2B1605" />
-    </Style>
-    <Style Selector="TabItem:selected">
-      <Setter Property="Foreground" Value="#2B1605" />
-    </Style>
-    <Style Selector="TabItem:pointerover TextBlock">
-      <Setter Property="Foreground" Value="#2B1605" />
-    </Style>
-    <Style Selector="TabItem:selected TextBlock">
-      <Setter Property="Foreground" Value="#2B1605" />
-    </Style>
-    <Style Selector="Border.panel">
-      <Setter Property="BorderBrush" Value="#7B4A20" />
-      <Setter Property="BorderThickness" Value="2" />
-      <Setter Property="CornerRadius" Value="6" />
-      <Setter Property="Padding" Value="14" />
-      <Setter Property="Background" Value="#FFF1AE" />
-      <Setter Property="BoxShadow" Value="0 4 0 0 #6E3F17" />
-    </Style>
-    <Style Selector="TextBlock.sectionTitle">
-      <Setter Property="FontSize" Value="18" />
-      <Setter Property="FontWeight" Value="Bold" />
-      <Setter Property="Foreground" Value="#2B1605" />
-    </Style>
-    <Style Selector="TextBlock.muted">
-      <Setter Property="Foreground" Value="#6B4A23" />
-    </Style>
-    <Style Selector="Border.statChip">
-      <Setter Property="Background" Value="#FFF8D6" />
-      <Setter Property="BorderBrush" Value="#A86725" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="5" />
-      <Setter Property="Padding" Value="6,3" />
-      <Setter Property="Margin" Value="0,0,6,6" />
-    </Style>
-    <!-- New design system, scoped to elements with Classes="ds". Last so it wins over the old styles above. -->
-    <StyleInclude Source="avares://SMMDownloader.Avalonia/Theme/DesignSystem.axaml" />
-  </Window.Styles>
-
+  <ThemeVariantScope x:Name="RootThemeScope" Classes="ds" RequestedThemeVariant="Light">
   <Grid>
     <controls:FloatingSpriteBackgroundControl />
     <Grid RowDefinitions="Auto,*">
-      <Border Grid.Row="0"
-              Margin="16,14,16,10"
-              Padding="14,10"
-              CornerRadius="6"
-              Background="#E94B35"
-              BorderBrush="#7B2018"
-              BorderThickness="2"
-              BoxShadow="0 4 0 0 #65180F">
+      <!-- App bar -->
+      <Border Grid.Row="0" Classes="dsAppBar" Margin="16,14,16,12" Padding="14,10">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-            <Border Width="34" Height="34" Background="#F9C74F" BorderBrush="#7B2018" BorderThickness="2" CornerRadius="4">
-              <TextBlock Text="?" FontSize="22" FontWeight="Bold" Foreground="#2B1605" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+            <Border Classes="dsLogo" Width="38" Height="38">
+              <TextBlock Text="?" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource DsOnAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
             <StackPanel VerticalAlignment="Center" Spacing="1">
               <TextBlock Text="Super Mario Maker 1 Level Downloader"
-                         FontSize="22"
-                         FontWeight="Bold"
-                         Foreground="#2B1605"
+                         Classes="dsHeading"
+                         FontSize="18"
                          TextTrimming="CharacterEllipsis" />
-              <TextBlock x:Name="VersionText"
-                         Text="Version"
-                         FontSize="11"
-                         Foreground="#4F2C0C"
-                         FontWeight="SemiBold" />
+              <TextBlock x:Name="VersionText" Text="Version" Classes="dsCaption" />
             </StackPanel>
           </StackPanel>
           <StackPanel Grid.Column="1"
@@ -267,42 +36,39 @@
                       VerticalAlignment="Center"
                       Margin="24,0,0,0">
             <Button x:Name="UpdateButton"
+                    Classes="dsPrimary"
                     Content="Update available"
                     IsVisible="False"
                     Click="UpdateButton_OnClick" />
             <Button x:Name="NotificationButton"
                     Content="Notifications"
                     Click="NotificationButton_OnClick" />
-            <Border Background="#FFF8D6"
-                    BorderBrush="#7B2018"
-                    BorderThickness="2"
-                    CornerRadius="5"
-                    Padding="10,5">
-              <StackPanel Spacing="4" VerticalAlignment="Center">
+            <Border Classes="dsSection" Padding="12,6">
+              <StackPanel Spacing="3" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="7">
                   <Border x:Name="ApiStatusDot"
-                          Width="10"
-                          Height="10"
-                          Background="#A86725"
-                          CornerRadius="5"
+                          Width="8"
+                          Height="8"
+                          Background="{DynamicResource DsTextMutedBrush}"
+                          CornerRadius="4"
                           VerticalAlignment="Center" />
                   <TextBlock x:Name="ApiStatusText"
                              Text="API: Checking"
-                             Foreground="#2B1605"
-                             FontWeight="SemiBold"
+                             Classes="dsCaption"
+                             Foreground="{DynamicResource DsTextSecondaryBrush}"
                              VerticalAlignment="Center" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="7">
                   <Border x:Name="ArchiveStatusDot"
-                          Width="10"
-                          Height="10"
-                          Background="#A86725"
-                          CornerRadius="5"
+                          Width="8"
+                          Height="8"
+                          Background="{DynamicResource DsTextMutedBrush}"
+                          CornerRadius="4"
                           VerticalAlignment="Center" />
                   <TextBlock x:Name="ArchiveStatusText"
                              Text="Archive.org: Checking"
-                             Foreground="#2B1605"
-                             FontWeight="SemiBold"
+                             Classes="dsCaption"
+                             Foreground="{DynamicResource DsTextSecondaryBrush}"
                              VerticalAlignment="Center" />
                 </StackPanel>
               </StackPanel>
@@ -322,10 +88,10 @@
           <Border Classes="panel" Grid.Row="0">
             <StackPanel Spacing="10">
               <TextBlock x:Name="SearchCoursesTitle" Text="Search Courses" Classes="sectionTitle" />
-              <Grid ColumnDefinitions="*,Auto,Auto">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                 <TextBox x:Name="SearchTextBox"
                          Watermark="Level name, level ID, creator name or creator ID" />
-                <Button x:Name="SearchButton" Grid.Column="1" Content="Search" Click="SearchButton_OnClick" />
+                <Button x:Name="SearchButton" Grid.Column="1" Classes="dsPrimary" Content="Search" Click="SearchButton_OnClick" />
                 <Button x:Name="RandomButton" Grid.Column="2" Content="Random" Click="RandomButton_OnClick" />
               </Grid>
               <WrapPanel>
@@ -359,10 +125,9 @@
                        ScrollViewer.ScrollChanged="SearchResultsListBox_OnScrollChanged">
                 <ListBox.DataTemplates>
                   <DataTemplate DataType="models:LevelInfo">
-                    <Border Background="{Binding RowBackground}"
-                            BorderBrush="{Binding RowBorderBrush}"
+                    <Border Classes="dsRow" Classes.multiSelected="{Binding IsMultiSelected}"
                             BorderThickness="1"
-                            CornerRadius="5"
+                            CornerRadius="{DynamicResource DsRadius}"
                             Padding="5"
                             Margin="0,5">
                     <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="9" PointerPressed="SearchResultLevel_OnPointerPressed">
@@ -373,10 +138,10 @@
                       <Border Width="72"
                               Grid.Column="1"
                               Height="42"
-                              Background="#E9D58A"
-                              BorderBrush="#8F4F17"
+                              Background="{DynamicResource DsSurfaceMutedBrush}"
+                              BorderBrush="{DynamicResource DsBorderBrush}"
                               BorderThickness="1"
-                              CornerRadius="4"
+                              CornerRadius="{DynamicResource DsRadiusSmall}"
                               ClipToBounds="True"
                               Cursor="Hand"
                               PointerPressed="SearchThumbnail_OnPointerPressed"
@@ -384,16 +149,16 @@
                         <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
                       </Border>
                       <StackPanel Grid.Column="2">
-                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="#241301" />
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource DsTextBrush}" />
                         <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="10" Margin="0,3,0,0">
                           <StackPanel Orientation="Horizontal" Spacing="8">
                             <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasCreatorMiiImage}">
                               <Border Width="28"
                                       Height="28"
-                                      Background="#E9D58A"
-                                      BorderBrush="#8F4F17"
+                                      Background="{DynamicResource DsSurfaceMutedBrush}"
+                                      BorderBrush="{DynamicResource DsBorderBrush}"
                                       BorderThickness="1"
-                                      CornerRadius="4"
+                                      CornerRadius="{DynamicResource DsRadiusSmall}"
                                       ClipToBounds="True"
                                       Cursor="Hand"
                                       PointerPressed="CreatorMii_OnPointerPressed">
@@ -404,10 +169,10 @@
                             <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasWorldRecordMiiImage}">
                               <Border Width="28"
                                       Height="28"
-                                      Background="#E9D58A"
-                                      BorderBrush="#8F4F17"
+                                      Background="{DynamicResource DsSurfaceMutedBrush}"
+                                      BorderBrush="{DynamicResource DsBorderBrush}"
                                       BorderThickness="1"
-                                      CornerRadius="4"
+                                      CornerRadius="{DynamicResource DsRadiusSmall}"
                                       ClipToBounds="True"
                                       Cursor="Hand"
                                       PointerPressed="WorldRecordMii_OnPointerPressed">
@@ -419,13 +184,13 @@
                           <StackPanel Grid.Column="1" Spacing="4">
                             <StackPanel Orientation="Horizontal" Spacing="4">
                               <Border Classes="statChip">
-                                <TextBlock FontSize="12" Foreground="#2B1605">
+                                <TextBlock FontSize="12" Foreground="{DynamicResource DsTextBrush}">
                                   <Run Text="#" />
                                   <Run Text="{Binding DisplayCode}" />
                                 </TextBlock>
                               </Border>
                               <Border Classes="statChip">
-                                <TextBlock FontSize="12" Foreground="#2B1605">
+                                <TextBlock FontSize="12" Foreground="{DynamicResource DsTextBrush}">
                                   <Run Text="✓ " />
                                   <Run Text="{Binding ClearRateText}" />
                                 </TextBlock>
@@ -433,19 +198,19 @@
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="4">
                               <Border Classes="statChip">
-                                <TextBlock FontSize="12" Foreground="#2B1605">
+                                <TextBlock FontSize="12" Foreground="{DynamicResource DsTextBrush}">
                                   <Run Text="▶ " />
                                   <Run Text="{Binding TotalAttemptsText}" />
                                 </TextBlock>
                               </Border>
                               <Border Classes="statChip">
-                                <TextBlock FontSize="12" Foreground="#2B1605">
+                                <TextBlock FontSize="12" Foreground="{DynamicResource DsTextBrush}">
                                   <Run Text="★ " />
                                   <Run Text="{Binding StarsText}" />
                                 </TextBlock>
                               </Border>
                               <Border Classes="statChip">
-                                <TextBlock FontSize="12" Foreground="#2B1605">
+                                <TextBlock FontSize="12" Foreground="{DynamicResource DsTextBrush}">
                                   <Run Text="DL " />
                                   <Run Text="{Binding DownloadsText}" />
                                 </TextBlock>
@@ -453,7 +218,7 @@
                             </StackPanel>
                           </StackPanel>
                         </Grid>
-                        <TextBlock Text="{Binding SearchResultStatus}" FontSize="12" Foreground="#1A7A3A" />
+                        <TextBlock Text="{Binding SearchResultStatus}" FontSize="12" Foreground="{DynamicResource DsSuccessBrush}" />
                       </StackPanel>
                       <Button Grid.Column="3"
                               Content="{Binding DownloadButtonText}"
@@ -478,16 +243,16 @@
               <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Spacing="8">
                   <TextBlock x:Name="SelectedCourseTitle" Text="Selected Course" Classes="sectionTitle" />
-                  <TextBlock x:Name="SelectedLevelTitle" Text="No course selected" TextWrapping="Wrap" Foreground="#2B1605" FontWeight="SemiBold" />
+                  <TextBlock x:Name="SelectedLevelTitle" Text="No course selected" TextWrapping="Wrap" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
                   <StackPanel x:Name="SelectedCourseDetailsPanel" Spacing="8" IsVisible="False">
                   <Grid x:Name="SelectedCreatorRow" ColumnDefinitions="64,*" ColumnSpacing="10" IsVisible="False">
                     <StackPanel x:Name="SelectedCreatorMiiPanel" Spacing="3" IsVisible="False">
                       <Border Width="46"
                               Height="46"
-                              Background="#E9D58A"
-                              BorderBrush="#8F4F17"
+                              Background="{DynamicResource DsSurfaceMutedBrush}"
+                              BorderBrush="{DynamicResource DsBorderBrush}"
                               BorderThickness="1"
-                              CornerRadius="4"
+                              CornerRadius="{DynamicResource DsRadiusSmall}"
                               ClipToBounds="True"
                               Cursor="Hand"
                               PointerPressed="SelectedCreatorMii_OnPointerPressed">
@@ -496,17 +261,17 @@
                     </StackPanel>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                       <TextBlock x:Name="SelectedCreatorHeader" Text="Creator" FontSize="11" Classes="muted" />
-                      <TextBlock x:Name="SelectedCreatorNameText" Text="-" TextWrapping="Wrap" Foreground="#2B1605" FontWeight="SemiBold" />
+                      <TextBlock x:Name="SelectedCreatorNameText" Text="-" TextWrapping="Wrap" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
                     </StackPanel>
                   </Grid>
                   <Grid x:Name="SelectedWorldRecordRow" ColumnDefinitions="64,*" ColumnSpacing="10" IsVisible="False">
                     <StackPanel x:Name="SelectedWorldRecordMiiPanel" Spacing="3" IsVisible="False">
                       <Border Width="46"
                               Height="46"
-                              Background="#E9D58A"
-                              BorderBrush="#8F4F17"
+                              Background="{DynamicResource DsSurfaceMutedBrush}"
+                              BorderBrush="{DynamicResource DsBorderBrush}"
                               BorderThickness="1"
-                              CornerRadius="4"
+                              CornerRadius="{DynamicResource DsRadiusSmall}"
                               ClipToBounds="True"
                               Cursor="Hand"
                               PointerPressed="SelectedWorldRecordMii_OnPointerPressed">
@@ -515,34 +280,34 @@
                     </StackPanel>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                       <TextBlock x:Name="SelectedWorldRecordHeader" Text="World Record" FontSize="11" Classes="muted" />
-                      <TextBlock x:Name="SelectedWorldRecordText" Text="-" TextWrapping="Wrap" Foreground="#2B1605" FontWeight="SemiBold" />
+                      <TextBlock x:Name="SelectedWorldRecordText" Text="-" TextWrapping="Wrap" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
                     </StackPanel>
                   </Grid>
-                  <TextBlock x:Name="SelectedUploadText" TextWrapping="Wrap" Foreground="#2B1605" />
+                  <TextBlock x:Name="SelectedUploadText" TextWrapping="Wrap" Foreground="{DynamicResource DsTextBrush}" />
                   <WrapPanel>
                     <Border Classes="statChip">
-                      <TextBlock x:Name="SelectedStarsText" Foreground="#2B1605" FontWeight="SemiBold" />
+                      <TextBlock x:Name="SelectedStarsText" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
                     </Border>
                     <Border Classes="statChip">
-                      <TextBlock x:Name="SelectedDownloadsText" Foreground="#2B1605" FontWeight="SemiBold" />
+                      <TextBlock x:Name="SelectedDownloadsText" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
                     </Border>
                     <Border Classes="statChip">
-                      <TextBlock x:Name="SelectedTotalRunsText" Foreground="#2B1605" FontWeight="SemiBold" />
+                      <TextBlock x:Name="SelectedTotalRunsText" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
                     </Border>
                     <Border Classes="statChip">
-                      <TextBlock x:Name="SelectedClearsText" Foreground="#2B1605" FontWeight="SemiBold" />
+                      <TextBlock x:Name="SelectedClearsText" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
                     </Border>
                     <Border Classes="statChip">
-                      <TextBlock x:Name="SelectedClearRateText" Foreground="#2B1605" FontWeight="SemiBold" />
+                      <TextBlock x:Name="SelectedClearRateText" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
                     </Border>
                   </WrapPanel>
                   <Border x:Name="SearchSelectedPreviewPanel"
                           Height="160"
-                          BorderBrush="#A86725"
-                          BorderThickness="1.5"
-                          CornerRadius="5"
+                          BorderBrush="{DynamicResource DsBorderBrush}"
+                          BorderThickness="1"
+                          CornerRadius="{DynamicResource DsRadius}"
                           Padding="6"
-                          Background="#FFF8D6"
+                          Background="{DynamicResource DsSurfaceSubtleBrush}"
                           Cursor="Hand"
                           PointerPressed="SearchSelectedPreviewPanel_OnPointerPressed"
                           IsVisible="False">
@@ -553,7 +318,7 @@
                   </StackPanel>
                   <StackPanel x:Name="SelectedDownloadStatusPanel" Spacing="8" IsVisible="False">
                     <ProgressBar x:Name="DownloadProgressBar" Minimum="0" Maximum="100" Height="8" />
-                    <TextBlock x:Name="DownloadStatusText" TextWrapping="Wrap" Foreground="#2B1605" />
+                    <TextBlock x:Name="DownloadStatusText" TextWrapping="Wrap" Foreground="{DynamicResource DsTextBrush}" />
                   </StackPanel>
                 </StackPanel>
               </ScrollViewer>
@@ -606,7 +371,7 @@
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                 <TextBox x:Name="SavedSearchTextBox" MinWidth="220" VerticalAlignment="Top" Watermark="Filter saved courses" TextChanged="SavedSearchTextBox_OnTextChanged">
                   <TextBox.InnerLeftContent>
-                    <Path Margin="10,0,2,0" Width="15" Height="15" Stretch="Uniform" Stroke="#7A8494" StrokeThickness="1.8" StrokeLineCap="Round"
+                    <Path Margin="10,0,2,0" Width="15" Height="15" Stretch="Uniform" Stroke="{DynamicResource DsTextMutedBrush}" StrokeThickness="1.8" StrokeLineCap="Round"
                           Data="M10.5 4 A6.5 6.5 0 1 1 10.49 4 Z M15.5 15.5 L20 20" />
                   </TextBox.InnerLeftContent>
                 </TextBox>
@@ -627,11 +392,8 @@
                   </TreeView.Styles>
                   <TreeView.DataTemplates>
                     <TreeDataTemplate DataType="models:SavedLevelNode" ItemsSource="{Binding Children}">
-                      <Border Background="{Binding RowBackground}"
-                              BorderBrush="{Binding RowBorderBrush}"
-                              BorderThickness="1"
-                              CornerRadius="8"
-                              Padding="6"
+                      <Border Classes="dsRow"
+                              Classes.multiSelected="{Binding IsMultiSelected}"
                               Margin="{Binding RowMargin}"
                               Tapped="SavedLevelNode_OnTapped">
                       <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="14" PointerPressed="SavedLevelNode_OnPointerPressed">
@@ -838,22 +600,26 @@
 
       <TabItem x:Name="CemuTab" Header="CEMU">
         <Grid RowDefinitions="Auto,*" Margin="0,12,0,0">
-          <WrapPanel Grid.Row="0" Margin="0,0,0,12">
-            <TextBlock x:Name="CemuStatusText"
-                       Text="CEMU save found"
-                       Classes="sectionTitle"
-                       Margin="0,4,16,0" />
-            <Button x:Name="RefreshCemuButton"
-                    Content="Refresh"
-                    Click="RefreshCemuButton_OnClick" />
-            <Button x:Name="OpenCemuFolderButton"
-                    Content="Open Folder"
-                    Click="OpenCemuFolderButton_OnClick" />
-            <ComboBox x:Name="ProfileComboBox"
-                      Width="240"
-                      Margin="8,0,0,0"
-                      SelectionChanged="ProfileComboBox_OnSelectionChanged" />
-          </WrapPanel>
+          <Border Grid.Row="0" Classes="panel" Margin="0,0,0,12" Padding="20,14">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <TextBlock x:Name="CemuStatusText"
+                         Text="CEMU save found"
+                         Classes="sectionTitle"
+                         VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <ComboBox x:Name="ProfileComboBox"
+                          Width="240"
+                          SelectionChanged="ProfileComboBox_OnSelectionChanged" />
+                <Button x:Name="RefreshCemuButton"
+                        Content="Refresh"
+                        Click="RefreshCemuButton_OnClick" />
+                <Button x:Name="OpenCemuFolderButton"
+                        Content="Open Folder"
+                        Click="OpenCemuFolderButton_OnClick" />
+              </StackPanel>
+            </Grid>
+          </Border>
           <Grid Grid.Row="1">
             <Border x:Name="CemuEmptyPanel"
                     Classes="panel"
@@ -865,17 +631,17 @@
                            TextWrapping="Wrap" />
                 <TextBlock x:Name="CemuEmptyMessage"
                            Text="CEMU is detected automatically."
-                           Foreground="#2B1605"
+                           Foreground="{DynamicResource DsTextBrush}"
                            FontSize="14"
                            TextWrapping="Wrap" />
-                <Border Background="#FFF8D6"
-                        BorderBrush="#A86725"
-                        BorderThickness="1.5"
-                        CornerRadius="5"
+                <Border Background="{DynamicResource DsSurfaceSubtleBrush}"
+                        BorderBrush="{DynamicResource DsBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{DynamicResource DsRadius}"
                         Padding="10">
                   <TextBlock x:Name="CemuEmptyPathText"
                              Text="Detected path: not found"
-                             Foreground="#2B1605"
+                             Foreground="{DynamicResource DsTextBrush}"
                              FontWeight="SemiBold"
                              TextWrapping="Wrap" />
                 </Border>
@@ -898,27 +664,27 @@
                               HorizontalAlignment="Stretch"
                               Margin="0,0,12,12"
                               Padding="8"
-                              Background="#FFF8D6"
-                              BorderBrush="#A86725"
-                              BorderThickness="1.5"
-                              CornerRadius="5"
+                              Background="{DynamicResource DsSurfaceSubtleBrush}"
+                              BorderBrush="{DynamicResource DsBorderBrush}"
+                              BorderThickness="1"
+                              CornerRadius="{DynamicResource DsRadius}"
                               Cursor="Hand"
                               PointerPressed="CemuLevelCard_OnPointerPressed">
                         <StackPanel Spacing="7">
                           <Border Height="96"
-                                  Background="#E9D58A"
-                                  BorderBrush="#8F4F17"
+                                  Background="{DynamicResource DsSurfaceMutedBrush}"
+                                  BorderBrush="{DynamicResource DsBorderBrush}"
                                   BorderThickness="1"
-                                  CornerRadius="4"
+                                  CornerRadius="{DynamicResource DsRadiusSmall}"
                                   ClipToBounds="True"
                                   IsVisible="{Binding HasThumbnail}">
                             <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
                           </Border>
                           <Border Height="96"
-                                  Background="#E9D58A"
-                                  BorderBrush="#8F4F17"
+                                  Background="{DynamicResource DsSurfaceMutedBrush}"
+                                  BorderBrush="{DynamicResource DsBorderBrush}"
                                   BorderThickness="1"
-                                  CornerRadius="4"
+                                  CornerRadius="{DynamicResource DsRadiusSmall}"
                                   IsVisible="{Binding NoThumbnail}">
                             <TextBlock Text="No Preview"
                                        Classes="muted"
@@ -927,7 +693,7 @@
                           </Border>
                           <TextBlock Text="{Binding DisplayName}"
                                      FontWeight="SemiBold"
-                                     Foreground="#241301"
+                                     Foreground="{DynamicResource DsTextBrush}"
                                      TextWrapping="Wrap"
                                      TextAlignment="Center"
                                      MaxHeight="42" />
@@ -963,7 +729,7 @@
                            Text="General"
                            FontSize="16"
                            FontWeight="Bold"
-                           Foreground="#2B1605" />
+                           Foreground="{DynamicResource DsTextBrush}" />
                 <Grid ColumnDefinitions="*,*,*"
                       RowDefinitions="Auto,Auto"
                       ColumnSpacing="16"
@@ -972,7 +738,7 @@
                              Grid.Column="2"
                              Text="Appearance"
                              FontWeight="SemiBold"
-                             Foreground="#2B1605" />
+                             Foreground="{DynamicResource DsTextBrush}" />
                   <ComboBox x:Name="ThemeComboBox"
                             Grid.Row="1"
                             Grid.Column="2"
@@ -985,12 +751,12 @@
                   <TextBlock x:Name="LanguageLabel"
                              Text="Language"
                              FontWeight="SemiBold"
-                             Foreground="#2B1605" />
+                             Foreground="{DynamicResource DsTextBrush}" />
                   <TextBlock x:Name="ReleaseChannelLabel"
                              Grid.Column="1"
                              Text="Release Channel"
                              FontWeight="SemiBold"
-                             Foreground="#2B1605" />
+                             Foreground="{DynamicResource DsTextBrush}" />
                   <ComboBox x:Name="LanguageComboBox"
                             Grid.Row="1"
                             MinWidth="220"
@@ -1020,7 +786,7 @@
                            Text="Downloads"
                            FontSize="16"
                            FontWeight="Bold"
-                           Foreground="#2B1605" />
+                           Foreground="{DynamicResource DsTextBrush}" />
                 <CheckBox x:Name="UseProxyCheckBox" Content="Use Proxy for Downloads" />
                 <Button x:Name="OpenProxyFileButton"
                         Content="Open Proxy File"
@@ -1035,11 +801,11 @@
                            Text="Debug Mode"
                            FontSize="16"
                            FontWeight="Bold"
-                           Foreground="#2B1605" />
+                           Foreground="{DynamicResource DsTextBrush}" />
                 <TextBlock x:Name="DebugLevelViewerTitle"
                            Text="Level Viewer"
                            FontWeight="SemiBold"
-                           Foreground="#2B1605" />
+                           Foreground="{DynamicResource DsTextBrush}" />
                 <WrapPanel>
                   <CheckBox x:Name="DebugLevelViewerCheckBox"
                             Content="Debug Tiles"
@@ -1064,11 +830,11 @@
                            Text="Advanced"
                            FontSize="16"
                            FontWeight="Bold"
-                           Foreground="#2B1605" />
+                           Foreground="{DynamicResource DsTextBrush}" />
                 <TextBlock x:Name="ApiEndpointLabel"
                            Text="API Endpoint"
                            FontWeight="SemiBold"
-                           Foreground="#2B1605" />
+                           Foreground="{DynamicResource DsTextBrush}" />
                 <TextBox x:Name="ApiLinkTextBox" />
                 <WrapPanel>
                   <Button x:Name="SaveSettingsButton" Content="Save Settings" Click="SaveSettingsButton_OnClick" />
@@ -1093,19 +859,19 @@
               <StackPanel Spacing="6">
                 <TextBlock x:Name="CreditsDescriptionText"
                            Text="This is a fanmade level downloader for Super Mario Maker 1."
-                           Foreground="#2B1605"
+                           Foreground="{DynamicResource DsTextBrush}"
                            TextWrapping="Wrap" />
                 <TextBlock x:Name="CreditsArchiveText"
                            Text="It uses saved levels from the Wayback Machine (archive.org)."
-                           Foreground="#2B1605"
+                           Foreground="{DynamicResource DsTextBrush}"
                            TextWrapping="Wrap" />
                 <TextBlock x:Name="CreditsDatabaseText"
                            Text="The level list is indexed in a database so courses can be searched."
-                           Foreground="#2B1605"
+                           Foreground="{DynamicResource DsTextBrush}"
                            TextWrapping="Wrap" />
                 <TextBlock x:Name="CreditsNintendoText"
                            Text="Super Mario Maker, Mario and all related Nintendo assets belong to Nintendo."
-                           Foreground="#2B1605"
+                           Foreground="{DynamicResource DsTextBrush}"
                            TextWrapping="Wrap" />
               </StackPanel>
 
@@ -1114,20 +880,14 @@
                            Text="Credits"
                            FontSize="16"
                            FontWeight="Bold"
-                           Foreground="#2B1605" />
+                           Foreground="{DynamicResource DsTextBrush}" />
                 <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
-                  <Border Background="#FFF8D6"
-                          BorderBrush="#A86725"
-                          BorderThickness="1"
-                          CornerRadius="5"
-                          Padding="12">
+                  <Border Classes="dsSection">
                     <StackPanel Spacing="8" HorizontalAlignment="Center">
                       <Border Width="96"
                               Height="96"
                               Background="#F9C74F"
-                              BorderBrush="#8F4F17"
-                              BorderThickness="2"
-                              CornerRadius="6"
+                              CornerRadius="48"
                               ClipToBounds="True"
                               HorizontalAlignment="Center">
                         <Image x:Name="HerobrineAvatarImage"
@@ -1142,7 +902,7 @@
                       <TextBlock Text="HerobrineTVv"
                                  FontSize="16"
                                  FontWeight="Bold"
-                                 Foreground="#2B1605"
+                                 Foreground="{DynamicResource DsTextBrush}"
                                  HorizontalAlignment="Center" />
                       <WrapPanel HorizontalAlignment="Center">
                         <Button x:Name="HerobrineGithubButton"
@@ -1174,18 +934,12 @@
                   </Border>
 
                   <Border Grid.Column="1"
-                          Background="#FFF8D6"
-                          BorderBrush="#A86725"
-                          BorderThickness="1"
-                          CornerRadius="5"
-                          Padding="12">
+                          Classes="dsSection">
                     <StackPanel Spacing="8" HorizontalAlignment="Center">
                       <Border Width="96"
                               Height="96"
                               Background="#E94B35"
-                              BorderBrush="#7B2018"
-                              BorderThickness="2"
-                              CornerRadius="6"
+                              CornerRadius="48"
                               ClipToBounds="True"
                               HorizontalAlignment="Center">
                         <Image x:Name="SnoozbusterAvatarImage"
@@ -1202,7 +956,7 @@
                       <TextBlock Text="Snoozbuster"
                                  FontSize="16"
                                  FontWeight="Bold"
-                                 Foreground="#2B1605"
+                                 Foreground="{DynamicResource DsTextBrush}"
                                  HorizontalAlignment="Center" />
                       <WrapPanel HorizontalAlignment="Center">
                         <Button x:Name="SnoozbusterGithubButton"
@@ -1218,18 +972,12 @@
                   </Border>
 
                   <Border Grid.Column="2"
-                          Background="#FFF8D6"
-                          BorderBrush="#A86725"
-                          BorderThickness="1"
-                          CornerRadius="5"
-                          Padding="12">
+                          Classes="dsSection">
                     <StackPanel Spacing="8" HorizontalAlignment="Center">
                       <Border Width="96"
                               Height="96"
                               Background="#2D7DD2"
-                              BorderBrush="#173F6E"
-                              BorderThickness="2"
-                              CornerRadius="6"
+                              CornerRadius="48"
                               ClipToBounds="True"
                               HorizontalAlignment="Center">
                         <Image x:Name="LeoMauroAvatarImage"
@@ -1246,7 +994,7 @@
                       <TextBlock Text="LeoMauro"
                                  FontSize="16"
                                  FontWeight="Bold"
-                                 Foreground="#2B1605"
+                                 Foreground="{DynamicResource DsTextBrush}"
                                  HorizontalAlignment="Center" />
                       <WrapPanel HorizontalAlignment="Center">
                         <Button x:Name="LeoMauroGithubButton"
@@ -1263,20 +1011,16 @@
                 </Grid>
               </StackPanel>
 
-              <Border Background="#FFF8D6"
-                      BorderBrush="#A86725"
-                      BorderThickness="1"
-                      CornerRadius="5"
-                      Padding="12">
+              <Border Classes="dsSection">
                 <StackPanel Spacing="8">
                   <TextBlock x:Name="SupportTitle"
                              Text="Support this project"
                              FontSize="16"
                              FontWeight="Bold"
-                             Foreground="#2B1605" />
+                             Foreground="{DynamicResource DsTextBrush}" />
                   <TextBlock x:Name="SupportDescriptionText"
                              Text="If you want to help with server costs or development progress, you can support the project on Ko-fi."
-                             Foreground="#2B1605"
+                             Foreground="{DynamicResource DsTextBrush}"
                              TextWrapping="Wrap" />
                   <TextBlock x:Name="SupportNoBenefitsText"
                              Text="Support is completely optional and does not unlock extra benefits."
@@ -1296,27 +1040,23 @@
                 </StackPanel>
               </Border>
 
-              <Border Background="#FFF8D6"
-                      BorderBrush="#A86725"
-                      BorderThickness="1"
-                      CornerRadius="5"
-                      Padding="12">
+              <Border Classes="dsSection">
                 <StackPanel Spacing="4">
                   <TextBlock x:Name="SpecialThanksTitle"
                              Text="Special Thanks"
                              FontSize="16"
                              FontWeight="Bold"
-                             Foreground="#2B1605" />
+                             Foreground="{DynamicResource DsTextBrush}" />
                   <TextBlock x:Name="SpecialThanksText"
                              Text="Special thanks to James M***, who brought the project back into focus and made this rework finally get started."
-                             Foreground="#2B1605"
+                             Foreground="{DynamicResource DsTextBrush}"
                              TextWrapping="Wrap" />
                 </StackPanel>
               </Border>
 
               <TextBlock x:Name="CreditsFeedbackText"
                          Text="Leave feedback or requests for help at any time."
-                         Foreground="#2B1605"
+                         Foreground="{DynamicResource DsTextBrush}"
                          TextWrapping="Wrap" />
             </StackPanel>
           </ScrollViewer>
@@ -1343,7 +1083,7 @@
               </WrapPanel>
               <TextBlock x:Name="ChangeNotesStatusText"
                          Text="Loading change notes..."
-                         Foreground="#2B1605"
+                         Foreground="{DynamicResource DsTextBrush}"
                          TextWrapping="Wrap" />
             </StackPanel>
           </Border>
@@ -1354,38 +1094,24 @@
               <ItemsControl x:Name="ChangeNotesItemsControl">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Border Background="#FFF8D6"
-                            BorderBrush="#A86725"
-                            BorderThickness="1"
-                            CornerRadius="5"
-                            Padding="12"
+                    <Border Classes="dsSection"
                             Margin="0,0,0,12">
                       <StackPanel Spacing="8">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                           <TextBlock Text="{Binding Title}"
                                      FontSize="16"
                                      FontWeight="Bold"
-                                     Foreground="#2B1605"
+                                     Foreground="{DynamicResource DsTextBrush}"
                                      TextWrapping="Wrap" />
-                          <Border Grid.Column="1"
-                                  IsVisible="{Binding IsPrerelease}"
-                                  Background="#E94B35"
-                                  BorderBrush="#7B2018"
-                                  BorderThickness="1"
-                                  CornerRadius="5"
-                                  Padding="6,2"
-                                  VerticalAlignment="Top">
-                            <TextBlock Text="Pre-Release"
-                                       Foreground="#FFF8D6"
-                                       FontSize="11"
-                                       FontWeight="Bold" />
+                          <Border Grid.Column="1" Classes="dsBadge" IsVisible="{Binding IsPrerelease}" VerticalAlignment="Top">
+                            <TextBlock Text="Pre-Release" />
                           </Border>
                         </Grid>
                         <TextBlock Text="{Binding PublishedText}"
                                    Classes="muted"
                                    FontWeight="SemiBold" />
                         <TextBlock Text="{Binding Body}"
-                                   Foreground="#2B1605"
+                                   Foreground="{DynamicResource DsTextBrush}"
                                    TextWrapping="Wrap" />
                       </StackPanel>
                     </Border>
@@ -1411,34 +1137,34 @@
           <Border Grid.Column="1"
                   Width="96"
                   Height="96"
-                  Background="#E9D58A"
-                  BorderBrush="#8F4F17"
-                  BorderThickness="2"
-                  CornerRadius="6"
+                  Background="{DynamicResource DsSurfaceMutedBrush}"
+                  BorderBrush="{DynamicResource DsBorderBrush}"
+                  BorderThickness="1"
+                  CornerRadius="{DynamicResource DsRadiusLarge}"
                   ClipToBounds="True">
             <Image x:Name="ProfileHeaderMiiImage" Stretch="UniformToFill" />
           </Border>
           <StackPanel Grid.Column="2" Spacing="6" VerticalAlignment="Center">
             <TextBlock x:Name="ProfileTitle" Text="User Profile" Classes="sectionTitle" />
-            <TextBlock x:Name="ProfileUserNameText" Text="-" FontSize="28" FontWeight="Bold" Foreground="#2B1605" TextWrapping="Wrap" />
+            <TextBlock x:Name="ProfileUserNameText" Text="-" Classes="dsHeading" FontSize="26" TextWrapping="Wrap" />
             <WrapPanel>
-              <Border Background="#FFF8D6" BorderBrush="#A86725" BorderThickness="1.5" CornerRadius="5" Padding="9,5" Margin="0,0,8,8">
-                <TextBlock x:Name="ProfileTotalLevelsText" Text="Levels: 0" Foreground="#2B1605" FontWeight="SemiBold" />
+              <Border Classes="statChip">
+                <TextBlock x:Name="ProfileTotalLevelsText" Text="Levels: 0" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
               </Border>
-              <Border Background="#FFF8D6" BorderBrush="#A86725" BorderThickness="1.5" CornerRadius="5" Padding="9,5" Margin="0,0,8,8">
-                <TextBlock x:Name="ProfileTotalStarsText" Text="Stars: 0" Foreground="#2B1605" FontWeight="SemiBold" />
+              <Border Classes="statChip">
+                <TextBlock x:Name="ProfileTotalStarsText" Text="Stars: 0" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
               </Border>
-              <Border Background="#FFF8D6" BorderBrush="#A86725" BorderThickness="1.5" CornerRadius="5" Padding="9,5" Margin="0,0,8,8">
-                <TextBlock x:Name="ProfileTotalDownloadsText" Text="Downloads: 0" Foreground="#2B1605" FontWeight="SemiBold" />
+              <Border Classes="statChip">
+                <TextBlock x:Name="ProfileTotalDownloadsText" Text="Downloads: 0" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
               </Border>
-              <Border Background="#FFF8D6" BorderBrush="#A86725" BorderThickness="1.5" CornerRadius="5" Padding="9,5" Margin="0,0,8,8">
-                <TextBlock x:Name="ProfileTotalAttemptsText" Text="Attempts: 0" Foreground="#2B1605" FontWeight="SemiBold" />
+              <Border Classes="statChip">
+                <TextBlock x:Name="ProfileTotalAttemptsText" Text="Attempts: 0" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
               </Border>
-              <Border Background="#FFF8D6" BorderBrush="#A86725" BorderThickness="1.5" CornerRadius="5" Padding="9,5" Margin="0,0,8,8">
-                <TextBlock x:Name="ProfileTotalClearsText" Text="Clears: 0" Foreground="#2B1605" FontWeight="SemiBold" />
+              <Border Classes="statChip">
+                <TextBlock x:Name="ProfileTotalClearsText" Text="Clears: 0" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
               </Border>
-              <Border Background="#FFF8D6" BorderBrush="#A86725" BorderThickness="1.5" CornerRadius="5" Padding="9,5" Margin="0,0,8,8">
-                <TextBlock x:Name="ProfileAverageClearRateText" Text="Clear Rate: n/a" Foreground="#2B1605" FontWeight="SemiBold" />
+              <Border Classes="statChip">
+                <TextBlock x:Name="ProfileAverageClearRateText" Text="Clear Rate: n/a" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
               </Border>
             </WrapPanel>
             <TextBlock x:Name="ProfileSummaryText"
@@ -1448,6 +1174,16 @@
           </StackPanel>
         </Grid>
 
+        <Grid Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="10">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button x:Name="ProfileCreatedTabButton"
+                  Classes="dsPrimary"
+                  Content="Levels Created"
+                  Click="ProfileCreatedTabButton_OnClick" />
+          <Button x:Name="ProfileWorldRecordsTabButton"
+                  Content="World Record at"
+                  Click="ProfileWorldRecordsTabButton_OnClick" />
+        </StackPanel>
         <Grid x:Name="ProfileLevelsLayout" Grid.Row="1" ColumnDefinitions="*,0" ColumnSpacing="12">
           <ListBox x:Name="ProfileLevelsListBox"
                    SelectionChanged="ProfileLevelsListBox_OnSelectionChanged">
@@ -1456,10 +1192,10 @@
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9" Margin="0,5">
                   <Border Width="72"
                           Height="42"
-                          Background="#E9D58A"
-                          BorderBrush="#8F4F17"
+                          Background="{DynamicResource DsSurfaceMutedBrush}"
+                          BorderBrush="{DynamicResource DsBorderBrush}"
                           BorderThickness="1"
-                          CornerRadius="4"
+                          CornerRadius="{DynamicResource DsRadiusSmall}"
                           ClipToBounds="True"
                           Cursor="Hand"
                           PointerPressed="ProfileThumbnail_OnPointerPressed"
@@ -1467,16 +1203,16 @@
                     <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
                   </Border>
                   <StackPanel Grid.Column="1">
-                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="#241301" />
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource DsTextBrush}" />
                     <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="10" Margin="0,3,0,0">
                       <StackPanel Orientation="Horizontal" Spacing="8">
                         <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasCreatorMiiImage}">
                           <Border Width="28"
                                   Height="28"
-                                  Background="#E9D58A"
-                                  BorderBrush="#8F4F17"
+                                  Background="{DynamicResource DsSurfaceMutedBrush}"
+                                  BorderBrush="{DynamicResource DsBorderBrush}"
                                   BorderThickness="1"
-                                  CornerRadius="4"
+                                  CornerRadius="{DynamicResource DsRadiusSmall}"
                                   ClipToBounds="True">
                             <Image Source="{Binding CreatorMiiImage}" Stretch="UniformToFill" />
                           </Border>
@@ -1485,10 +1221,10 @@
                         <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasWorldRecordMiiImage}">
                           <Border Width="28"
                                   Height="28"
-                                  Background="#E9D58A"
-                                  BorderBrush="#8F4F17"
+                                  Background="{DynamicResource DsSurfaceMutedBrush}"
+                                  BorderBrush="{DynamicResource DsBorderBrush}"
                                   BorderThickness="1"
-                                  CornerRadius="4"
+                                  CornerRadius="{DynamicResource DsRadiusSmall}"
                                   ClipToBounds="True">
                             <Image Source="{Binding WorldRecordMiiImage}" Stretch="UniformToFill" />
                           </Border>
@@ -1498,13 +1234,13 @@
                       <StackPanel Grid.Column="1" Spacing="4">
                         <StackPanel Orientation="Horizontal" Spacing="4">
                           <Border Classes="statChip">
-                            <TextBlock FontSize="12" Foreground="#2B1605">
+                            <TextBlock FontSize="12" Foreground="{DynamicResource DsTextBrush}">
                               <Run Text="#" />
                               <Run Text="{Binding DisplayCode}" />
                             </TextBlock>
                           </Border>
                           <Border Classes="statChip">
-                            <TextBlock FontSize="12" Foreground="#2B1605">
+                            <TextBlock FontSize="12" Foreground="{DynamicResource DsTextBrush}">
                               <Run Text="✓ " />
                               <Run Text="{Binding ClearRateText}" />
                             </TextBlock>
@@ -1512,19 +1248,19 @@
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="4">
                           <Border Classes="statChip">
-                            <TextBlock FontSize="12" Foreground="#2B1605">
+                            <TextBlock FontSize="12" Foreground="{DynamicResource DsTextBrush}">
                               <Run Text="▶ " />
                               <Run Text="{Binding TotalAttemptsText}" />
                             </TextBlock>
                           </Border>
                           <Border Classes="statChip">
-                            <TextBlock FontSize="12" Foreground="#2B1605">
+                            <TextBlock FontSize="12" Foreground="{DynamicResource DsTextBrush}">
                               <Run Text="★ " />
                               <Run Text="{Binding StarsText}" />
                             </TextBlock>
                           </Border>
                           <Border Classes="statChip">
-                            <TextBlock FontSize="12" Foreground="#2B1605">
+                            <TextBlock FontSize="12" Foreground="{DynamicResource DsTextBrush}">
                               <Run Text="DL " />
                               <Run Text="{Binding DownloadsText}" />
                             </TextBlock>
@@ -1532,7 +1268,7 @@
                         </StackPanel>
                       </StackPanel>
                     </Grid>
-                    <TextBlock Text="{Binding SearchResultStatus}" FontSize="12" Foreground="#1A7A3A" />
+                    <TextBlock Text="{Binding SearchResultStatus}" FontSize="12" Foreground="{DynamicResource DsSuccessBrush}" />
                   </StackPanel>
                   <Button Grid.Column="2"
                           Content="{Binding DownloadButtonText}"
@@ -1542,19 +1278,19 @@
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
-          <Border x:Name="ProfileSelectedLevelContainer" Grid.Column="1" BorderBrush="#A86725" BorderThickness="1.5" CornerRadius="5" Padding="10" Background="#FFF8D6" IsVisible="False">
+          <Border x:Name="ProfileSelectedLevelContainer" Grid.Column="1" BorderBrush="{DynamicResource DsBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource DsRadius}" Padding="10" Background="{DynamicResource DsSurfaceSubtleBrush}" IsVisible="False">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
               <StackPanel Spacing="8">
-                <TextBlock x:Name="ProfileSelectedLevelTitle" Text="No level selected" TextWrapping="Wrap" Foreground="#2B1605" FontWeight="SemiBold" />
+                <TextBlock x:Name="ProfileSelectedLevelTitle" Text="No level selected" TextWrapping="Wrap" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
                 <StackPanel x:Name="ProfileSelectedDetailsPanel" Spacing="8" IsVisible="False">
                 <StackPanel Spacing="8">
                   <Grid x:Name="ProfileSelectedCreatorRow" ColumnDefinitions="64,*" ColumnSpacing="10" IsVisible="False">
                     <Border Width="46"
                             Height="46"
-                            Background="#E9D58A"
-                            BorderBrush="#8F4F17"
+                            Background="{DynamicResource DsSurfaceMutedBrush}"
+                            BorderBrush="{DynamicResource DsBorderBrush}"
                             BorderThickness="1"
-                            CornerRadius="4"
+                            CornerRadius="{DynamicResource DsRadiusSmall}"
                             ClipToBounds="True"
                             Cursor="Hand"
                             PointerPressed="ProfileSelectedCreatorMii_OnPointerPressed">
@@ -1562,16 +1298,16 @@
                     </Border>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                       <TextBlock x:Name="ProfileSelectedCreatorHeader" Text="Creator" FontSize="11" Classes="muted" />
-                      <TextBlock x:Name="ProfileSelectedCreatorNameText" Text="-" TextWrapping="Wrap" Foreground="#2B1605" FontWeight="SemiBold" />
+                      <TextBlock x:Name="ProfileSelectedCreatorNameText" Text="-" TextWrapping="Wrap" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
                     </StackPanel>
                   </Grid>
                   <Grid x:Name="ProfileSelectedWorldRecordRow" ColumnDefinitions="64,*" ColumnSpacing="10" IsVisible="False">
                     <Border Width="46"
                             Height="46"
-                            Background="#E9D58A"
-                            BorderBrush="#8F4F17"
+                            Background="{DynamicResource DsSurfaceMutedBrush}"
+                            BorderBrush="{DynamicResource DsBorderBrush}"
                             BorderThickness="1"
-                            CornerRadius="4"
+                            CornerRadius="{DynamicResource DsRadiusSmall}"
                             ClipToBounds="True"
                             Cursor="Hand"
                             PointerPressed="ProfileSelectedWorldRecordMii_OnPointerPressed">
@@ -1579,35 +1315,35 @@
                     </Border>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                       <TextBlock x:Name="ProfileSelectedWorldRecordHeader" Text="World Record" FontSize="11" Classes="muted" />
-                      <TextBlock x:Name="ProfileSelectedWorldRecordText" Text="-" TextWrapping="Wrap" Foreground="#2B1605" FontWeight="SemiBold" />
+                      <TextBlock x:Name="ProfileSelectedWorldRecordText" Text="-" TextWrapping="Wrap" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
                     </StackPanel>
                   </Grid>
                 </StackPanel>
-                <TextBlock x:Name="ProfileSelectedLevelDetails" TextWrapping="Wrap" Foreground="#2B1605" />
+                <TextBlock x:Name="ProfileSelectedLevelDetails" TextWrapping="Wrap" Foreground="{DynamicResource DsTextBrush}" />
                 <WrapPanel>
                   <Border Classes="statChip">
-                    <TextBlock x:Name="ProfileSelectedStarsText" Foreground="#2B1605" FontWeight="SemiBold" />
+                    <TextBlock x:Name="ProfileSelectedStarsText" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
                   </Border>
                   <Border Classes="statChip">
-                    <TextBlock x:Name="ProfileSelectedDownloadsText" Foreground="#2B1605" FontWeight="SemiBold" />
+                    <TextBlock x:Name="ProfileSelectedDownloadsText" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
                   </Border>
                   <Border Classes="statChip">
-                    <TextBlock x:Name="ProfileSelectedTotalRunsText" Foreground="#2B1605" FontWeight="SemiBold" />
+                    <TextBlock x:Name="ProfileSelectedTotalRunsText" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
                   </Border>
                   <Border Classes="statChip">
-                    <TextBlock x:Name="ProfileSelectedClearsText" Foreground="#2B1605" FontWeight="SemiBold" />
+                    <TextBlock x:Name="ProfileSelectedClearsText" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
                   </Border>
                   <Border Classes="statChip">
-                    <TextBlock x:Name="ProfileSelectedClearRateText" Foreground="#2B1605" FontWeight="SemiBold" />
+                    <TextBlock x:Name="ProfileSelectedClearRateText" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
                   </Border>
                 </WrapPanel>
                 <Border x:Name="ProfileSelectedPreviewPanel"
                         Height="160"
-                        BorderBrush="#A86725"
-                        BorderThickness="1.5"
-                        CornerRadius="5"
+                        BorderBrush="{DynamicResource DsBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{DynamicResource DsRadius}"
                         Padding="6"
-                        Background="#FFF1AE"
+                        Background="{DynamicResource DsSurfaceSubtleBrush}"
                         Cursor="Hand"
                         PointerPressed="ProfileSelectedPreviewPanel_OnPointerPressed"
                         IsVisible="False">
@@ -1619,6 +1355,7 @@
               </StackPanel>
             </ScrollViewer>
           </Border>
+        </Grid>
         </Grid>
       </Grid>
     </Border>
@@ -1636,10 +1373,10 @@
           <Border Grid.Column="1"
                   Width="160"
                   Height="92"
-                  Background="#E9D58A"
-                  BorderBrush="#8F4F17"
-                  BorderThickness="2"
-                  CornerRadius="6"
+                  Background="{DynamicResource DsSurfaceMutedBrush}"
+                  BorderBrush="{DynamicResource DsBorderBrush}"
+                  BorderThickness="1"
+                  CornerRadius="{DynamicResource DsRadiusLarge}"
                   ClipToBounds="True">
             <Image x:Name="CemuLevelHeaderThumbnail" Stretch="UniformToFill" />
           </Border>
@@ -1657,52 +1394,52 @@
                         Width="32"
                         Height="32"
                         Margin="0,0,7,0"
-                        Background="#E9D58A"
-                        BorderBrush="#8F4F17"
+                        Background="{DynamicResource DsSurfaceMutedBrush}"
+                        BorderBrush="{DynamicResource DsBorderBrush}"
                         BorderThickness="1"
-                        CornerRadius="4"
+                        CornerRadius="{DynamicResource DsRadiusSmall}"
                         ClipToBounds="True"
                         Cursor="Hand"
                         PointerPressed="CemuCreatorMii_OnPointerPressed"
                         IsVisible="False">
                   <Image x:Name="CemuCreatorMiiImage" Stretch="UniformToFill" />
                 </Border>
-                <TextBlock x:Name="CemuPageCreatorText" Text="-" FontWeight="SemiBold" Foreground="#2B1605" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <TextBlock x:Name="CemuPageCreatorText" Text="-" FontWeight="SemiBold" Foreground="{DynamicResource DsTextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
               </DockPanel>
-              <TextBlock x:Name="CemuPageClearRateText" Grid.Row="1" Grid.Column="1" Text="-" FontWeight="SemiBold" Foreground="#2B1605" TextWrapping="Wrap" />
+              <TextBlock x:Name="CemuPageClearRateText" Grid.Row="1" Grid.Column="1" Text="-" FontWeight="SemiBold" Foreground="{DynamicResource DsTextBrush}" TextWrapping="Wrap" />
               <DockPanel Grid.Row="1" Grid.Column="2" LastChildFill="True">
                 <Border x:Name="CemuWorldRecordMiiBorder"
                         Width="32"
                         Height="32"
                         Margin="0,0,7,0"
-                        Background="#E9D58A"
-                        BorderBrush="#8F4F17"
+                        Background="{DynamicResource DsSurfaceMutedBrush}"
+                        BorderBrush="{DynamicResource DsBorderBrush}"
                         BorderThickness="1"
-                        CornerRadius="4"
+                        CornerRadius="{DynamicResource DsRadiusSmall}"
                         ClipToBounds="True"
                         Cursor="Hand"
                         PointerPressed="CemuWorldRecordMii_OnPointerPressed"
                         IsVisible="False">
                   <Image x:Name="CemuWorldRecordMiiImage" Stretch="UniformToFill" />
                 </Border>
-                <TextBlock x:Name="CemuPageWorldRecordText" Text="-" FontWeight="SemiBold" Foreground="#2B1605" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <TextBlock x:Name="CemuPageWorldRecordText" Text="-" FontWeight="SemiBold" Foreground="{DynamicResource DsTextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
               </DockPanel>
             </Grid>
             <WrapPanel>
               <Border Classes="statChip">
-                <TextBlock x:Name="CemuPageStarsText" Foreground="#2B1605" FontWeight="SemiBold" />
+                <TextBlock x:Name="CemuPageStarsText" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
               </Border>
               <Border Classes="statChip">
-                <TextBlock x:Name="CemuPageDownloadsText" Foreground="#2B1605" FontWeight="SemiBold" />
+                <TextBlock x:Name="CemuPageDownloadsText" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
               </Border>
               <Border Classes="statChip">
-                <TextBlock x:Name="CemuPageTotalRunsText" Foreground="#2B1605" FontWeight="SemiBold" />
+                <TextBlock x:Name="CemuPageTotalRunsText" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
               </Border>
               <Border Classes="statChip">
-                <TextBlock x:Name="CemuPageClearsText" Foreground="#2B1605" FontWeight="SemiBold" />
+                <TextBlock x:Name="CemuPageClearsText" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
               </Border>
               <Border Classes="statChip">
-                <TextBlock x:Name="CemuPageFolderText" Foreground="#2B1605" FontWeight="SemiBold" />
+                <TextBlock x:Name="CemuPageFolderText" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
               </Border>
             </WrapPanel>
           </StackPanel>
@@ -1734,16 +1471,16 @@
             </ScrollViewer>
           </Grid>
           <Border Grid.Column="1"
-                  BorderBrush="#A86725"
-                  BorderThickness="1.5"
-                  CornerRadius="5"
+                  BorderBrush="{DynamicResource DsBorderBrush}"
+                  BorderThickness="1"
+                  CornerRadius="{DynamicResource DsRadius}"
                   Padding="10"
-                  Background="#FFF8D6">
+                  Background="{DynamicResource DsSurfaceSubtleBrush}">
             <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
               <TextBlock x:Name="CemuReplaceTitle"
                          Text="Replace with downloaded level"
                          FontWeight="SemiBold"
-                         Foreground="#2B1605" />
+                         Foreground="{DynamicResource DsTextBrush}" />
               <TextBox x:Name="CemuReplaceSearchTextBox"
                        Grid.Row="1"
                        Watermark="Search downloaded levels"
@@ -1756,10 +1493,10 @@
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,4">
                       <Border Width="64"
                               Height="38"
-                              Background="#E9D58A"
-                              BorderBrush="#8F4F17"
+                              Background="{DynamicResource DsSurfaceMutedBrush}"
+                              BorderBrush="{DynamicResource DsBorderBrush}"
                               BorderThickness="1"
-                              CornerRadius="4"
+                              CornerRadius="{DynamicResource DsRadiusSmall}"
                               ClipToBounds="True"
                               IsVisible="{Binding HasThumbnail}">
                         <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
@@ -1767,7 +1504,7 @@
                       <StackPanel Grid.Column="1">
                         <TextBlock Text="{Binding Name}"
                                    FontWeight="SemiBold"
-                                   Foreground="#241301"
+                                   Foreground="{DynamicResource DsTextBrush}"
                                    TextWrapping="Wrap" />
                         <TextBlock Text="{Binding Summary}"
                                    FontSize="11"
@@ -1841,12 +1578,11 @@
         <Path Width="17"
               Height="15"
               Stretch="Uniform"
-              Stroke="#FFF8D6"
+              
               StrokeThickness="1.8"
               StrokeLineCap="Round"
               Data="M3 5 H13 V10 A4 4 0 0 1 9 14 H7 A4 4 0 0 1 3 10 Z M13 6 H16 A2 2 0 0 1 16 10 H13 M6.2 7.8 C6.2 6.9 7.2 6.5 7.9 7.2 C8.6 6.5 9.6 6.9 9.6 7.8 C9.6 8.9 7.9 10 7.9 10 C7.9 10 6.2 8.9 6.2 7.8 Z" />
         <TextBlock Text="Ko-fi"
-                   Foreground="#FFF8D6"
                    FontWeight="Bold"
                    VerticalAlignment="Center" />
       </StackPanel>
@@ -1858,15 +1594,11 @@
             Margin="0,78,24,0"
             MaxWidth="430"
             Padding="12,9"
-            Background="#FFF8D6"
-            BorderBrush="#7B2018"
-            BorderThickness="2"
-            CornerRadius="5"
-            BoxShadow="0 4 0 0 #6E3F17"
+            Classes="dsPopover"
             IsVisible="False">
       <TextBlock x:Name="NotificationToastText"
                  Text="Ready"
-                 Foreground="#2B1605"
+                 Foreground="{DynamicResource DsTextBrush}"
                  FontWeight="SemiBold"
                  TextWrapping="Wrap" />
     </Border>
@@ -1878,11 +1610,7 @@
             Width="430"
             MaxHeight="420"
             Padding="12"
-            Background="#FFF1AE"
-            BorderBrush="#7B4A20"
-            BorderThickness="2"
-            CornerRadius="6"
-            BoxShadow="0 4 0 0 #6E3F17"
+            Classes="dsPopover"
             IsVisible="False">
       <Grid RowDefinitions="Auto,*" RowSpacing="8">
         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
@@ -1905,7 +1633,7 @@
             <DataTemplate>
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,4">
                 <TextBlock Text="{Binding DisplayText}"
-                           Foreground="#2B1605"
+                           Foreground="{DynamicResource DsTextBrush}"
                            TextWrapping="Wrap"
                            VerticalAlignment="Center" />
                 <Button Grid.Column="1"
@@ -1918,7 +1646,7 @@
                         Height="15"
                         Stretch="Uniform"
                         Data="M6 2 L14 2 M8 2 L8 4 M12 2 L12 4 M4 5 L16 5 M6 5 L7 17 L13 17 L14 5 M9 8 L9 14 M11 8 L11 14"
-                        Stroke="#2B1605"
+                        Stroke="{DynamicResource DsTextSecondaryBrush}"
                         StrokeThickness="1.7"
                         StrokeLineCap="Round" />
                 </Button>
@@ -1932,4 +1660,5 @@
       <controls:CourseViewerOverlay x:Name="CourseViewerOverlay" />
     </ThemeVariantScope>
   </Grid>
+  </ThemeVariantScope>
 </Window>

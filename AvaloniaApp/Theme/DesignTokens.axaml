@@ -26,6 +26,11 @@
       <SolidColorBrush x:Key="DsFolderSoftBrush" Color="#FEF4DF" />
       <SolidColorBrush x:Key="DsOnAccentBrush" Color="#FFFFFF" />
       <SolidColorBrush x:Key="DsScrimBrush" Color="#8C101828" />
+      <SolidColorBrush x:Key="DsSuccessBrush" Color="#16803C" />
+      <SolidColorBrush x:Key="DsSelectionBrush" Color="#FFF4D6" />
+      <SolidColorBrush x:Key="DsSelectionBorderBrush" Color="#F4B740" />
+      <SolidColorBrush x:Key="DsAppBarBrush" Color="#F2FFFFFF" />
+      <SolidColorBrush x:Key="DsTabSelectedBrush" Color="#FFFFFF" />
       <BoxShadows x:Key="DsShadow">0 1 2 0 #14101828, 0 6 18 0 #12101828</BoxShadows>
       <BoxShadows x:Key="DsShadowLarge">0 24 64 0 #40101828</BoxShadows>
     </ResourceDictionary>
@@ -46,9 +51,14 @@
       <SolidColorBrush x:Key="DsAccentSoftBrush" Color="#3B2423" />
       <SolidColorBrush x:Key="DsAccentSoftBorderBrush" Color="#6E352F" />
       <SolidColorBrush x:Key="DsFolderBrush" Color="#F5B13D" />
-      <SolidColorBrush x:Key="DsFolderSoftBrush" Color="#3A3122" />
+      <SolidColorBrush x:Key="DsFolderSoftBrush" Color="#2E3442" />
       <SolidColorBrush x:Key="DsOnAccentBrush" Color="#FFFFFF" />
       <SolidColorBrush x:Key="DsScrimBrush" Color="#B3000000" />
+      <SolidColorBrush x:Key="DsSuccessBrush" Color="#4ADE80" />
+      <SolidColorBrush x:Key="DsSelectionBrush" Color="#2E3442" />
+      <SolidColorBrush x:Key="DsSelectionBorderBrush" Color="#5B6475" />
+      <SolidColorBrush x:Key="DsAppBarBrush" Color="#F21A1D24" />
+      <SolidColorBrush x:Key="DsTabSelectedBrush" Color="#2C313C" />
       <BoxShadows x:Key="DsShadow">0 1 2 0 #40000000, 0 8 24 0 #33000000</BoxShadows>
       <BoxShadows x:Key="DsShadowLarge">0 24 64 0 #80000000</BoxShadows>
     </ResourceDictionary>

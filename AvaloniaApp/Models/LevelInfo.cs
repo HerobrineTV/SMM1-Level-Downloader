@@ -124,8 +124,6 @@ public sealed class LevelInfo : INotifyPropertyChanged
         {
             if (SetField(ref _isMultiSelected, value))
             {
-                OnPropertyChanged(nameof(RowBackground));
-                OnPropertyChanged(nameof(RowBorderBrush));
             }
         }
     }
@@ -161,12 +159,6 @@ public sealed class LevelInfo : INotifyPropertyChanged
 
     [JsonIgnore]
     public bool ShowMultiSelectCheckBox => IsMultiSelectMode;
-
-    [JsonIgnore]
-    public IBrush RowBackground => IsMultiSelected ? new SolidColorBrush(Color.FromRgb(255, 216, 106)) : Brushes.Transparent;
-
-    [JsonIgnore]
-    public IBrush RowBorderBrush => IsMultiSelected ? new SolidColorBrush(Color.FromRgb(143, 79, 23)) : Brushes.Transparent;
 
     [JsonIgnore]
     public string DownloadButtonText => IsDownloaded ? "Downloaded" : IsDownloading ? "Downloading" : "Download";

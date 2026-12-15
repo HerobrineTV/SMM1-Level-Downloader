@@ -61,8 +61,6 @@ public sealed class SavedLevelNode : INotifyPropertyChanged
 
             _isMultiSelected = value;
             OnPropertyChanged();
-            OnPropertyChanged(nameof(RowBackground));
-            OnPropertyChanged(nameof(RowBorderBrush));
         }
     }
 
@@ -101,8 +99,6 @@ public sealed class SavedLevelNode : INotifyPropertyChanged
     public bool ShowStats => Level != null && !StatsHidden;
     public bool CanMultiSelect => Level != null;
     public bool ShowMultiSelectCheckBox => IsMultiSelectMode && CanMultiSelect;
-    public IBrush RowBackground => IsMultiSelected ? new SolidColorBrush(Color.FromRgb(255, 216, 106)) : Brushes.Transparent;
-    public IBrush RowBorderBrush => IsMultiSelected ? new SolidColorBrush(Color.FromRgb(143, 79, 23)) : Brushes.Transparent;
     public string CodeText => Level?.DisplayCode ?? "";
     public string ClearRateText => Level?.ClearRateText ?? "";
     public string AttemptsText => Level?.TotalAttemptsText ?? "";

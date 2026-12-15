@@ -8,8 +8,8 @@ namespace SMMDownloader.Avalonia.Services;
 /// <summary>
 /// Light / dark mode for everything built on the design system.
 /// Mode "system" follows the Windows setting and reacts when it changes.
-/// Registered <see cref="ThemeVariantScope"/>s get the resolved variant; to switch the whole app
-/// later, register nothing and set <see cref="Application.RequestedThemeVariant"/> in <see cref="Apply"/>.
+/// The whole application (every window, dialog and popup) gets the resolved variant, and so do the
+/// registered <see cref="ThemeVariantScope"/>s.
 /// </summary>
 public sealed class AppThemeService
 {
@@ -77,6 +77,11 @@ public sealed class AppThemeService
             Dark => ThemeVariant.Dark,
             _ => IsSystemDark() ? ThemeVariant.Dark : ThemeVariant.Light
         };
+
+        if (Application.Current is { } app)
+        {
+            app.RequestedThemeVariant = variant;
+        }
 
         foreach (var scope in _scopes)
         {

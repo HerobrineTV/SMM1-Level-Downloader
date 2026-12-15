@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using Avalonia.Styling;
 using Avalonia.Threading;
 
 namespace SMMDownloader.Avalonia.Controls;
@@ -41,30 +42,51 @@ public sealed class FloatingSpriteBackgroundControl : Panel
         return size;
     }
 
+    /// <summary>
+    /// Full-window background: the light or dark artwork (Assets/Backgrounds) scaled to fill,
+    /// or a drawn sky with hills and blocks when the image is missing. Redrawn only on resize or theme change.
+    /// </summary>
     private sealed class SceneryLayer : Control
     {
-        public SceneryLayer() => IsHitTestVisible = false;
+        private static readonly Bitmap? LightImage = LoadBitmap("avares://SMMDownloader.Avalonia/Assets/Backgrounds/app-light.jpg");
+        private static readonly Bitmap? DarkImage = LoadBitmap("avares://SMMDownloader.Avalonia/Assets/Backgrounds/app-dark.jpg");
+
+        public SceneryLayer()
+        {
+            IsHitTestVisible = false;
+            ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+        }
 
         public override void Render(DrawingContext context)
-    {
-        var bounds = new Rect(Bounds.Size);
-        context.FillRectangle(new LinearGradientBrush
         {
-            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-            EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
-            GradientStops =
+            var bounds = new Rect(Bounds.Size);
+            var isDark = ActualThemeVariant == ThemeVariant.Dark;
+            var image = isDark ? DarkImage : LightImage;
+            if (image != null && bounds.Width > 0 && bounds.Height > 0)
             {
-                new GradientStop(Color.Parse("#64C8FF"), 0),
-                new GradientStop(Color.Parse("#BFEFFF"), 0.52),
-                new GradientStop(Color.Parse("#F2D06B"), 1)
+                // UniformToFill, anchored at the bottom so the ground stays visible.
+                var source = image.Size;
+                var scale = Math.Max(bounds.Width / source.Width, bounds.Height / source.Height);
+                var cropW = bounds.Width / scale;
+                var cropH = bounds.Height / scale;
+                var sourceRect = new Rect((source.Width - cropW) / 2, source.Height - cropH, cropW, cropH);
+                context.DrawImage(image, sourceRect, bounds);
+                return;
             }
-        }, bounds);
 
-        DrawHills(context, bounds);
-        DrawBlocks(context, bounds);
-    }
-    }
+            context.FillRectangle(new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+                GradientStops = isDark
+                    ? [new GradientStop(Color.Parse("#0E1220"), 0), new GradientStop(Color.Parse("#1B2238"), 0.6), new GradientStop(Color.Parse("#2A2433"), 1)]
+                    : [new GradientStop(Color.Parse("#64C8FF"), 0), new GradientStop(Color.Parse("#BFEFFF"), 0.52), new GradientStop(Color.Parse("#F2D06B"), 1)]
+            }, bounds);
 
+            DrawHills(context, bounds);
+            DrawBlocks(context, bounds);
+        }
+    }
     private void EnsureSprites(Size size)
     {
         if (_sprites.Count > 0 || _monsterSheet == null || size.Width <= 0 || size.Height <= 0)

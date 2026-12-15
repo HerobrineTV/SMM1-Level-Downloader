@@ -21,6 +21,7 @@
     <AvaloniaResource Include="Assets\sound.bwv" />
     <AvaloniaResource Include="Assets\CourseViewer\**\*.png" />
     <AvaloniaResource Include="Assets\CourseStyles\**\*.png" />
+    <AvaloniaResource Include="Assets\Backgrounds\*.jpg" />
   </ItemGroup>
 
   <ItemGroup>

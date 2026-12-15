@@ -55,6 +55,29 @@ public sealed class LevelApiClient
         return SearchAsync(creatorSettings, creatorName, page, cancellationToken);
     }
 
+    /// <summary>
+    /// Levels where <paramref name="nnid"/> holds the world record (20 per page).
+    /// Returns null when the server does not offer the endpoint yet (HTTP 404).
+    /// </summary>
+    public async Task<IReadOnlyList<LevelInfo>?> SearchWorldRecordsAsync(
+        AppSettings settings,
+        string nnid,
+        int page,
+        CancellationToken cancellationToken)
+    {
+        var api = settings.ApiLink.TrimEnd('/');
+        var url = $"{api}/worldRecords/{Uri.EscapeDataString(nnid.Trim())}/{page}";
+        using var response = await _httpClient.GetAsync(url, cancellationToken);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound &&
+            response.Content.Headers.ContentType?.MediaType != "application/json")
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<List<LevelInfo>>(cancellationToken) ?? [];
+    }
+
     public async Task<LevelInfo?> GetLevelAsync(
         AppSettings settings,
         long levelId,

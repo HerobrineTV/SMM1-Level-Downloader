@@ -29,6 +29,9 @@ internal static class Program
     {
         return AppBuilder.Configure<App>()
             .UsePlatformDetect()
+            // Popups (dropdowns, tooltips) render inside the window instead of opening a native window,
+            // so the first open of a dropdown does not stall and popups follow the app theme.
+            .With(new Win32PlatformOptions { OverlayPopups = true })
             .LogToTrace();
     }
 
