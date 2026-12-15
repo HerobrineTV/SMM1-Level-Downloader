@@ -119,8 +119,7 @@ public sealed partial class MainWindow : Window
         _themeService.Register(SavedThemeScope);
         _themeService.Register(OverlayThemeScope);
         CemuLevelsItemsControl.ItemsSource = _cemuNodes;
-        CoursebotItemsControl.ItemsSource = _coursebotCells;
-        CoursebotHiddenItemsControl.ItemsSource = _coursebotHiddenCells;
+
         CemuReplaceResultsListBox.ItemsSource = _cemuReplaceResults;
         NotificationHistoryListBox.ItemsSource = _notifications;
         ChangeNotesItemsControl.ItemsSource = _changeNotes;
@@ -1774,6 +1773,18 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        if (IsFtpSource)
+        {
+            if (ProfileComboBox.SelectedItem is WiiUSaveProfile ftpProfile)
+            {
+                _settings.WiiUFtp.Profile = ftpProfile.Key;
+                _store.SaveSettings(_settings);
+                RefreshCemuLevels();
+            }
+
+            return;
+        }
+
         SaveSettingsFromUi();
         RefreshCemuLevels();
         if (GetSavedSource() == "cemu")
@@ -1795,7 +1806,7 @@ public sealed partial class MainWindow : Window
 
     private void OpenCemuFolderButton_OnClick(object? sender, RoutedEventArgs e)
     {
-        DesktopIntegration.OpenPath(GetCemuProfilePath());
+        DesktopIntegration.OpenPath(string.IsNullOrWhiteSpace(_coursebotProfilePath) ? GetCemuProfilePath() : _coursebotProfilePath);
     }
 
     private void CemuLevelCard_OnPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -1827,6 +1838,13 @@ public sealed partial class MainWindow : Window
     {
         if (_selectedCemuNode?.Level is not { } cemuLevel || _selectedCemuReplacementLevel == null)
         {
+            return;
+        }
+
+        if (IsFtpSource)
+        {
+            // Course files are only mirrored from the Wii U; replacing them there isn't supported yet.
+            SetStatus(T("WiiUFtpReplaceUnsupported"));
             return;
         }
 
@@ -2554,6 +2572,7 @@ public sealed partial class MainWindow : Window
 
         _themeService.SetMode(_settings.Theme);
 
+        InitializeCoursebot();
         LoadProfiles(cemuDirectory);
         ApplyDebugSettings();
     }
@@ -2572,7 +2591,12 @@ public sealed partial class MainWindow : Window
         _settings.ApiLink = string.IsNullOrWhiteSpace(ApiLinkTextBox.Text)
             ? "https://api.bobac-analytics.com/smm1"
             : ApiLinkTextBox.Text.Trim();
-        _settings.SelectedProfile = ProfileComboBox.SelectedItem?.ToString() ?? _settings.SelectedProfile;
+        if (!IsFtpSource)
+        {
+            _settings.SelectedProfile = ProfileComboBox.SelectedItem?.ToString() ?? _settings.SelectedProfile;
+        }
+
+        SaveCoursebotSettingsFromUi();
         _settings.Language = (LanguageComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "en";
         _settings.ReleaseChannel =
             ReleaseChannel.Normalize((ReleaseChannelComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString());
@@ -2683,7 +2707,17 @@ public sealed partial class MainWindow : Window
         SaveEditorHint.Text = T("SaveEditorHint");
         SaveEditorRemoveButton.Content = T("SaveEditorRemove");
         SaveEditorRegisterButton.Content = T("SaveEditorRegister");
-        SaveEditorReloadButton.Content = T("SaveEditorReload");
+        SaveEditorSaveButton.Content = T("SaveEditorSave");
+        SaveEditorDiscardButton.Content = T("SaveEditorDiscard");
+        SaveEditorSearchTextBox.Watermark = T("SaveEditorSearch");
+        CoursebotCardViewButton.Content = T("CoursebotCards");
+        WiiUFtpTitle.Text = "Wii U FTP";
+        WiiUFtpHostLabel.Text = T("WiiUFtpHost");
+        WiiUFtpPortLabel.Text = T("WiiUFtpPort");
+        WiiUFtpUserLabel.Text = T("WiiUFtpUser");
+        WiiUFtpPasswordLabel.Text = T("WiiUFtpPassword");
+        WiiUFtpHint.Text = T("WiiUFtpHint");
+        WiiUFtpConnectButton.Content = T("WiiUFtpConnect");
         SaveEditorUnlockTitle.Text = T("SaveEditorCostumes");
         SaveEditorUnlockButton.Content = T("SaveEditorUnlockAll");
         SaveEditorLockButton.Content = T("SaveEditorLockAll");
@@ -2702,6 +2736,17 @@ public sealed partial class MainWindow : Window
         CemuStatusText.Text = _cemuNodes.Count > 0 ? T("CemuSaveFound") : T("CemuSaveNotFound");
         RefreshCemuButton.Content = T("Refresh");
         OpenCemuFolderButton.Content = T("OpenFolder");
+        if (IsFtpSource)
+        {
+            CemuStatusText.Text = T("WiiUFtpSaveNotFound");
+            CemuEmptyTitle.Text = T("WiiUFtpSaveNotFound");
+            CemuEmptyMessage.Text = T("WiiUFtpSetupInstructions");
+            CemuEmptyPathText.Text = string.IsNullOrWhiteSpace(_settings.WiiUFtp.Host)
+                ? T("WiiUFtpNoHost")
+                : $"ftp://{_settings.WiiUFtp.Host}:{_settings.WiiUFtp.Port}";
+            return;
+        }
+
         CemuEmptyTitle.Text = T("CemuSaveNotFound");
         CemuEmptyMessage.Text = T("CemuSetupInstructions");
         CemuPageCreatorHeader.Text = T("Creator");
@@ -2840,33 +2885,22 @@ public sealed partial class MainWindow : Window
 
     private void RefreshCemuLevels()
     {
-        var cemuDirectory = _cemuSaveService.ResolveCemuDirectory();
-        LoadProfiles(cemuDirectory);
-
-        var profilePath = GetCemuProfilePath(cemuDirectory);
-        var levels = _cemuSaveService.LoadLevels(profilePath)
-            .Select(EnrichCemuLevelWithSavedMetadata)
-            .ToList();
-        _cemuNodes.Clear();
-        foreach (var level in levels)
+        if (IsFtpSource)
         {
-            _cemuNodes.Add(ToCemuNode(level));
+            _ = RefreshFtpCoursebotAsync();
+            return;
         }
 
-        UpdateCemuTabEmptyState(cemuDirectory);
-        ResetCemuSelectedLevelDetails();
-        _ = LoadCemuCardDetailsAsync(_cemuNodes.ToList());
-        LoadSaveEditor();
-        Dispatcher.UIThread.Post(UpdateCemuCardWidth, DispatcherPriority.Background);
+        var cemuDirectory = _cemuSaveService.ResolveCemuDirectory();
+        LoadProfiles(cemuDirectory);
+        ShowCoursebotFolder(GetCemuProfilePath(cemuDirectory), cemuDirectory);
         SetStatus(_cemuNodes.Count == 0 ? T("CemuSaveNotFound") : $"Loaded {_cemuNodes.Count} CEMU level(s).");
     }
 
     private void UpdateCemuTabEmptyState(string? resolvedCemuDirectory)
     {
         var hasLevels = _cemuNodes.Count > 0;
-        CemuLevelsPanel.IsVisible = hasLevels;
-        CemuEmptyPanel.IsVisible = !hasLevels;
-        var profilePath = GetCemuProfilePath(resolvedCemuDirectory);
+        var profilePath = _coursebotProfilePath;
         OpenCemuFolderButton.IsEnabled = !string.IsNullOrWhiteSpace(profilePath) &&
                                          Directory.Exists(profilePath);
         CemuStatusText.Text = hasLevels ? T("CemuSaveFound") : T("CemuSaveNotFound");
@@ -2876,6 +2910,17 @@ public sealed partial class MainWindow : Window
 
         if (hasLevels)
         {
+            return;
+        }
+
+        if (IsFtpSource)
+        {
+            CemuStatusText.Text = T("WiiUFtpSaveNotFound");
+            CemuEmptyTitle.Text = T("WiiUFtpSaveNotFound");
+            CemuEmptyMessage.Text = T("WiiUFtpSetupInstructions");
+            CemuEmptyPathText.Text = string.IsNullOrWhiteSpace(_settings.WiiUFtp.Host)
+                ? T("WiiUFtpNoHost")
+                : $"ftp://{_settings.WiiUFtp.Host}:{_settings.WiiUFtp.Port}";
             return;
         }
 
@@ -2988,206 +3033,6 @@ public sealed partial class MainWindow : Window
         target.WorldRecordBestTimePlayerMiiData = source.WorldRecordBestTimePlayerMiiData;
         target.Stars = source.Stars;
         target.Downloads = source.Downloads;
-    }
-
-    // ---- Save Editor ---------------------------------------------------------------------------
-
-    /// <summary>Reads save.dat of the selected CEMU profile and builds the Coursebot grid.</summary>
-    private void LoadSaveEditor(string? status = null)
-    {
-        _coursebotCells.Clear();
-        _coursebotHiddenCells.Clear();
-        SelectCoursebotCell(null);
-        _saveFile = null;
-        var profilePath = GetCemuProfilePath();
-        var hasSave = !string.IsNullOrWhiteSpace(profilePath) && File.Exists(Path.Combine(profilePath, "save.dat"));
-        SetSaveEditorEnabled(hasSave);
-        if (!hasSave)
-        {
-            SaveEditorStatusText.Text = T("SaveEditorNoSave");
-            CoursebotHiddenPanel.IsVisible = false;
-            SaveEditorUnlockStatus.Text = "";
-            return;
-        }
-
-        try
-        {
-            _saveFile = SmmSaveFile.Load(profilePath, Path.Combine(_paths.BackuppedDirectory, "SaveBackups"));
-        }
-        catch (Exception ex)
-        {
-            SetSaveEditorEnabled(false);
-            SaveEditorStatusText.Text = $"save.dat: {ex.Message}";
-            return;
-        }
-
-        var folders = GetCourseFolderIndexes(profilePath);
-        for (var position = 0; position < SmmSaveFile.SlotCount; position++)
-        {
-            var folder = _saveFile.GetFolderAt(position);
-            _coursebotCells.Add(CreateCoursebotCell(profilePath, position, folder is { } f && folders.Contains(f) ? f : folder));
-        }
-
-        foreach (var folder in folders.Order().Where(folder => _saveFile.GetPosition(folder) == null))
-        {
-            _coursebotHiddenCells.Add(CreateCoursebotCell(profilePath, -1, folder));
-        }
-
-        CoursebotHiddenPanel.IsVisible = _coursebotHiddenCells.Count > 0;
-        var used = _coursebotCells.Count(cell => cell.HasCourse);
-        SaveEditorStatusText.Text = status ?? string.Format(
-            CultureInfo.InvariantCulture,
-            T("SaveEditorSummary"),
-            used,
-            SmmSaveFile.SlotCount,
-            _coursebotHiddenCells.Count);
-        SaveEditorUnlockStatus.Text = string.Format(
-            CultureInfo.InvariantCulture,
-            T("SaveEditorCostumeStatus"),
-            _saveFile.UnlockedCostumeBits,
-            SmmSaveFile.CostumeBitCount);
-    }
-
-    private void SetSaveEditorEnabled(bool enabled)
-    {
-        SaveEditorRegisterButton.IsEnabled = enabled;
-        SaveEditorUnlockButton.IsEnabled = enabled;
-        SaveEditorLockButton.IsEnabled = enabled;
-        SaveEditorRemoveButton.IsEnabled = false;
-    }
-
-    private static HashSet<int> GetCourseFolderIndexes(string profilePath) =>
-        Directory.EnumerateDirectories(profilePath, "course*")
-            .Select(Path.GetFileName)
-            .Where(name => name != null &&
-                           name.Length == 9 &&
-                           File.Exists(Path.Combine(profilePath, name, "course_data.cdt")))
-            .Select(name => int.TryParse(name!.AsSpan(6), out var index) ? index : -1)
-            .Where(index => index is >= 0 and < SmmSaveFile.SlotCount)
-            .ToHashSet();
-
-    private CoursebotCell CreateCoursebotCell(string profilePath, int position, int? folder)
-    {
-        if (folder is not { } index)
-        {
-            return new CoursebotCell { Position = position };
-        }
-
-        var folderPath = Path.Combine(profilePath, $"course{index:000}");
-        var node = _cemuNodes.FirstOrDefault(candidate =>
-            string.Equals(candidate.Level?.Folder, folderPath, StringComparison.OrdinalIgnoreCase));
-        return new CoursebotCell
-        {
-            Position = position,
-            FolderIndex = index,
-            Name = node?.DisplayName ?? (Directory.Exists(folderPath) ? $"course{index:000}" : T("SaveEditorMissingFolder")),
-            Thumbnail = node?.Thumbnail as Bitmap ?? _thumbnailLoader.LoadMainCourseThumbnail(folderPath)
-        };
-    }
-
-    private void SelectCoursebotCell(CoursebotCell? cell)
-    {
-        if (_selectedCoursebotCell != null)
-        {
-            _selectedCoursebotCell.IsSelected = false;
-        }
-
-        _selectedCoursebotCell = cell;
-        if (cell != null)
-        {
-            cell.IsSelected = true;
-        }
-
-        SaveEditorRemoveButton.IsEnabled = cell is { HasCourse: true, Position: >= 0 };
-    }
-
-    private void CoursebotCell_OnClick(object? sender, RoutedEventArgs e)
-    {
-        if ((sender as Control)?.DataContext is not CoursebotCell cell)
-        {
-            return;
-        }
-
-        var selected = _selectedCoursebotCell;
-        if (selected == null || ReferenceEquals(selected, cell))
-        {
-            SelectCoursebotCell(selected == null && cell.HasCourse ? cell : null);
-            return;
-        }
-
-        if (cell.Position < 0)
-        {
-            // Clicked a course outside the Coursebot: pick that one instead.
-            SelectCoursebotCell(cell);
-            return;
-        }
-
-        var folder = selected.FolderIndex!.Value;
-        ApplySaveEdit(
-            save => save.MoveToPosition(folder, cell.Position),
-            string.Format(CultureInfo.InvariantCulture, T("SaveEditorMoved"), selected.Name, cell.Position + 1));
-    }
-
-    private void SaveEditorRemoveButton_OnClick(object? sender, RoutedEventArgs e)
-    {
-        if (_selectedCoursebotCell is { FolderIndex: { } folder } cell)
-        {
-            ApplySaveEdit(
-                save => save.RemoveFromCoursebot(folder),
-                string.Format(CultureInfo.InvariantCulture, T("SaveEditorRemoved"), cell.Name));
-        }
-    }
-
-    private void SaveEditorRegisterButton_OnClick(object? sender, RoutedEventArgs e)
-    {
-        var added = 0;
-        ApplySaveEdit(
-            save => added = save.RegisterFolders(GetCourseFolderIndexes(save.ProfilePath)),
-            () => string.Format(CultureInfo.InvariantCulture, T("SaveEditorRegistered"), added));
-    }
-
-    private void SaveEditorUnlockButton_OnClick(object? sender, RoutedEventArgs e) =>
-        ApplySaveEdit(save => save.SetAllCostumes(true), T("SaveEditorUnlocked"));
-
-    private void SaveEditorLockButton_OnClick(object? sender, RoutedEventArgs e) =>
-        ApplySaveEdit(save => save.SetAllCostumes(false), T("SaveEditorLocked"));
-
-    private void SaveEditorReloadButton_OnClick(object? sender, RoutedEventArgs e) => LoadSaveEditor();
-
-    private void ApplySaveEdit(Action<SmmSaveFile> edit, string message) => ApplySaveEdit(edit, () => message);
-
-    /// <summary>Edits save.dat (backup first, checksum fixed) and reloads the grid. Refused while Cemu runs.</summary>
-    private void ApplySaveEdit(Action<SmmSaveFile> edit, Func<string> message)
-    {
-        if (_saveFile == null)
-        {
-            return;
-        }
-
-        // Checked right before every write, not only at startup.
-        var cemuProcesses = Process.GetProcessesByName("Cemu");
-        if (cemuProcesses.Length > 0)
-        {
-            var ids = string.Join(", ", cemuProcesses.Select(process => process.Id));
-            var text = string.Format(CultureInfo.InvariantCulture, T("SaveEditorCemuRunning"), cemuProcesses.Length, ids);
-            LoadSaveEditor(text);
-            SetStatus(text);
-            return;
-        }
-
-        try
-        {
-            edit(_saveFile);
-            _saveFile.Save();
-            var backup = _saveFile.LastBackupPath;
-            var text = message();
-            LoadSaveEditor(backup == null ? text : $"{text}  ·  {T("SaveEditorBackup")}: {Path.GetFileName(backup)}");
-            SetStatus(text);
-        }
-        catch (Exception ex)
-        {
-            LoadSaveEditor($"save.dat: {ex.Message}");
-        }
     }
 
     /// <summary>"course007" becomes "#08" (slots are shown 1-based, like in the game).</summary>
@@ -4889,7 +4734,7 @@ public sealed partial class MainWindow : Window
     {
         ["DownloadTab"] = "Download",
         ["SavedCoursesTab"] = "Saved Courses",
-        ["CemuTab"] = "CEMU",
+        ["CemuTab"] = "Coursebot",
         ["SettingsTab"] = "Settings",
         ["ChangeNotesTab"] = "Change Notes",
         ["CreditsTab"] = "Credits",
@@ -5004,7 +4849,7 @@ public sealed partial class MainWindow : Window
         ["SaveEditorUnlockAll"] = "Unlock all",
         ["SaveEditorLockAll"] = "Lock all",
         ["SaveEditorNotInCoursebot"] = "Not in the Coursebot (not shown in the game)",
-        ["SaveEditorNoSave"] = "No save.dat found for the selected CEMU profile.",
+        ["SaveEditorNoSave"] = "No save.dat found for the selected profile.",
         ["SaveEditorSummary"] = "{0} of {1} Coursebot positions used, {2} course folder(s) not in the Coursebot.",
         ["SaveEditorCostumeStatus"] = "{0} of {1} unlocked",
         ["SaveEditorMissingFolder"] = "(folder missing)",
@@ -5014,6 +4859,36 @@ public sealed partial class MainWindow : Window
         ["SaveEditorUnlocked"] = "All Mystery Mushroom costumes unlocked.",
         ["SaveEditorLocked"] = "All Mystery Mushroom costumes locked.",
         ["SaveEditorCemuRunning"] = "Cemu is still running ({0} process(es), PID {1}). Close every Cemu window first, it would overwrite the change. Checked on every change.",
+        ["SaveEditorSave"] = "Save changes",
+        ["SaveEditorDiscard"] = "Discard",
+        ["SaveEditorSearch"] = "Search costumes...",
+        ["SaveEditorUnsaved"] = "unsaved changes",
+        ["SaveEditorCostumesSaved"] = "Costumes saved: {0} of {1} unlocked.",
+        ["SaveEditorCostumeHint"] = "Tick costumes, then save. \"Unlock all\" and \"Lock all\" apply to the costumes the search shows. Close Cemu before saving.",
+        ["SaveEditorFtpHint"] = "Changes are uploaded to the Wii U. Close Super Mario Maker on the console first, otherwise it overwrites them.",
+        ["CoursebotCards"] = "Cards",
+        ["CemuRunningTitle"] = "Cemu is running",
+        ["CemuRunningMessage"] = "Cemu keeps the save in memory and would overwrite the change. {0} Cemu process(es) are running:",
+        ["CemuKillWarning"] = "Ending Cemu loses anything not saved in the game.",
+        ["CemuKillAll"] = "End all Cemu processes",
+        ["CemuKillFailed"] = "Cemu could not be ended. Close it yourself and try again.",
+        ["WiiUFtpReplaceUnsupported"] = "Replacing courses only works with Cemu for now; on the Wii U only the Coursebot order and unlocks can be changed.",
+        ["WiiUFtpHost"] = "Host or IP address",
+        ["WiiUFtpPort"] = "Port",
+        ["WiiUFtpUser"] = "Username (optional)",
+        ["WiiUFtpPassword"] = "Password (session only)",
+        ["WiiUFtpHint"] = "Needs an FTP server on the console (e.g. the ftpiiu plugin). FTP sends data without encryption, so only use it in a trusted local network. The password is never saved.",
+        ["WiiUFtpConnect"] = "Connect and find SMM1",
+        ["WiiUFtpNoHost"] = "Enter the Wii U's IP address under Settings > Wii U FTP.",
+        ["WiiUFtpConnecting"] = "Connecting to {0}:{1}...",
+        ["WiiUFtpNoSmm"] = "Connected, but no Super Mario Maker save was found on the console.",
+        ["WiiUFtpFound"] = "Found {0} SMM1 save(s): {1}",
+        ["WiiUFtpFailed"] = "Wii U FTP: {0}",
+        ["WiiUFtpLoading"] = "Loading {0} from the Wii U: {1}",
+        ["WiiUFtpLoaded"] = "Loaded {0} course(s) from the Wii U ({1}).",
+        ["WiiUFtpUploading"] = "Uploading save.dat to the Wii U ({0})...",
+        ["WiiUFtpSaveNotFound"] = "No Wii U save loaded",
+        ["WiiUFtpSetupInstructions"] = "Start an FTP server on the modded Wii U, enter its IP under Settings > Wii U FTP and press Refresh. SMM1 is found automatically; with several users or regions pick the save in the dropdown.",
         ["SaveEditorBackup"] = "backup",
         ["CemuSlotsUsed"] = "{0} of {1} course slots used",
         ["UseProxy"] = "Use Proxy for Downloads",
@@ -5071,7 +4946,7 @@ public sealed partial class MainWindow : Window
     {
         ["DownloadTab"] = "Download",
         ["SavedCoursesTab"] = "Gespeicherte Level",
-        ["CemuTab"] = "CEMU",
+        ["CemuTab"] = "Coursebot",
         ["SettingsTab"] = "Einstellungen",
         ["ChangeNotesTab"] = "Aenderungen",
         ["CreditsTab"] = "Credits",
@@ -5186,7 +5061,7 @@ public sealed partial class MainWindow : Window
         ["SaveEditorUnlockAll"] = "Alle freischalten",
         ["SaveEditorLockAll"] = "Alle sperren",
         ["SaveEditorNotInCoursebot"] = "Nicht im Coursebot (im Spiel unsichtbar)",
-        ["SaveEditorNoSave"] = "Für das gewählte CEMU-Profil wurde keine save.dat gefunden.",
+        ["SaveEditorNoSave"] = "Für das gewählte Profil wurde keine save.dat gefunden.",
         ["SaveEditorSummary"] = "{0} von {1} Coursebot-Plätzen belegt, {2} Level-Ordner nicht im Coursebot.",
         ["SaveEditorCostumeStatus"] = "{0} von {1} freigeschaltet",
         ["SaveEditorMissingFolder"] = "(Ordner fehlt)",
@@ -5196,6 +5071,36 @@ public sealed partial class MainWindow : Window
         ["SaveEditorUnlocked"] = "Alle Pilzkostüme freigeschaltet.",
         ["SaveEditorLocked"] = "Alle Pilzkostüme gesperrt.",
         ["SaveEditorCemuRunning"] = "Cemu läuft noch ({0} Prozess(e), PID {1}). Bitte alle Cemu-Fenster schließen, sonst überschreibt Cemu die Änderung. Wird bei jeder Änderung neu geprüft.",
+        ["SaveEditorSave"] = "Änderungen speichern",
+        ["SaveEditorDiscard"] = "Verwerfen",
+        ["SaveEditorSearch"] = "Kostüme suchen...",
+        ["SaveEditorUnsaved"] = "ungespeicherte Änderungen",
+        ["SaveEditorCostumesSaved"] = "Kostüme gespeichert: {0} von {1} freigeschaltet.",
+        ["SaveEditorCostumeHint"] = "Kostüme anhaken und speichern. „Alle freischalten“ und „Alle sperren“ gelten für die Kostüme, die die Suche zeigt. Vor dem Speichern Cemu schließen.",
+        ["SaveEditorFtpHint"] = "Änderungen werden auf die Wii U hochgeladen. Schließ vorher Super Mario Maker auf der Konsole, sonst überschreibt es sie.",
+        ["CoursebotCards"] = "Karten",
+        ["CemuRunningTitle"] = "Cemu läuft noch",
+        ["CemuRunningMessage"] = "Cemu hält den Spielstand im Speicher und würde die Änderung überschreiben. Es laufen {0} Cemu-Prozess(e):",
+        ["CemuKillWarning"] = "Beim Beenden geht alles verloren, was im Spiel noch nicht gespeichert ist.",
+        ["CemuKillAll"] = "Alle Cemu-Prozesse beenden",
+        ["CemuKillFailed"] = "Cemu ließ sich nicht beenden. Bitte selbst schließen und erneut versuchen.",
+        ["WiiUFtpReplaceUnsupported"] = "Level ersetzen geht vorerst nur mit Cemu; auf der Wii U lassen sich nur Coursebot-Reihenfolge und Unlocks ändern.",
+        ["WiiUFtpHost"] = "Host oder IP-Adresse",
+        ["WiiUFtpPort"] = "Port",
+        ["WiiUFtpUser"] = "Benutzername (optional)",
+        ["WiiUFtpPassword"] = "Passwort (nur für diese Sitzung)",
+        ["WiiUFtpHint"] = "Braucht einen FTP-Server auf der Konsole (z. B. das ftpiiu-Plugin). FTP überträgt unverschlüsselt, also nur im vertrauenswürdigen Heimnetz nutzen. Das Passwort wird nie gespeichert.",
+        ["WiiUFtpConnect"] = "Verbinden und SMM1 suchen",
+        ["WiiUFtpNoHost"] = "Trag die IP der Wii U unter Settings > Wii U FTP ein.",
+        ["WiiUFtpConnecting"] = "Verbinde mit {0}:{1}...",
+        ["WiiUFtpNoSmm"] = "Verbunden, aber auf der Konsole wurde kein Super-Mario-Maker-Spielstand gefunden.",
+        ["WiiUFtpFound"] = "{0} SMM1-Spielstand/-stände gefunden: {1}",
+        ["WiiUFtpFailed"] = "Wii U FTP: {0}",
+        ["WiiUFtpLoading"] = "Lade {0} von der Wii U: {1}",
+        ["WiiUFtpLoaded"] = "{0} Level von der Wii U geladen ({1}).",
+        ["WiiUFtpUploading"] = "Lade save.dat auf die Wii U hoch ({0})...",
+        ["WiiUFtpSaveNotFound"] = "Kein Wii-U-Spielstand geladen",
+        ["WiiUFtpSetupInstructions"] = "Starte einen FTP-Server auf der gemoddeten Wii U, trag ihre IP unter Settings > Wii U FTP ein und drück Refresh. SMM1 wird automatisch gefunden; bei mehreren Benutzern oder Regionen wählst du den Spielstand im Dropdown.",
         ["SaveEditorBackup"] = "Sicherung",
         ["CemuSlotsUsed"] = "{0} von {1} Level-Slots belegt",
         ["UseProxy"] = "Proxy fuer Downloads verwenden",

@@ -136,6 +136,24 @@ public sealed class SmmSaveFile
 
     public static int CostumeBitCount => CostumeLength * 8;
 
+    public bool IsCostumeUnlocked(int bit) => (_data[CostumeOffset + (bit / 8)] & (1 << (bit % 8))) != 0;
+
+    public void SetCostume(int bit, bool unlocked)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(bit);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(bit, CostumeBitCount);
+        if (unlocked)
+        {
+            _data[CostumeOffset + (bit / 8)] |= (byte)(1 << (bit % 8));
+        }
+        else
+        {
+            _data[CostumeOffset + (bit / 8)] &= (byte)~(1 << (bit % 8));
+        }
+    }
+
+    /// <summary>The whole file as it would be written (checksum fixed); used for uploading.</summary>
+    public byte[] GetBytes() => File.ReadAllBytes(SavePath);
     public void SetAllCostumes(bool unlocked) =>
         _data.AsSpan(CostumeOffset, CostumeLength).Fill(unlocked ? (byte)0xFF : (byte)0x00);
 

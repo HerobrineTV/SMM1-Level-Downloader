@@ -1,0 +1,662 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Globalization;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using SMMDownloader.Avalonia.Controls;
+using SMMDownloader.Avalonia.Models;
+using SMMDownloader.Avalonia.Services;
+
+namespace SMMDownloader.Avalonia;
+
+/// <summary>
+/// Coursebot tab (Cemu or a modded Wii U over FTP as source, grid in game order) and the Save Editor
+/// tab (Mystery Mushroom costume unlocks). All writes go through <see cref="SmmSaveFile"/>, which backs
+/// up save.dat first and fixes its checksum.
+/// </summary>
+public partial class MainWindow
+{
+    private readonly ObservableCollection<CostumeUnlock> _costumes = [];
+    private readonly ObservableCollection<CostumeUnlock> _visibleCostumes = [];
+    private List<WiiUSaveProfile> _ftpProfiles = [];
+    private WiiUFtpClient? _ftpClient;
+    private string? _ftpRemoteSaveHash;
+    private string _coursebotProfilePath = "";
+    private bool _coursebotShowGrid = true;
+    private bool _costumesDirty;
+    private bool _isLoadingCostumes;
+    private bool _isLoadingCoursebotSource;
+    private bool _ftpBusy;
+
+    private bool IsFtpSource => GetCoursebotSource() == "ftp";
+
+    private void InitializeCoursebot()
+    {
+        CoursebotItemsControl.ItemsSource = _coursebotCells;
+        CoursebotHiddenItemsControl.ItemsSource = _coursebotHiddenCells;
+        CostumeItemsControl.ItemsSource = _visibleCostumes;
+
+        _isLoadingCoursebotSource = true;
+        CoursebotSourceComboBox.SelectedIndex = _settings.CoursebotSource == "ftp" ? 1 : 0;
+        _isLoadingCoursebotSource = false;
+
+        WiiUFtpHostTextBox.Text = _settings.WiiUFtp.Host;
+        WiiUFtpPortUpDown.Value = _settings.WiiUFtp.Port;
+        WiiUFtpUserTextBox.Text = _settings.WiiUFtp.User;
+        ApplyCoursebotView();
+    }
+
+    private string GetCoursebotSource() =>
+        (CoursebotSourceComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "cemu";
+
+    private void SaveCoursebotSettingsFromUi()
+    {
+        _settings.CoursebotSource = GetCoursebotSource();
+        _settings.WiiUFtp.Host = WiiUFtpHostTextBox.Text?.Trim() ?? "";
+        _settings.WiiUFtp.Port = (int)(WiiUFtpPortUpDown.Value ?? 21);
+        _settings.WiiUFtp.User = WiiUFtpUserTextBox.Text?.Trim() ?? "";
+    }
+
+    // ---- Source and view ------------------------------------------------------------------------
+
+    private void CoursebotSourceComboBox_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoadingCoursebotSource)
+        {
+            return;
+        }
+
+        SaveSettingsFromUi();
+        _store.SaveSettings(_settings);
+        RefreshCemuLevels();
+    }
+
+    private void CoursebotGridViewButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        _coursebotShowGrid = true;
+        ApplyCoursebotView();
+    }
+
+    private void CoursebotCardViewButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        _coursebotShowGrid = false;
+        ApplyCoursebotView();
+    }
+
+    private void ApplyCoursebotView()
+    {
+        var hasSave = _saveFile != null || _cemuNodes.Count > 0;
+        CoursebotGridPanel.IsVisible = hasSave && _coursebotShowGrid;
+        CemuLevelsPanel.IsVisible = hasSave && !_coursebotShowGrid && _cemuNodes.Count > 0;
+        CemuEmptyPanel.IsVisible = !hasSave;
+        CoursebotActionsPanel.IsVisible = _coursebotShowGrid;
+        SaveEditorHint.IsVisible = _coursebotShowGrid;
+        SetPrimary(CoursebotGridViewButton, _coursebotShowGrid);
+        SetPrimary(CoursebotCardViewButton, !_coursebotShowGrid);
+    }
+
+    private static void SetPrimary(Button button, bool primary)
+    {
+        if (primary && !button.Classes.Contains("dsPrimary"))
+        {
+            button.Classes.Add("dsPrimary");
+        }
+        else if (!primary)
+        {
+            button.Classes.Remove("dsPrimary");
+        }
+    }
+
+    /// <summary>Shows a profile folder (a Cemu profile or the local FTP mirror) in cards and grid.</summary>
+    private void ShowCoursebotFolder(string profilePath, string? cemuDirectory)
+    {
+        _coursebotProfilePath = profilePath;
+        var levels = string.IsNullOrWhiteSpace(profilePath)
+            ? []
+            : _cemuSaveService.LoadLevels(profilePath).Select(EnrichCemuLevelWithSavedMetadata).ToList();
+        _cemuNodes.Clear();
+        foreach (var level in levels)
+        {
+            _cemuNodes.Add(ToCemuNode(level));
+        }
+
+        UpdateCemuTabEmptyState(cemuDirectory);
+        ResetCemuSelectedLevelDetails();
+        _ = LoadCemuCardDetailsAsync(_cemuNodes.ToList());
+        LoadSaveEditor();
+        ApplyCoursebotView();
+        Dispatcher.UIThread.Post(UpdateCemuCardWidth, DispatcherPriority.Background);
+    }
+
+    // ---- Wii U FTP ------------------------------------------------------------------------------
+
+    private WiiUFtpClient? CreateFtpClient()
+    {
+        SaveCoursebotSettingsFromUi();
+        var settings = _settings.WiiUFtp;
+        if (string.IsNullOrWhiteSpace(settings.Host))
+        {
+            return null;
+        }
+
+        if (_ftpClient == null || _ftpClient.Host != settings.Host || _ftpClient.Port != settings.Port)
+        {
+            _ftpClient = new WiiUFtpClient(settings.Host, settings.Port, settings.User, WiiUFtpPasswordTextBox.Text);
+        }
+
+        return _ftpClient;
+    }
+
+    private WiiUSaveProfile? SelectedFtpProfile =>
+        _ftpProfiles.FirstOrDefault(profile => profile.Key == _settings.WiiUFtp.Profile) ?? _ftpProfiles.FirstOrDefault();
+
+    private string GetFtpMirrorPath(WiiUSaveProfile profile) =>
+        Path.Combine(_paths.DataDirectory, "WiiUFtp", profile.TitleId, profile.User);
+
+    private async void WiiUFtpConnectButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        _ftpClient = null; // pick up a changed password
+        if (await FindFtpProfilesAsync() && IsFtpSource)
+        {
+            RefreshCemuLevels();
+        }
+    }
+
+    private void WiiUFtpProfileComboBox_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoadingCemuProfiles || WiiUFtpProfileComboBox.SelectedItem is not WiiUSaveProfile profile)
+        {
+            return;
+        }
+
+        _settings.WiiUFtp.Profile = profile.Key;
+        _store.SaveSettings(_settings);
+        if (IsFtpSource)
+        {
+            RefreshCemuLevels();
+        }
+    }
+
+    /// <summary>Connects and lists SMM1 saves on the console. Fills both profile dropdowns.</summary>
+    private async Task<bool> FindFtpProfilesAsync()
+    {
+        var client = CreateFtpClient();
+        if (client == null)
+        {
+            WiiUFtpStatusText.Text = T("WiiUFtpNoHost");
+            return false;
+        }
+
+        _store.SaveSettings(_settings);
+        WiiUFtpStatusText.Text = string.Format(CultureInfo.InvariantCulture, T("WiiUFtpConnecting"), client.Host, client.Port);
+        WiiUFtpConnectButton.IsEnabled = false;
+        try
+        {
+            _ftpProfiles = (await client.FindSmmSavesAsync(_lifetimeCts.Token)).ToList();
+            FillFtpProfileLists();
+            WiiUFtpStatusText.Text = _ftpProfiles.Count == 0
+                ? T("WiiUFtpNoSmm")
+                : string.Format(CultureInfo.InvariantCulture, T("WiiUFtpFound"), _ftpProfiles.Count,
+                    string.Join(", ", _ftpProfiles.Select(profile => profile.DisplayName)));
+            return _ftpProfiles.Count > 0;
+        }
+        catch (Exception ex)
+        {
+            WiiUFtpStatusText.Text = string.Format(CultureInfo.InvariantCulture, T("WiiUFtpFailed"), ex.Message);
+            return false;
+        }
+        finally
+        {
+            WiiUFtpConnectButton.IsEnabled = true;
+        }
+    }
+
+    private void FillFtpProfileLists()
+    {
+        _isLoadingCemuProfiles = true;
+        try
+        {
+            var selected = SelectedFtpProfile;
+            WiiUFtpProfileComboBox.ItemsSource = _ftpProfiles.ToList();
+            WiiUFtpProfileComboBox.SelectedItem = selected;
+            WiiUFtpProfileComboBox.IsEnabled = _ftpProfiles.Count > 1;
+            if (IsFtpSource)
+            {
+                ProfileComboBox.Items.Clear();
+                foreach (var profile in _ftpProfiles)
+                {
+                    ProfileComboBox.Items.Add(profile);
+                }
+
+                ProfileComboBox.SelectedItem = selected;
+            }
+        }
+        finally
+        {
+            _isLoadingCemuProfiles = false;
+        }
+    }
+
+    /// <summary>Downloads the selected console save into the local mirror and shows it.</summary>
+    private async Task RefreshFtpCoursebotAsync()
+    {
+        if (_ftpBusy)
+        {
+            return;
+        }
+
+        _ftpBusy = true;
+        RefreshCemuButton.IsEnabled = false;
+        try
+        {
+            if (_ftpProfiles.Count == 0 && !await FindFtpProfilesAsync())
+            {
+                ShowCoursebotFolder("", null);
+                return;
+            }
+
+            FillFtpProfileLists();
+            var profile = SelectedFtpProfile!;
+            var client = CreateFtpClient()!;
+            var mirror = GetFtpMirrorPath(profile);
+            var progress = new Progress<string>(text =>
+                SetStatus(string.Format(CultureInfo.InvariantCulture, T("WiiUFtpLoading"), profile.DisplayName, text)));
+            SetStatus(string.Format(CultureInfo.InvariantCulture, T("WiiUFtpLoading"), profile.DisplayName, "save.dat"));
+            _ftpRemoteSaveHash = await client.MirrorProfileAsync(profile, mirror, progress, _lifetimeCts.Token);
+            ShowCoursebotFolder(mirror, null);
+            SetStatus(string.Format(CultureInfo.InvariantCulture, T("WiiUFtpLoaded"), _cemuNodes.Count, profile.DisplayName));
+        }
+        catch (Exception ex)
+        {
+            ShowCoursebotFolder("", null);
+            SetStatus(string.Format(CultureInfo.InvariantCulture, T("WiiUFtpFailed"), ex.Message));
+        }
+        finally
+        {
+            _ftpBusy = false;
+            RefreshCemuButton.IsEnabled = true;
+        }
+    }
+
+    // ---- Coursebot grid -------------------------------------------------------------------------
+
+    /// <summary>Reads save.dat of the current Coursebot source and builds the grid and the costume list.</summary>
+    private void LoadSaveEditor(string? status = null)
+    {
+        _coursebotCells.Clear();
+        _coursebotHiddenCells.Clear();
+        SelectCoursebotCell(null);
+        _saveFile = null;
+        var profilePath = _coursebotProfilePath;
+        var hasSave = !string.IsNullOrWhiteSpace(profilePath) && File.Exists(Path.Combine(profilePath, "save.dat"));
+        SetSaveEditorEnabled(hasSave);
+        if (!hasSave)
+        {
+            CoursebotStatusText.Text = T("SaveEditorNoSave");
+            SaveEditorStatusText.Text = T("SaveEditorNoSave");
+            CoursebotHiddenPanel.IsVisible = false;
+            LoadCostumes();
+            return;
+        }
+
+        try
+        {
+            _saveFile = SmmSaveFile.Load(profilePath, Path.Combine(_paths.BackuppedDirectory, "SaveBackups"));
+        }
+        catch (Exception ex)
+        {
+            SetSaveEditorEnabled(false);
+            CoursebotStatusText.Text = $"save.dat: {ex.Message}";
+            SaveEditorStatusText.Text = CoursebotStatusText.Text;
+            LoadCostumes();
+            return;
+        }
+
+        var folders = GetCourseFolderIndexes(profilePath);
+        for (var position = 0; position < SmmSaveFile.SlotCount; position++)
+        {
+            _coursebotCells.Add(CreateCoursebotCell(profilePath, position, _saveFile.GetFolderAt(position)));
+        }
+
+        foreach (var folder in folders.Order().Where(folder => _saveFile.GetPosition(folder) == null))
+        {
+            _coursebotHiddenCells.Add(CreateCoursebotCell(profilePath, -1, folder));
+        }
+
+        CoursebotHiddenPanel.IsVisible = _coursebotHiddenCells.Count > 0;
+        var used = _coursebotCells.Count(cell => cell.HasCourse);
+        CoursebotStatusText.Text = status ?? string.Format(
+            CultureInfo.InvariantCulture,
+            T("SaveEditorSummary"),
+            used,
+            SmmSaveFile.SlotCount,
+            _coursebotHiddenCells.Count);
+        SaveEditorStatusText.Text = status ?? (IsFtpSource ? T("SaveEditorFtpHint") : T("SaveEditorCostumeHint"));
+        LoadCostumes();
+    }
+
+    private void SetSaveEditorEnabled(bool enabled)
+    {
+        SaveEditorRegisterButton.IsEnabled = enabled;
+        SaveEditorUnlockButton.IsEnabled = enabled;
+        SaveEditorLockButton.IsEnabled = enabled;
+        SaveEditorRemoveButton.IsEnabled = false;
+    }
+
+    private static HashSet<int> GetCourseFolderIndexes(string profilePath) =>
+        Directory.EnumerateDirectories(profilePath, "course*")
+            .Select(Path.GetFileName)
+            .Where(name => name != null &&
+                           name.Length == 9 &&
+                           File.Exists(Path.Combine(profilePath, name, "course_data.cdt")))
+            .Select(name => int.TryParse(name!.AsSpan(6), out var index) ? index : -1)
+            .Where(index => index is >= 0 and < SmmSaveFile.SlotCount)
+            .ToHashSet();
+
+    private CoursebotCell CreateCoursebotCell(string profilePath, int position, int? folder)
+    {
+        if (folder is not { } index)
+        {
+            return new CoursebotCell { Position = position };
+        }
+
+        var folderPath = Path.Combine(profilePath, $"course{index:000}");
+        var node = _cemuNodes.FirstOrDefault(candidate =>
+            string.Equals(candidate.Level?.Folder, folderPath, StringComparison.OrdinalIgnoreCase));
+        return new CoursebotCell
+        {
+            Position = position,
+            FolderIndex = index,
+            Name = node?.DisplayName ?? (Directory.Exists(folderPath) ? $"course{index:000}" : T("SaveEditorMissingFolder")),
+            Thumbnail = node?.Thumbnail as Bitmap ?? _thumbnailLoader.LoadMainCourseThumbnail(folderPath)
+        };
+    }
+
+    private void SelectCoursebotCell(CoursebotCell? cell)
+    {
+        if (_selectedCoursebotCell != null)
+        {
+            _selectedCoursebotCell.IsSelected = false;
+        }
+
+        _selectedCoursebotCell = cell;
+        if (cell != null)
+        {
+            cell.IsSelected = true;
+        }
+
+        SaveEditorRemoveButton.IsEnabled = cell is { HasCourse: true, Position: >= 0 };
+    }
+
+    private void CoursebotCell_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is not CoursebotCell cell)
+        {
+            return;
+        }
+
+        var selected = _selectedCoursebotCell;
+        if (selected == null || ReferenceEquals(selected, cell))
+        {
+            SelectCoursebotCell(selected == null && cell.HasCourse ? cell : null);
+            return;
+        }
+
+        if (cell.Position < 0)
+        {
+            // Clicked a course outside the Coursebot: pick that one instead.
+            SelectCoursebotCell(cell);
+            return;
+        }
+
+        var folder = selected.FolderIndex!.Value;
+        _ = ApplySaveEditAsync(
+            save => save.MoveToPosition(folder, cell.Position),
+            () => string.Format(CultureInfo.InvariantCulture, T("SaveEditorMoved"), selected.Name, cell.Position + 1));
+    }
+
+    private void SaveEditorRemoveButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (_selectedCoursebotCell is { FolderIndex: { } folder } cell)
+        {
+            _ = ApplySaveEditAsync(
+                save => save.RemoveFromCoursebot(folder),
+                () => string.Format(CultureInfo.InvariantCulture, T("SaveEditorRemoved"), cell.Name));
+        }
+    }
+
+    private void SaveEditorRegisterButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        var added = 0;
+        _ = ApplySaveEditAsync(
+            save => added = save.RegisterFolders(GetCourseFolderIndexes(save.ProfilePath)),
+            () => string.Format(CultureInfo.InvariantCulture, T("SaveEditorRegistered"), added));
+    }
+
+    // ---- Costume unlocks ------------------------------------------------------------------------
+
+    private void LoadCostumes()
+    {
+        _isLoadingCostumes = true;
+        try
+        {
+            _costumes.Clear();
+            if (_saveFile != null)
+            {
+                for (var bit = 0; bit < CostumeUnlock.Names.Length; bit++)
+                {
+                    _costumes.Add(new CostumeUnlock
+                    {
+                        Bit = bit,
+                        Name = CostumeUnlock.Names[bit],
+                        IsUnlocked = _saveFile.IsCostumeUnlocked(bit)
+                    });
+                }
+            }
+
+            ApplyCostumeFilter();
+        }
+        finally
+        {
+            _isLoadingCostumes = false;
+        }
+
+        SetCostumesDirty(false);
+    }
+
+    private void ApplyCostumeFilter()
+    {
+        var query = SaveEditorSearchTextBox.Text?.Trim() ?? "";
+        _visibleCostumes.Clear();
+        foreach (var costume in _costumes.Where(costume =>
+                     query.Length == 0 ||
+                     costume.Label.Contains(query, StringComparison.OrdinalIgnoreCase)))
+        {
+            _visibleCostumes.Add(costume);
+        }
+    }
+
+    private void SetCostumesDirty(bool dirty)
+    {
+        _costumesDirty = dirty;
+        SaveEditorSaveButton.IsEnabled = dirty && _saveFile != null;
+        SaveEditorDiscardButton.IsEnabled = dirty;
+        SaveEditorUnlockStatus.Text = string.Format(
+            CultureInfo.InvariantCulture,
+            T("SaveEditorCostumeStatus"),
+            _costumes.Count(costume => costume.IsUnlocked),
+            CostumeUnlock.Names.Length) + (dirty ? $"  ·  {T("SaveEditorUnsaved")}" : "");
+    }
+
+    private void SaveEditorSearchTextBox_OnTextChanged(object? sender, TextChangedEventArgs e) => ApplyCostumeFilter();
+
+    private void CostumeCheckBox_OnChanged(object? sender, RoutedEventArgs e)
+    {
+        if (!_isLoadingCostumes)
+        {
+            SetCostumesDirty(true);
+        }
+    }
+
+    /// <summary>"Unlock all" / "Lock all" act on the costumes currently shown by the search.</summary>
+    private void SetVisibleCostumes(bool unlocked)
+    {
+        _isLoadingCostumes = true;
+        foreach (var costume in _visibleCostumes)
+        {
+            costume.IsUnlocked = unlocked;
+        }
+
+        _isLoadingCostumes = false;
+        SetCostumesDirty(true);
+    }
+
+    private void SaveEditorUnlockButton_OnClick(object? sender, RoutedEventArgs e) => SetVisibleCostumes(true);
+
+    private void SaveEditorLockButton_OnClick(object? sender, RoutedEventArgs e) => SetVisibleCostumes(false);
+
+    private void SaveEditorDiscardButton_OnClick(object? sender, RoutedEventArgs e) => LoadCostumes();
+
+    private void SaveEditorSaveButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        var changes = _costumes.Select(costume => (costume.Bit, costume.IsUnlocked)).ToList();
+        _ = ApplySaveEditAsync(
+            save =>
+            {
+                foreach (var (bit, unlocked) in changes)
+                {
+                    save.SetCostume(bit, unlocked);
+                }
+            },
+            () => string.Format(
+                CultureInfo.InvariantCulture,
+                T("SaveEditorCostumesSaved"),
+                changes.Count(change => change.IsUnlocked),
+                changes.Count));
+    }
+
+    // ---- Writing --------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Edits save.dat (backup first, checksum fixed) and reloads. Cemu: refused while it runs, with a dialog
+    /// that can end it. FTP: the file is uploaded, and only if the console's copy didn't change meanwhile.
+    /// </summary>
+    private async Task ApplySaveEditAsync(Action<SmmSaveFile> edit, Func<string> message)
+    {
+        if (_saveFile == null)
+        {
+            return;
+        }
+
+        var ftp = IsFtpSource;
+        if (!ftp && !await EnsureCemuClosedAsync())
+        {
+            return;
+        }
+
+        var before = File.ReadAllBytes(_saveFile.SavePath);
+        try
+        {
+            edit(_saveFile);
+            _saveFile.Save();
+            if (ftp)
+            {
+                var profile = SelectedFtpProfile ?? throw new InvalidOperationException(T("WiiUFtpNoSmm"));
+                var client = CreateFtpClient() ?? throw new InvalidOperationException(T("WiiUFtpNoHost"));
+                SetStatus(string.Format(CultureInfo.InvariantCulture, T("WiiUFtpUploading"), profile.DisplayName));
+                _ftpRemoteSaveHash = await client.UploadSaveAsync(
+                    profile,
+                    _saveFile.GetBytes(),
+                    _ftpRemoteSaveHash ?? "",
+                    _lifetimeCts.Token);
+            }
+
+            var backup = _saveFile.LastBackupPath;
+            var text = message();
+            LoadSaveEditor(backup == null ? text : $"{text}  ·  {T("SaveEditorBackup")}: {Path.GetFileName(backup)}");
+            SetStatus(text);
+        }
+        catch (Exception ex)
+        {
+            if (ftp)
+            {
+                // The console wasn't changed: put the local mirror back to what is on the console.
+                File.WriteAllBytes(_saveFile.SavePath, before);
+            }
+
+            LoadSaveEditor($"save.dat: {ex.Message}");
+            SetStatus($"save.dat: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Cemu keeps the save in memory and writes it back, so it must not run while save.dat changes.
+    /// Checked right before every write. Offers to end all Cemu processes.
+    /// </summary>
+    private async Task<bool> EnsureCemuClosedAsync()
+    {
+        var processes = Process.GetProcessesByName("Cemu");
+        if (processes.Length == 0)
+        {
+            return true;
+        }
+
+        var list = string.Join(
+            "\n",
+            processes.Select(process =>
+            {
+                string title;
+                try
+                {
+                    title = string.IsNullOrWhiteSpace(process.MainWindowTitle) ? "Cemu" : process.MainWindowTitle;
+                }
+                catch
+                {
+                    title = "Cemu";
+                }
+
+                return $"• PID {process.Id}: {title}";
+            }));
+        var cancelButton = new Button { Content = T("Cancel") };
+        var killButton = new Button { Content = T("CemuKillAll") };
+        var dialog = DsDialog.Create(
+            T("CemuRunningTitle"),
+            560,
+            [
+                DsDialog.Text(string.Format(CultureInfo.InvariantCulture, T("CemuRunningMessage"), processes.Length)),
+                DsDialog.Text(list),
+                DsDialog.Text(T("CemuKillWarning"))
+            ],
+            cancelButton,
+            killButton);
+        cancelButton.Click += (_, _) => dialog.Close(false);
+        killButton.Click += (_, _) => dialog.Close(true);
+        if (!await dialog.ShowDialog<bool>(this))
+        {
+            return false;
+        }
+
+        foreach (var process in processes)
+        {
+            try
+            {
+                process.Kill(entireProcessTree: true);
+                await process.WaitForExitAsync(_lifetimeCts.Token).WaitAsync(TimeSpan.FromSeconds(10));
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or System.ComponentModel.Win32Exception)
+            {
+                // Already gone, or not allowed: the check below decides.
+            }
+        }
+
+        if (Process.GetProcessesByName("Cemu").Length == 0)
+        {
+            return true;
+        }
+
+        SetStatus(T("CemuKillFailed"));
+        return false;
+    }
+}

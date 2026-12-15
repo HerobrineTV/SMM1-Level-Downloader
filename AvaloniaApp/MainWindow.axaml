@@ -595,10 +595,10 @@
         </ThemeVariantScope>
       </TabItem>
 
-      <TabItem x:Name="CemuTab" Header="CEMU">
+      <TabItem x:Name="CemuTab" Header="Coursebot">
         <Grid RowDefinitions="Auto,*" Margin="0,12,0,0">
           <Border Grid.Row="0" Classes="panel" Margin="0,0,0,12" Padding="20,14">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="12">
               <StackPanel Spacing="6" VerticalAlignment="Center">
                 <TextBlock x:Name="CemuStatusText"
                            Text="CEMU save found"
@@ -611,8 +611,14 @@
                 </StackPanel>
               </StackPanel>
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <ComboBox x:Name="CoursebotSourceComboBox"
+                          Width="150"
+                          SelectionChanged="CoursebotSourceComboBox_OnSelectionChanged">
+                  <ComboBoxItem Content="Cemu" Tag="cemu" />
+                  <ComboBoxItem Content="Wii U (FTP)" Tag="ftp" />
+                </ComboBox>
                 <ComboBox x:Name="ProfileComboBox"
-                          Width="240"
+                          Width="200"
                           SelectionChanged="ProfileComboBox_OnSelectionChanged" />
                 <Button x:Name="RefreshCemuButton"
                         Content="Refresh"
@@ -620,6 +626,21 @@
                 <Button x:Name="OpenCemuFolderButton"
                         Content="Open Folder"
                         Click="OpenCemuFolderButton_OnClick" />
+              </StackPanel>
+              <!-- View switch and Coursebot actions -->
+              <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button x:Name="CoursebotGridViewButton" Classes="dsPrimary" Content="Coursebot" Click="CoursebotGridViewButton_OnClick" />
+                <Button x:Name="CoursebotCardViewButton" Content="Cards" Click="CoursebotCardViewButton_OnClick" />
+                <TextBlock x:Name="SaveEditorHint"
+                           Classes="dsCaption"
+                           VerticalAlignment="Center"
+                           TextWrapping="Wrap"
+                           Margin="8,0,0,0"
+                           Text="Click a course, then click the position it should move to. Occupied positions swap." />
+              </StackPanel>
+              <StackPanel x:Name="CoursebotActionsPanel" Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <Button x:Name="SaveEditorRemoveButton" Content="Remove from Coursebot" IsEnabled="False" Click="SaveEditorRemoveButton_OnClick" />
+                <Button x:Name="SaveEditorRegisterButton" Content="Add missing courses" Click="SaveEditorRegisterButton_OnClick" />
               </StackPanel>
             </Grid>
           </Border>
@@ -736,99 +757,110 @@
                 </ItemsControl>
               </ScrollViewer>
             </Border>
+            <Border x:Name="CoursebotGridPanel" Classes="panel" Padding="16">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="14">
+                  <TextBlock x:Name="CoursebotStatusText" Classes="dsCaption" TextWrapping="Wrap" />
+                  <!-- 120 Coursebot positions in game order -->
+                  <ItemsControl x:Name="CoursebotItemsControl">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <WrapPanel ItemWidth="112" ItemHeight="112" />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Button Classes="dsCoursebotCell"
+                                Classes.selected="{Binding IsSelected}"
+                                Classes.empty="{Binding IsEmpty}"
+                                ToolTip.Tip="{Binding ToolTipText}"
+                                Click="CoursebotCell_OnClick">
+                          <Grid RowDefinitions="*,Auto">
+                            <Border CornerRadius="6" ClipToBounds="True" Background="{DynamicResource DsSurfaceMutedBrush}" IsVisible="{Binding HasCourse}">
+                              <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                            </Border>
+                            <TextBlock Text="{Binding Name}"
+                                       Grid.Row="1"
+                                       Margin="0,4,0,0"
+                                       FontSize="11"
+                                       TextTrimming="CharacterEllipsis"
+                                       IsVisible="{Binding HasCourse}" />
+                            <TextBlock Grid.RowSpan="2"
+                                       Text="+"
+                                       FontSize="22"
+                                       Foreground="{DynamicResource DsTextMutedBrush}"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       IsVisible="{Binding IsEmpty}" />
+                            <Border Classes="dsCardChip" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="4" Padding="6,1">
+                              <TextBlock Text="{Binding PositionText}" FontSize="10" />
+                            </Border>
+                          </Grid>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <!-- Course folders the Coursebot doesn't list (they don't show up in the game) -->
+                  <StackPanel x:Name="CoursebotHiddenPanel" Spacing="8" IsVisible="False">
+                    <TextBlock x:Name="CoursebotHiddenTitle" Text="Not in the Coursebot" Classes="sectionTitle" />
+                    <ItemsControl x:Name="CoursebotHiddenItemsControl"
+                                  ItemTemplate="{Binding #CoursebotItemsControl.ItemTemplate}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <WrapPanel ItemWidth="112" ItemHeight="112" />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                  </StackPanel>
+                </StackPanel>
+              </ScrollViewer>
+            </Border>
           </Grid>
         </Grid>
       </TabItem>
 
       <TabItem x:Name="SaveEditorTab" Header="Save Editor">
         <Grid RowDefinitions="Auto,*" RowSpacing="12" Margin="0,12,0,0">
-          <!-- Toolbar: what is selected, what to do with it, and the unlocks -->
           <Border Grid.Row="0" Classes="panel" Padding="20,14">
             <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="10">
               <StackPanel Spacing="4" VerticalAlignment="Center">
-                <TextBlock x:Name="SaveEditorTitle" Text="Coursebot" Classes="sectionTitle" />
-                <TextBlock x:Name="SaveEditorHint"
-                           Classes="dsCaption"
-                           TextWrapping="Wrap"
-                           Text="Click a course, then click the position it should move to. Occupied positions swap." />
+                <TextBlock x:Name="SaveEditorUnlockTitle" Text="Mystery Mushroom costumes" Classes="sectionTitle" />
+                <TextBlock x:Name="SaveEditorUnlockStatus" Classes="dsCaption" TextWrapping="Wrap" />
               </StackPanel>
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Button x:Name="SaveEditorRemoveButton" Content="Remove from Coursebot" IsEnabled="False" Click="SaveEditorRemoveButton_OnClick" />
-                <Button x:Name="SaveEditorRegisterButton" Content="Add missing courses" Click="SaveEditorRegisterButton_OnClick" />
-                <Button x:Name="SaveEditorReloadButton" Content="Reload" Click="SaveEditorReloadButton_OnClick" />
+                <Button x:Name="SaveEditorLockButton" Content="Lock all" Click="SaveEditorLockButton_OnClick" />
+                <Button x:Name="SaveEditorUnlockButton" Content="Unlock all" Click="SaveEditorUnlockButton_OnClick" />
+                <Button x:Name="SaveEditorDiscardButton" Content="Discard" IsEnabled="False" Click="SaveEditorDiscardButton_OnClick" />
+                <Button x:Name="SaveEditorSaveButton" Classes="dsPrimary" Content="Save changes" IsEnabled="False" Click="SaveEditorSaveButton_OnClick" />
               </StackPanel>
-              <Border Grid.Row="1" Grid.ColumnSpan="2" Classes="dsSection" Padding="12,8">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                  <StackPanel VerticalAlignment="Center" Spacing="2">
-                    <TextBlock x:Name="SaveEditorUnlockTitle" Text="Mystery Mushroom costumes" FontWeight="SemiBold" />
-                    <TextBlock x:Name="SaveEditorUnlockStatus" Classes="dsCaption" />
-                  </StackPanel>
-                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                    <Button x:Name="SaveEditorLockButton" Content="Lock all" Click="SaveEditorLockButton_OnClick" />
-                    <Button x:Name="SaveEditorUnlockButton" Classes="dsPrimary" Content="Unlock all" Click="SaveEditorUnlockButton_OnClick" />
-                  </StackPanel>
-                </Grid>
-              </Border>
+              <TextBox x:Name="SaveEditorSearchTextBox"
+                       Grid.Row="1"
+                       Grid.ColumnSpan="2"
+                       Watermark="Search costumes..."
+                       TextChanged="SaveEditorSearchTextBox_OnTextChanged" />
             </Grid>
           </Border>
-
           <Border Grid.Row="1" Classes="panel" Padding="16">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-              <StackPanel Spacing="14">
-                <TextBlock x:Name="SaveEditorStatusText" Classes="dsCaption" TextWrapping="Wrap" />
-                <!-- 120 Coursebot positions in game order -->
-                <ItemsControl x:Name="CoursebotItemsControl">
+            <Grid RowDefinitions="Auto,*" RowSpacing="10">
+              <TextBlock x:Name="SaveEditorStatusText" Classes="dsCaption" TextWrapping="Wrap" />
+              <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl x:Name="CostumeItemsControl">
                   <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                      <WrapPanel ItemWidth="112" ItemHeight="112" />
+                      <WrapPanel ItemWidth="260" />
                     </ItemsPanelTemplate>
                   </ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                      <Button Classes="dsCoursebotCell"
-                              Classes.selected="{Binding IsSelected}"
-                              Classes.empty="{Binding IsEmpty}"
-                              ToolTip.Tip="{Binding ToolTipText}"
-                              Click="CoursebotCell_OnClick">
-                        <Grid RowDefinitions="*,Auto">
-                          <Border CornerRadius="6" ClipToBounds="True" Background="{DynamicResource DsSurfaceMutedBrush}" IsVisible="{Binding HasCourse}">
-                            <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
-                          </Border>
-                          <TextBlock Text="{Binding Name}"
-                                     Grid.Row="1"
-                                     Margin="0,4,0,0"
-                                     FontSize="11"
-                                     TextTrimming="CharacterEllipsis"
-                                     IsVisible="{Binding HasCourse}" />
-                          <TextBlock Grid.RowSpan="2"
-                                     Text="+"
-                                     FontSize="22"
-                                     Foreground="{DynamicResource DsTextMutedBrush}"
-                                     HorizontalAlignment="Center"
-                                     VerticalAlignment="Center"
-                                     IsVisible="{Binding IsEmpty}" />
-                          <Border Classes="dsCardChip" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="4" Padding="6,1">
-                            <TextBlock Text="{Binding PositionText}" FontSize="10" />
-                          </Border>
-                        </Grid>
-                      </Button>
+                      <CheckBox Content="{Binding Label}"
+                                IsChecked="{Binding IsUnlocked}"
+                                IsCheckedChanged="CostumeCheckBox_OnChanged"
+                                Margin="0,0,8,2" />
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <!-- Course folders the Coursebot doesn't list (they don't show up in the game) -->
-                <StackPanel x:Name="CoursebotHiddenPanel" Spacing="8" IsVisible="False">
-                  <TextBlock x:Name="CoursebotHiddenTitle" Text="Not in the Coursebot" Classes="sectionTitle" />
-                  <ItemsControl x:Name="CoursebotHiddenItemsControl"
-                                ItemTemplate="{Binding #CoursebotItemsControl.ItemTemplate}">
-                    <ItemsControl.ItemsPanel>
-                      <ItemsPanelTemplate>
-                        <WrapPanel ItemWidth="112" ItemHeight="112" />
-                      </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                  </ItemsControl>
-                </StackPanel>
-              </StackPanel>
-            </ScrollViewer>
+              </ScrollViewer>
+            </Grid>
           </Border>
         </Grid>
       </TabItem>
@@ -901,6 +933,35 @@
                           Content="Hide Viewer Info"
                           Checked="HideViewerInfoCheckBox_OnChanged"
                           Unchecked="HideViewerInfoCheckBox_OnChanged" />
+              </StackPanel>
+            </Border>
+            <!-- Wii U FTP: modded consoles as a Coursebot source -->
+            <Border Classes="panel">
+              <StackPanel Spacing="12">
+                <TextBlock x:Name="WiiUFtpTitle"
+                           Text="Wii U FTP"
+                           FontSize="16"
+                           FontWeight="Bold"
+                           Foreground="{DynamicResource DsTextBrush}" />
+                <Grid ColumnDefinitions="2*,*,*,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="6">
+                  <TextBlock x:Name="WiiUFtpHostLabel" Text="Host or IP address" FontWeight="SemiBold" />
+                  <TextBlock x:Name="WiiUFtpPortLabel" Grid.Column="1" Text="Port" FontWeight="SemiBold" />
+                  <TextBlock x:Name="WiiUFtpUserLabel" Grid.Column="2" Text="Username (optional)" FontWeight="SemiBold" />
+                  <TextBlock x:Name="WiiUFtpPasswordLabel" Grid.Column="3" Text="Password (session only)" FontWeight="SemiBold" />
+                  <TextBox x:Name="WiiUFtpHostTextBox" Grid.Row="1" Watermark="192.168.0.20" />
+                  <NumericUpDown x:Name="WiiUFtpPortUpDown" Grid.Row="1" Grid.Column="1" Minimum="1" Maximum="65535" Value="21" FormatString="0" />
+                  <TextBox x:Name="WiiUFtpUserTextBox" Grid.Row="1" Grid.Column="2" />
+                  <TextBox x:Name="WiiUFtpPasswordTextBox" Grid.Row="1" Grid.Column="3" PasswordChar="●" />
+                </Grid>
+                <TextBlock x:Name="WiiUFtpHint"
+                           Classes="dsCaption"
+                           TextWrapping="Wrap"
+                           Text="Needs an FTP server on the console (e.g. the ftpiiu plugin). FTP sends data without encryption, so only use it in a trusted local network. The password is never saved." />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button x:Name="WiiUFtpConnectButton" Classes="dsPrimary" Content="Connect and find SMM1" Click="WiiUFtpConnectButton_OnClick" />
+                  <ComboBox x:Name="WiiUFtpProfileComboBox" MinWidth="220" IsEnabled="False" SelectionChanged="WiiUFtpProfileComboBox_OnSelectionChanged" />
+                </StackPanel>
+                <TextBlock x:Name="WiiUFtpStatusText" Classes="dsCaption" TextWrapping="Wrap" Text="Not connected" />
               </StackPanel>
             </Border>
 

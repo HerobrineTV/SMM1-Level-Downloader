@@ -51,6 +51,30 @@ public sealed class AppSettings
 
     [JsonPropertyName("searchParams")]
     public SearchParams SearchParams { get; set; } = new();
+
+    /// <summary>"cemu" or "ftp": where the Coursebot tab and Save Editor read the SMM1 save from.</summary>
+    [JsonPropertyName("coursebotSource")]
+    public string CoursebotSource { get; set; } = "cemu";
+
+    [JsonPropertyName("wiiUFtp")]
+    public WiiUFtpSettings WiiUFtp { get; set; } = new();
+}
+
+/// <summary>Wii U FTP connection. The password is never stored.</summary>
+public sealed class WiiUFtpSettings
+{
+    [JsonPropertyName("host")]
+    public string Host { get; set; } = "";
+
+    [JsonPropertyName("port")]
+    public int Port { get; set; } = 21;
+
+    [JsonPropertyName("user")]
+    public string User { get; set; } = "";
+
+    /// <summary>Selected save, "titleId/user"; empty = first one found.</summary>
+    [JsonPropertyName("profile")]
+    public string Profile { get; set; } = "";
 }
 
 public sealed class DebugSettings
