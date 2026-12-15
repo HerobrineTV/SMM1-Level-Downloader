@@ -3164,10 +3164,14 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        if (Process.GetProcessesByName("Cemu").Length > 0)
+        // Checked right before every write, not only at startup.
+        var cemuProcesses = Process.GetProcessesByName("Cemu");
+        if (cemuProcesses.Length > 0)
         {
-            LoadSaveEditor(T("SaveEditorCemuRunning"));
-            SetStatus(T("SaveEditorCemuRunning"));
+            var ids = string.Join(", ", cemuProcesses.Select(process => process.Id));
+            var text = string.Format(CultureInfo.InvariantCulture, T("SaveEditorCemuRunning"), cemuProcesses.Length, ids);
+            LoadSaveEditor(text);
+            SetStatus(text);
             return;
         }
 
@@ -5009,7 +5013,7 @@ public sealed partial class MainWindow : Window
         ["SaveEditorRegistered"] = "Added {0} course(s) to the Coursebot.",
         ["SaveEditorUnlocked"] = "All Mystery Mushroom costumes unlocked.",
         ["SaveEditorLocked"] = "All Mystery Mushroom costumes locked.",
-        ["SaveEditorCemuRunning"] = "Close Cemu first: it keeps the save open and would overwrite the change.",
+        ["SaveEditorCemuRunning"] = "Cemu is still running ({0} process(es), PID {1}). Close every Cemu window first, it would overwrite the change. Checked on every change.",
         ["SaveEditorBackup"] = "backup",
         ["CemuSlotsUsed"] = "{0} of {1} course slots used",
         ["UseProxy"] = "Use Proxy for Downloads",
@@ -5191,7 +5195,7 @@ public sealed partial class MainWindow : Window
         ["SaveEditorRegistered"] = "{0} Level in den Coursebot eingetragen.",
         ["SaveEditorUnlocked"] = "Alle Pilzkostüme freigeschaltet.",
         ["SaveEditorLocked"] = "Alle Pilzkostüme gesperrt.",
-        ["SaveEditorCemuRunning"] = "Bitte zuerst Cemu schließen: Cemu hält den Spielstand offen und würde die Änderung überschreiben.",
+        ["SaveEditorCemuRunning"] = "Cemu läuft noch ({0} Prozess(e), PID {1}). Bitte alle Cemu-Fenster schließen, sonst überschreibt Cemu die Änderung. Wird bei jeder Änderung neu geprüft.",
         ["SaveEditorBackup"] = "Sicherung",
         ["CemuSlotsUsed"] = "{0} von {1} Level-Slots belegt",
         ["UseProxy"] = "Proxy fuer Downloads verwenden",
