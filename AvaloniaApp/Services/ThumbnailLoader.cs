@@ -20,6 +20,16 @@ public sealed class ThumbnailLoader
         return LoadTnl(primary) ?? LoadTnl(secondary);
     }
 
+    /// <summary>The 4:3 course image (thumbnail1.tnl, 320x240), falling back to the wide one.</summary>
+    public Bitmap? LoadMainCourseThumbnail(string? courseFolder) =>
+        string.IsNullOrWhiteSpace(courseFolder)
+            ? null
+            : LoadTnl(Path.Combine(courseFolder, "thumbnail1.tnl")) ?? LoadTnl(Path.Combine(courseFolder, "thumbnail0.tnl"));
+
+    /// <summary>The wide whole-course image (thumbnail0.tnl, 720x81).</summary>
+    public Bitmap? LoadEntireCourseThumbnail(string? courseFolder) =>
+        string.IsNullOrWhiteSpace(courseFolder) ? null : LoadTnl(Path.Combine(courseFolder, "thumbnail0.tnl"));
+
     public void InvalidateCourseThumbnail(string courseFolder)
     {
         if (string.IsNullOrWhiteSpace(courseFolder))

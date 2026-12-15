@@ -53,6 +53,54 @@ public partial class CourseViewerOverlay : UserControl
 
     public event EventHandler? Closed;
 
+    /// <summary>Raised when the user toggles a debug option inside the viewer: (tiles, tile regions, grid).</summary>
+    public event Action<bool, bool, bool>? DebugOptionsChanged;
+
+    private bool _syncingDebugOptions;
+
+    /// <summary>Applies the debug overlays (from Settings) to the viewer and its checkboxes.</summary>
+    public void SetDebugOptions(bool debugTiles, bool tileRegions, bool showGrid)
+    {
+        _syncingDebugOptions = true;
+        try
+        {
+            Viewer.DebugLevelViewer = debugTiles;
+            Viewer.DebugTileRegions = tileRegions;
+            Viewer.ShowGrid = showGrid;
+            DebugTilesCheckBox.IsChecked = debugTiles;
+            DebugRegionsCheckBox.IsChecked = tileRegions;
+            GridCheckBox.IsChecked = showGrid;
+        }
+        finally
+        {
+            _syncingDebugOptions = false;
+        }
+    }
+
+    public void SetDebugTexts(string label, string tiles, string regions, string grid)
+    {
+        DebugLabel.Text = label;
+        DebugTilesCheckBox.Content = tiles;
+        DebugRegionsCheckBox.Content = regions;
+        GridCheckBox.Content = grid;
+    }
+
+    private void DebugCheckBox_OnChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_syncingDebugOptions)
+        {
+            return;
+        }
+
+        var tiles = DebugTilesCheckBox.IsChecked == true;
+        var regions = DebugRegionsCheckBox.IsChecked == true;
+        var grid = GridCheckBox.IsChecked == true;
+        Viewer.DebugLevelViewer = tiles;
+        Viewer.DebugTileRegions = regions;
+        Viewer.ShowGrid = grid;
+        DebugOptionsChanged?.Invoke(tiles, regions, grid);
+    }
+
     public bool IsOpen => IsVisible && !_isClosing;
 
     public string RevealHiddenBlocksText { get; set; } = "Reveal Hidden ? Blocks";

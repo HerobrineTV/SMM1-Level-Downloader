@@ -22,7 +22,7 @@
             Padding="18,16"
             Background="{DynamicResource DsSurfaceBrush}"
             BoxShadow="{DynamicResource DsShadowLarge}">
-      <Grid RowDefinitions="Auto,*" RowSpacing="14">
+      <Grid RowDefinitions="Auto,Auto,*" RowSpacing="12">
         <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
           <StackPanel VerticalAlignment="Center" Spacing="2">
             <TextBlock x:Name="TitleText" Classes="dsHeading" TextTrimming="CharacterEllipsis" />
@@ -34,7 +34,14 @@
             <Path Classes="dsIcon" Data="{DynamicResource DsIconClose}" />
           </Button>
         </Grid>
-        <Border Grid.Row="1"
+        <!-- Debug overlays, same options as Settings > Debug Mode (changes are saved there too) -->
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="16">
+          <TextBlock x:Name="DebugLabel" Text="Debug" Classes="dsOverline" VerticalAlignment="Center" />
+          <CheckBox x:Name="DebugTilesCheckBox" Content="Debug Tiles" IsCheckedChanged="DebugCheckBox_OnChanged" />
+          <CheckBox x:Name="DebugRegionsCheckBox" Content="Debug Tile Regions" IsCheckedChanged="DebugCheckBox_OnChanged" />
+          <CheckBox x:Name="GridCheckBox" Content="Show Grid" IsCheckedChanged="DebugCheckBox_OnChanged" />
+        </StackPanel>
+        <Border Grid.Row="2"
                 Background="{DynamicResource DsSurfaceSubtleBrush}"
                 BorderBrush="{DynamicResource DsBorderBrush}"
                 BorderThickness="1"

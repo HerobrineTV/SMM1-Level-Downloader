@@ -584,4 +584,31 @@
     <Setter Property="BorderBrush" Value="{DynamicResource DsBorderBrush}" />
     <Setter Property="CornerRadius" Value="{DynamicResource DsRadius}" />
   </Style>
+<!-- CEMU slot cards: image on top, lifts on hover -->
+  <Style Selector=".ds Border.dsCemuCard">
+    <Setter Property="Background" Value="{DynamicResource DsSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DsBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="11" />
+    <Setter Property="ClipToBounds" Value="True" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.12" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector=".ds Border.dsCemuCard:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource DsAccentBrush}" />
+  </Style>
+  <!-- Small dark pill drawn on top of images (slot number, style badges) -->
+  <Style Selector=".ds Border.dsCardChip">
+    <Setter Property="Background" Value="#B3101318" />
+    <Setter Property="CornerRadius" Value="{DynamicResource DsRadiusPill}" />
+    <Setter Property="Padding" Value="8,2" />
+  </Style>
+  <Style Selector=".ds Border.dsCardChip > TextBlock">
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
 </Styles>

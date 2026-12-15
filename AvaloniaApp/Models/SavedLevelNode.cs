@@ -19,6 +19,8 @@ public sealed class SavedLevelNode : INotifyPropertyChanged
     public string DisplayName { get; init; } = "";
     public string Summary { get; init; } = "";
     public string ShortInfo { get; init; } = "";
+    public string SlotText { get; init; } = "";
+    public bool HasCode => Level?.LevelId > 0;
     public Bitmap? Thumbnail { get; init; }
     public bool HasThumbnail => Thumbnail != null;
     public bool NoThumbnail => Thumbnail == null;

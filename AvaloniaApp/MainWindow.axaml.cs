@@ -116,6 +116,26 @@ public sealed partial class MainWindow : Window
         CemuReplaceResultsListBox.ItemsSource = _cemuReplaceResults;
         NotificationHistoryListBox.ItemsSource = _notifications;
         ChangeNotesItemsControl.ItemsSource = _changeNotes;
+        CourseViewerOverlay.DebugOptionsChanged += (tiles, regions, grid) =>
+        {
+            _settings.Debug.LevelViewer = tiles;
+            _settings.Debug.TileRegions = regions;
+            _settings.Debug.ShowGrid = grid;
+            _isLoadingSettings = true;
+            try
+            {
+                DebugLevelViewerCheckBox.IsChecked = tiles;
+                DebugTileRegionsCheckBox.IsChecked = regions;
+                ShowGridCheckBox.IsChecked = grid;
+            }
+            finally
+            {
+                _isLoadingSettings = false;
+            }
+
+            ApplyDebugSettings();
+            _store.SaveSettings(_settings);
+        };
     }
 
     protected override async void OnOpened(EventArgs e)
@@ -973,8 +993,7 @@ public sealed partial class MainWindow : Window
         SavedLevelTitle.Text = T("SelectSavedCourse");
         SavedLevelStyleRow.IsVisible = false;
         SavedLevelDetailsPanel.IsVisible = false;
-        CoursePreviewCanvas.Course = null;
-        UnderworldPreviewButton.IsVisible = true;
+        SavedLongThumbnail.Source = null;
         if (!_isSavedMultiSelectMode)
         {
             ClearSavedMultiSelection();
@@ -1299,14 +1318,10 @@ public sealed partial class MainWindow : Window
 
     private void UpdateSavedPreviewAreaButtons(LevelInfo level)
     {
-        var hasUnderworld = HasUnderworld(level, ResolveCourseFolder);
-        UnderworldPreviewButton.IsVisible = hasUnderworld;
-        if (!hasUnderworld && _selectedPreviewFile == "course_data_sub.cdt")
+        if (!HasUnderworld(level, ResolveCourseFolder) && _selectedPreviewFile == "course_data_sub.cdt")
         {
             _selectedPreviewFile = "course_data.cdt";
         }
-
-        UnderworldPreviewButton.Content = GetAreaSwitchText(_selectedPreviewFile);
     }
 
     private void UpdateLargeViewerAreaButtons(LevelInfo level)
@@ -1579,35 +1594,6 @@ public sealed partial class MainWindow : Window
         UpdateSavedMultiSelectUi();
     }
 
-    private void UnderworldPreviewButton_OnClick(object? sender, RoutedEventArgs e)
-    {
-        if (_selectedPreviewLevel == null)
-        {
-            return;
-        }
-
-        if (!HasUnderworld(_selectedPreviewLevel, ResolveCourseFolder))
-        {
-            UnderworldPreviewButton.IsVisible = false;
-            _selectedPreviewFile = "course_data.cdt";
-            LoadCoursePreview(_selectedPreviewLevel, _selectedPreviewFile);
-            return;
-        }
-
-        _selectedPreviewFile = _selectedPreviewFile == "course_data_sub.cdt"
-            ? "course_data.cdt"
-            : "course_data_sub.cdt";
-        LoadCoursePreview(_selectedPreviewLevel, _selectedPreviewFile);
-    }
-
-    private void HiddenBlocksPreviewButton_OnClick(object? sender, RoutedEventArgs e)
-    {
-        CoursePreviewCanvas.ShowHiddenBlocks = !CoursePreviewCanvas.ShowHiddenBlocks;
-        HiddenBlocksPreviewButton.Content = CoursePreviewCanvas.ShowHiddenBlocks
-            ? T("HideHiddenBlocks")
-            : T("RevealHiddenBlocks");
-    }
-
     private void RefreshSavedButton_OnClick(object? sender, RoutedEventArgs e)
     {
         LoadSavedLevels();
@@ -1674,7 +1660,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        OpenCourseViewerOverlay(level, SavedPreviewFrame, ResolveCourseFolder, _selectedPreviewFile, CoursePreviewCanvas.ShowHiddenBlocks);
+        OpenCourseViewerOverlay(level, SavedPreviewFrame, ResolveCourseFolder, _selectedPreviewFile, showHiddenBlocks: false);
     }
 
     /// <summary>Opens the zooming course viewer overlay for any tab; origin is the preview it grows out of.</summary>
@@ -2662,7 +2648,6 @@ public sealed partial class MainWindow : Window
         CourseViewerOverlay.RevealHiddenBlocksText = T("RevealHiddenBlocks");
         CourseViewerOverlay.HideHiddenBlocksText = T("HideHiddenBlocks");
         CourseViewerOverlay.CloseText = T("Close");
-        ToolTip.SetTip(ExpandSavedPreviewButton, T("OpenLargeViewer"));
         CourseStyleNames.UseGerman =string.Equals(_settings.Language, "de", StringComparison.OrdinalIgnoreCase);
         SavedSearchTextBox.Watermark = T("FilterSavedCourses");
         SavedStyleFilterLabel.Text = T("StyleFilter");
@@ -2685,10 +2670,9 @@ public sealed partial class MainWindow : Window
         UpdateSavedMultiSelectUi();
         SavedLevelTitle.Text = T("SelectSavedCourse");
         CoursePreviewInfo.Text = T("CoursePreviewHint");
-        UnderworldPreviewButton.Content = GetAreaSwitchText(_selectedPreviewFile);
-        HiddenBlocksPreviewButton.Content = CoursePreviewCanvas.ShowHiddenBlocks
-            ? T("HideHiddenBlocks")
-            : T("RevealHiddenBlocks");
+        OpenSavedCourseViewerText.Text = T("OpenCourseViewer");
+        ToolTip.SetTip(SavedPreviewFrame, T("OpenCourseViewer"));
+        CourseViewerOverlay.SetDebugTexts(T("DebugMode"), T("DebugLevelViewer"), T("DebugTileRegions"), T("ShowGrid"));
         LevelViewerUnderworldButton.Content = GetAreaSwitchText(_largeViewerFile);
         LevelViewerUnderworldButton.IsVisible = _largeViewerLevel == null ||
                                                 HasUnderworld(_largeViewerLevel, ResolveDownloadedCourseFolder);
@@ -2867,6 +2851,9 @@ public sealed partial class MainWindow : Window
         OpenCemuFolderButton.IsEnabled = !string.IsNullOrWhiteSpace(profilePath) &&
                                          Directory.Exists(profilePath);
         CemuStatusText.Text = hasLevels ? T("CemuSaveFound") : T("CemuSaveNotFound");
+        CemuSlotsPanel.IsVisible = hasLevels;
+        CemuSlotsBar.Value = _cemuNodes.Count;
+        CemuSlotsText.Text = string.Format(CultureInfo.InvariantCulture, T("CemuSlotsUsed"), _cemuNodes.Count, 120);
 
         if (hasLevels)
         {
@@ -2887,11 +2874,22 @@ public sealed partial class MainWindow : Window
             DisplayName = string.IsNullOrWhiteSpace(level.Name) ? Path.GetFileName(level.Folder) ?? "CEMU Level" : level.Name,
             Summary = level.Folder,
             ShortInfo = Path.GetFileName(level.Folder) ?? level.Folder,
-            Thumbnail = _thumbnailLoader.LoadCourseThumbnail(level.Folder),
+            SlotText = FormatCemuSlot(level.Folder),
+            Thumbnail = _thumbnailLoader.LoadMainCourseThumbnail(level.Folder),
             StyleInfo = CourseStyleReader.ReadFromFolder(level.Folder),
             RowMargin = new Thickness(0, 5, 0, 5),
             Level = level
         };
+    }
+
+    /// <summary>"course007" becomes "#08" (slots are shown 1-based, like in the game).</summary>
+    private static string FormatCemuSlot(string? folder)
+    {
+        var name = Path.GetFileName(folder ?? "");
+        return name.StartsWith("course", StringComparison.OrdinalIgnoreCase) &&
+               int.TryParse(name.AsSpan(6), out var index)
+            ? $"#{index + 1:00}"
+            : "";
     }
 
     private void UpdateCemuCardWidth()
@@ -2902,13 +2900,13 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var availableWidth = Math.Max(174, CemuLevelsScrollViewer.Viewport.Width - 8);
+        var availableWidth = Math.Max(200, CemuLevelsScrollViewer.Viewport.Width - 8);
         if (double.IsNaN(availableWidth) || availableWidth <= 0)
         {
-            availableWidth = Math.Max(174, CemuLevelsScrollViewer.Bounds.Width - 8);
+            availableWidth = Math.Max(200, CemuLevelsScrollViewer.Bounds.Width - 8);
         }
 
-        const double minCardWidth = 174;
+        const double minCardWidth = 200;
         const double horizontalGap = 12;
         var columns = Math.Max(1, (int)Math.Floor((availableWidth + horizontalGap) / (minCardWidth + horizontalGap)));
         var cardWidth = Math.Max(minCardWidth, Math.Floor((availableWidth - (columns * horizontalGap)) / columns));
@@ -3402,42 +3400,32 @@ public sealed partial class MainWindow : Window
         ];
     }
 
+    /// <summary>Shows the whole-course thumbnail and a short summary for the selected saved course.</summary>
     private void LoadCoursePreview(LevelInfo level, string courseFileName)
     {
+        var folder = ResolveCourseFolder(level);
+        var thumbnail = _thumbnailLoader.LoadEntireCourseThumbnail(folder);
+        SavedLongThumbnail.Source = thumbnail;
+        SavedLongThumbnailEmpty.IsVisible = thumbnail == null;
         try
         {
-            var folder = ResolveCourseFolder(level);
             var courseData = Path.Combine(folder, courseFileName);
             if (!File.Exists(courseData))
             {
-                CoursePreviewCanvas.Course = null;
                 CoursePreviewInfo.Text = $"No {courseFileName} found for this entry.";
                 return;
             }
 
             var preview = _courseParser.Read(courseData);
-            CoursePreviewCanvas.Course = preview;
-            var areaName = courseFileName == "course_data_sub.cdt" ? "Underworld" : "Overworld";
-            CoursePreviewInfo.Text = $"{areaName} - {preview.Summary}";
-            UnderworldPreviewButton.Content = GetAreaSwitchText(courseFileName);
-            ScrollCoursePreviewToBottomLeft();
+            CoursePreviewInfo.Text = HasUnderworld(level, ResolveCourseFolder)
+                ? $"{preview.Summary} · Overworld + Underworld"
+                : preview.Summary;
         }
         catch (Exception ex)
         {
-            CoursePreviewCanvas.Course = null;
             CoursePreviewInfo.Text = $"Preview could not be loaded: {ex.Message}";
         }
     }
-
-    private void ScrollCoursePreviewToBottomLeft()
-    {
-        Dispatcher.UIThread.Post(() =>
-        {
-            var maxY = Math.Max(0, CoursePreviewScrollViewer.Extent.Height - CoursePreviewScrollViewer.Viewport.Height);
-            CoursePreviewScrollViewer.Offset = new Vector(0, maxY);
-        }, DispatcherPriority.Background);
-    }
-
     private string ResolveCourseFolder(LevelInfo level)
     {
         if (!string.IsNullOrWhiteSpace(level.Folder) && Directory.Exists(level.Folder))
@@ -4087,9 +4075,7 @@ public sealed partial class MainWindow : Window
         SearchSelectedPreviewCanvas.DebugLevelViewer = debugLevelViewer;
         SearchSelectedPreviewCanvas.DebugTileRegions = debugTileRegions;
         SearchSelectedPreviewCanvas.ShowGrid = showGrid;
-        CoursePreviewCanvas.DebugLevelViewer = debugLevelViewer;
-        CoursePreviewCanvas.DebugTileRegions = debugTileRegions;
-        CoursePreviewCanvas.ShowGrid = showGrid;
+        CourseViewerOverlay.SetDebugOptions(debugLevelViewer, debugTileRegions, showGrid);
         ProfileSelectedPreviewCanvas.DebugLevelViewer = debugLevelViewer;
         ProfileSelectedPreviewCanvas.DebugTileRegions = debugTileRegions;
         ProfileSelectedPreviewCanvas.ShowGrid = showGrid;
@@ -4669,7 +4655,7 @@ public sealed partial class MainWindow : Window
         ["SavedCountFiltered"] = "{0} of {1} courses",
         ["NoSavedCourses"] = "No courses here yet.",
         ["NoSavedCoursesMatch"] = "No course matches the filter.",
-        ["CoursePreviewHint"] = "The course preview will appear below.",
+        ["CoursePreviewHint"] = "Open the course viewer to explore the whole course.",
         ["Overworld"] = "Overworld",
         ["Underworld"] = "Underworld",
         ["RevealHiddenBlocks"] = "Reveal Hidden ? Blocks",
@@ -4700,6 +4686,8 @@ public sealed partial class MainWindow : Window
         ["DebugLevelViewer"] = "Debug Tiles",
         ["DebugTileRegions"] = "Debug Tile Regions",
         ["ShowGrid"] = "Show Grid",
+        ["OpenCourseViewer"] = "Open Course Viewer",
+        ["CemuSlotsUsed"] = "{0} of {1} course slots used",
         ["UseProxy"] = "Use Proxy for Downloads",
         ["OpenProxyFile"] = "Open Proxy File",
         ["ApiEndpoint"] = "API Endpoint",
@@ -4829,7 +4817,7 @@ public sealed partial class MainWindow : Window
         ["SavedCountFiltered"] = "{0} von {1} Level",
         ["NoSavedCourses"] = "Hier sind noch keine Level.",
         ["NoSavedCoursesMatch"] = "Kein Level passt zum Filter.",
-        ["CoursePreviewHint"] = "Die Level-Vorschau erscheint darunter.",
+        ["CoursePreviewHint"] = "Im Course Viewer kannst du dir das ganze Level ansehen.",
         ["Overworld"] = "Oberwelt",
         ["Underworld"] = "Unterwelt",
         ["RevealHiddenBlocks"] = "Versteckte ?-Bloecke zeigen",
@@ -4860,6 +4848,8 @@ public sealed partial class MainWindow : Window
         ["DebugLevelViewer"] = "Tiles debuggen",
         ["DebugTileRegions"] = "Tile-Regionen debuggen",
         ["ShowGrid"] = "Raster anzeigen",
+        ["OpenCourseViewer"] = "Course Viewer öffnen",
+        ["CemuSlotsUsed"] = "{0} von {1} Level-Slots belegt",
         ["UseProxy"] = "Proxy fuer Downloads verwenden",
         ["OpenProxyFile"] = "Proxy-Datei oeffnen",
         ["ApiEndpoint"] = "API-Endpunkt",

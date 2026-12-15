@@ -546,48 +546,45 @@
                       </StackPanel>
                     </Border>
                   </WrapPanel>
-                  <!-- Preview toolbar -->
-                  <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,10">
+                  <!-- Course viewer launcher -->
+                  <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,0,0,10">
                     <TextBlock x:Name="CoursePreviewInfo"
-                               Text="The course preview will appear below."
+                               Text="Open the course viewer to explore the whole course."
                                Classes="dsCaption"
                                TextWrapping="Wrap"
                                VerticalAlignment="Center" />
-                    <Button x:Name="UnderworldPreviewButton"
+                    <Button x:Name="OpenSavedCourseViewerButton"
                             Grid.Column="1"
-                            Content="Underworld"
-                            Click="UnderworldPreviewButton_OnClick" />
-                    <Button x:Name="HiddenBlocksPreviewButton"
-                            Grid.Column="2"
-                            Content="Reveal Hidden ? Blocks"
-                            Click="HiddenBlocksPreviewButton_OnClick" />
+                            Classes="dsPrimary"
+                            Click="ExpandSavedPreviewButton_OnClick">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Path Classes="dsIcon" Data="{DynamicResource DsIconExpand}" Fill="{DynamicResource DsOnAccentBrush}" />
+                        <TextBlock x:Name="OpenSavedCourseViewerText" Text="Open Course Viewer" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
                   </Grid>
-                  <!-- Preview: click to zoom into the full viewer overlay -->
+                  <!-- Whole-course thumbnail (thumbnail0.tnl); clicking it also opens the viewer -->
                   <Border x:Name="SavedPreviewFrame"
                           Grid.Row="3"
+                          VerticalAlignment="Top"
                           Background="{DynamicResource DsSurfaceSubtleBrush}"
                           BorderBrush="{DynamicResource DsBorderBrush}"
                           BorderThickness="1"
                           CornerRadius="10"
                           ClipToBounds="True"
                           Cursor="Hand"
+                          ToolTip.Tip="Open Course Viewer"
                           Tapped="SavedPreviewFrame_OnTapped">
                     <Grid>
-                      <ScrollViewer x:Name="CoursePreviewScrollViewer"
-                                    HorizontalScrollBarVisibility="Auto"
-                                    VerticalScrollBarVisibility="Auto">
-                        <controls:CoursePreviewControl x:Name="CoursePreviewCanvas" />
-                      </ScrollViewer>
-                      <Button x:Name="ExpandSavedPreviewButton"
-                              Classes="dsIcon"
-                              HorizontalAlignment="Right"
-                              VerticalAlignment="Top"
-                              Margin="10"
-                              ToolTip.Tip="Open large viewer"
-                              AutomationProperties.Name="Open large viewer"
-                              Click="ExpandSavedPreviewButton_OnClick">
-                        <Path Classes="dsIcon" Data="{DynamicResource DsIconExpand}" />
-                      </Button>
+                      <Image x:Name="SavedLongThumbnail"
+                             Stretch="Uniform"
+                             RenderOptions.BitmapInterpolationMode="None" />
+                      <TextBlock x:Name="SavedLongThumbnailEmpty"
+                                 Text="No course thumbnail"
+                                 Classes="dsCaption"
+                                 Margin="16"
+                                 HorizontalAlignment="Center"
+                                 IsVisible="False" />
                     </Grid>
                   </Border>
                 </Grid>
@@ -602,11 +599,17 @@
         <Grid RowDefinitions="Auto,*" Margin="0,12,0,0">
           <Border Grid.Row="0" Classes="panel" Margin="0,0,0,12" Padding="20,14">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-              <TextBlock x:Name="CemuStatusText"
-                         Text="CEMU save found"
-                         Classes="sectionTitle"
-                         VerticalAlignment="Center"
-                         TextTrimming="CharacterEllipsis" />
+              <StackPanel Spacing="6" VerticalAlignment="Center">
+                <TextBlock x:Name="CemuStatusText"
+                           Text="CEMU save found"
+                           Classes="sectionTitle"
+                           TextTrimming="CharacterEllipsis" />
+                <!-- Slot usage: SMM1 saves have 120 course slots -->
+                <StackPanel x:Name="CemuSlotsPanel" Orientation="Horizontal" Spacing="10">
+                  <ProgressBar x:Name="CemuSlotsBar" Width="160" Height="6" MinHeight="6" Minimum="0" Maximum="120" VerticalAlignment="Center" />
+                  <TextBlock x:Name="CemuSlotsText" Classes="dsCaption" VerticalAlignment="Center" />
+                </StackPanel>
+              </StackPanel>
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
                 <ComboBox x:Name="ProfileComboBox"
                           Width="240"
@@ -660,43 +663,55 @@
                   </ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                      <Border MinWidth="174"
+                      <Border Classes="dsCemuCard"
                               HorizontalAlignment="Stretch"
                               Margin="0,0,12,12"
-                              Padding="8"
-                              Background="{DynamicResource DsSurfaceSubtleBrush}"
-                              BorderBrush="{DynamicResource DsBorderBrush}"
-                              BorderThickness="1"
-                              CornerRadius="{DynamicResource DsRadius}"
                               Cursor="Hand"
                               PointerPressed="CemuLevelCard_OnPointerPressed">
-                        <StackPanel Spacing="7">
-                          <Border Height="96"
-                                  Background="{DynamicResource DsSurfaceMutedBrush}"
-                                  BorderBrush="{DynamicResource DsBorderBrush}"
-                                  BorderThickness="1"
-                                  CornerRadius="{DynamicResource DsRadiusSmall}"
-                                  ClipToBounds="True"
-                                  IsVisible="{Binding HasThumbnail}">
-                            <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
-                          </Border>
-                          <Border Height="96"
-                                  Background="{DynamicResource DsSurfaceMutedBrush}"
-                                  BorderBrush="{DynamicResource DsBorderBrush}"
-                                  BorderThickness="1"
-                                  CornerRadius="{DynamicResource DsRadiusSmall}"
-                                  IsVisible="{Binding NoThumbnail}">
-                            <TextBlock Text="No Preview"
-                                       Classes="muted"
-                                       HorizontalAlignment="Center"
-                                       VerticalAlignment="Center" />
-                          </Border>
-                          <TextBlock Text="{Binding DisplayName}"
-                                     FontWeight="SemiBold"
-                                     Foreground="{DynamicResource DsTextBrush}"
-                                     TextWrapping="Wrap"
-                                     TextAlignment="Center"
-                                     MaxHeight="42" />
+                        <StackPanel>
+                          <!-- 4:3 course image with slot number and style/theme badges on top -->
+                          <Panel Height="{Binding $parent[Border].Bounds.Width, Converter={x:Static controls:AspectHeightConverter.FourThree}}">
+                            <Border Background="{DynamicResource DsSurfaceMutedBrush}" ClipToBounds="True" CornerRadius="10,10,0,0">
+                              <Panel>
+                                <Image Source="{Binding Thumbnail}"
+                                       Stretch="UniformToFill"
+                                       IsVisible="{Binding HasThumbnail}" />
+                                <TextBlock Text="No Preview"
+                                           Classes="dsCaption"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           IsVisible="{Binding NoThumbnail}" />
+                              </Panel>
+                            </Border>
+                            <Border Classes="dsCardChip"
+                                    HorizontalAlignment="Left"
+                                    VerticalAlignment="Top"
+                                    Margin="8"
+                                    IsVisible="{Binding SlotText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                              <TextBlock Text="{Binding SlotText}" />
+                            </Border>
+                            <Border Classes="dsCardChip"
+                                    HorizontalAlignment="Left"
+                                    VerticalAlignment="Bottom"
+                                    Margin="8"
+                                    Padding="4">
+                              <controls:CourseStyleBadges StyleInfo="{Binding StyleInfo}" IconSize="18" />
+                            </Border>
+                          </Panel>
+                          <StackPanel Margin="12,10,12,12" Spacing="2">
+                            <TextBlock Text="{Binding DisplayName}"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource DsTextBrush}"
+                                       TextTrimming="CharacterEllipsis"
+                                       ToolTip.Tip="{Binding DisplayName}" />
+                            <TextBlock Text="{Binding CodeText}"
+                                       Classes="dsCaption"
+                                       FontFamily="Consolas,Menlo,monospace"
+                                       IsVisible="{Binding HasCode}" />
+                            <TextBlock Text="Own course"
+                                       Classes="dsCaption"
+                                       IsVisible="{Binding !HasCode}" />
+                          </StackPanel>
                         </StackPanel>
                       </Border>
                     </DataTemplate>
