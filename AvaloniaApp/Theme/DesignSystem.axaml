@@ -637,4 +637,19 @@
   <Style Selector=".ds Button.dsCoursebotCell.selected /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="BorderBrush" Value="{DynamicResource DsAccentBrush}" />
     <Setter Property="BorderThickness" Value="2" />
+  </Style>  <!-- Filter button above Search/Random: neutral, accent-tinted while the filter panel is open -->
+  <Style Selector=".ds Button.dsFilterButton Path.dsIcon">
+    <Setter Property="Fill" Value="{DynamicResource DsTextSecondaryBrush}" />
+    <Setter Property="StrokeThickness" Value="0" />
+  </Style>
+  <Style Selector=".ds Button.dsFilterButton.open">
+    <Setter Property="Background" Value="{DynamicResource DsAccentSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DsAccentBrush}" />
+  </Style>
+  <Style Selector=".ds Button.dsFilterButton.open:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DsAccentSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DsAccentHoverBrush}" />
+  </Style>
+  <Style Selector=".ds Button.dsFilterButton.open Path.dsIcon, .ds Button.dsFilterButton.active Path.dsIcon">
+    <Setter Property="Fill" Value="{DynamicResource DsAccentBrush}" />
   </Style></Styles>

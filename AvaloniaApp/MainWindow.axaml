@@ -86,10 +86,21 @@
             <StackPanel Spacing="10">
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock x:Name="SearchCoursesTitle" Text="Search Courses" Classes="sectionTitle" VerticalAlignment="Center" />
-                <ToggleButton x:Name="SearchFilterToggleButton"
-                              Grid.Column="1"
-                              Content="Filter"
-                              IsCheckedChanged="SearchFilterToggleButton_OnChanged" />
+                <Button x:Name="SearchFilterButton"
+                        Grid.Column="1"
+                        Classes="dsFilterButton"
+                        Click="SearchFilterButton_OnClick">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <!-- Funnel icon -->
+                    <Path Classes="dsIcon"
+                          Width="14"
+                          Height="14"
+                          Stretch="Uniform"
+                          VerticalAlignment="Center"
+                          Data="M2,3 L22,3 L14,13 L14,21 L10,19 L10,13 Z" />
+                    <TextBlock x:Name="SearchFilterButtonText" Text="Filter" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
               </Grid>
               <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                 <TextBox x:Name="SearchTextBox"
@@ -97,28 +108,39 @@
                 <Button x:Name="SearchButton" Grid.Column="1" Classes="dsPrimary" Content="Search" Click="SearchButton_OnClick" />
                 <Button x:Name="RandomButton" Grid.Column="2" Content="Random" Click="RandomButton_OnClick" />
               </Grid>
-              <WrapPanel>
-                <CheckBox x:Name="SearchLevelNameCheckBox" Content="Level Name" />
-                <CheckBox x:Name="SearchLevelIdCheckBox" Content="Level ID" />
-                <CheckBox x:Name="SearchCreatorNameCheckBox" Content="Creator Name" />
-                <CheckBox x:Name="SearchCreatorIdCheckBox" Content="Creator ID" />
-              </WrapPanel>
-              <WrapPanel x:Name="SearchFilterPanel" ItemSpacing="8" LineSpacing="6" IsVisible="False">
-                <TextBox x:Name="FilterMinStarsTextBox" Width="120" Watermark="Min Stars" />
-                <TextBox x:Name="FilterMinClearRateTextBox" Width="140" Watermark="Min Clear Rate %" />
-                <TextBox x:Name="FilterMaxClearRateTextBox" Width="140" Watermark="Max Clear Rate %" />
-                <ComboBox x:Name="SearchOrderByComboBox" MinWidth="170">
-                  <ComboBoxItem x:Name="OrderByNewestItem" Content="Newest in database" Tag="entry" />
-                  <ComboBoxItem x:Name="OrderByUploadDateItem" Content="Upload date" Tag="uploaddate" />
-                  <ComboBoxItem x:Name="OrderByClearRateItem" Content="Clear rate" Tag="clearrate" />
-                  <ComboBoxItem x:Name="OrderByStarsItem" Content="Stars" Tag="stars" />
-                  <ComboBoxItem x:Name="OrderByAttemptsItem" Content="Total attempts" Tag="attempts" />
-                </ComboBox>
-                <ComboBox x:Name="SearchOrderDirectionComboBox" MinWidth="130">
-                  <ComboBoxItem x:Name="OrderDescendingItem" Content="Descending" Tag="desc" />
-                  <ComboBoxItem x:Name="OrderAscendingItem" Content="Ascending" Tag="asc" />
-                </ComboBox>
-              </WrapPanel>
+
+              <Border x:Name="SearchFilterPanel" Classes="dsSection" Padding="14,12" IsVisible="False">
+                <StackPanel Spacing="10">
+                  <StackPanel Spacing="4">
+                    <TextBlock x:Name="SearchInLabel" Text="Search in" Classes="dsCaption" FontWeight="SemiBold" />
+                    <WrapPanel ItemSpacing="14" LineSpacing="4">
+                      <CheckBox x:Name="SearchLevelNameCheckBox" Content="Level Name" />
+                      <CheckBox x:Name="SearchLevelIdCheckBox" Content="Level ID" />
+                      <CheckBox x:Name="SearchCreatorNameCheckBox" Content="Creator Name" />
+                      <CheckBox x:Name="SearchCreatorIdCheckBox" Content="Creator ID" />
+                    </WrapPanel>
+                  </StackPanel>
+                  <StackPanel Spacing="4">
+                    <TextBlock x:Name="FilterAndSortLabel" Text="Filter and sort" Classes="dsCaption" FontWeight="SemiBold" />
+                    <WrapPanel ItemSpacing="8" LineSpacing="6">
+                    <TextBox x:Name="FilterMinStarsTextBox" Width="120" Watermark="Min Stars" />
+                    <TextBox x:Name="FilterMinClearRateTextBox" Width="140" Watermark="Min Clear Rate %" />
+                    <TextBox x:Name="FilterMaxClearRateTextBox" Width="140" Watermark="Max Clear Rate %" />
+                    <ComboBox x:Name="SearchOrderByComboBox" MinWidth="170">
+                      <ComboBoxItem x:Name="OrderByNewestItem" Content="Newest in database" Tag="entry" />
+                      <ComboBoxItem x:Name="OrderByUploadDateItem" Content="Upload date" Tag="uploaddate" />
+                      <ComboBoxItem x:Name="OrderByClearRateItem" Content="Clear rate" Tag="clearrate" />
+                      <ComboBoxItem x:Name="OrderByStarsItem" Content="Stars" Tag="stars" />
+                      <ComboBoxItem x:Name="OrderByAttemptsItem" Content="Total attempts" Tag="attempts" />
+                    </ComboBox>
+                    <ComboBox x:Name="SearchOrderDirectionComboBox" MinWidth="130">
+                      <ComboBoxItem x:Name="OrderDescendingItem" Content="Descending" Tag="desc" />
+                      <ComboBoxItem x:Name="OrderAscendingItem" Content="Ascending" Tag="asc" />
+                    </ComboBox>
+                    </WrapPanel>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
               <WrapPanel>
                 <CheckBox x:Name="DownloadToPackCheckBox" Content="Save in Level Pack" />
                 <AutoCompleteBox x:Name="PackNameTextBox"

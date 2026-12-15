@@ -2618,9 +2618,10 @@ public sealed partial class MainWindow : Window
         UpdateSearchFilterButton();
     }
 
-    private void SearchFilterToggleButton_OnChanged(object? sender, RoutedEventArgs e)
+    private void SearchFilterButton_OnClick(object? sender, RoutedEventArgs e)
     {
-        SearchFilterPanel.IsVisible = SearchFilterToggleButton.IsChecked == true;
+        SearchFilterPanel.IsVisible = !SearchFilterPanel.IsVisible;
+        SearchFilterButton.Classes.Set("open", SearchFilterPanel.IsVisible);
         UpdateSearchFilterButton();
     }
 
@@ -2632,7 +2633,10 @@ public sealed partial class MainWindow : Window
                      (filters.MinClearRate.HasValue ? 1 : 0) +
                      (filters.MaxClearRate.HasValue ? 1 : 0) +
                      (filters.OrderBy != "entry" || filters.OrderDirection != "desc" ? 1 : 0);
-        SearchFilterToggleButton.Content = active > 0 ? $"{T("Filter")} ({active})" : T("Filter");
+        SearchFilterButtonText.Text = active > 0 ? $"{T("Filter")} ({active})" : T("Filter");
+        SearchFilterButton.Classes.Set("active", active > 0);
+        SearchInLabel.Text = T("SearchIn");
+        FilterAndSortLabel.Text = T("FilterAndSort");
     }
     private SearchFilters ReadSearchFiltersFromUi()
     {
@@ -4797,6 +4801,8 @@ public sealed partial class MainWindow : Window
         ["CreatorName"] = "Creator Name",
         ["CreatorId"] = "Creator ID",
         ["Filter"] = "Filter",
+        ["SearchIn"] = "Search in",
+        ["FilterAndSort"] = "Filter and sort",
         ["FilterMinStars"] = "Min Stars",
         ["FilterMinClearRate"] = "Min Clear Rate %",
         ["FilterMaxClearRate"] = "Max Clear Rate %",
@@ -5029,6 +5035,8 @@ public sealed partial class MainWindow : Window
         ["CreatorName"] = "Erstellername",
         ["CreatorId"] = "Ersteller-ID",
         ["Filter"] = "Filter",
+        ["SearchIn"] = "Suchen in",
+        ["FilterAndSort"] = "Filtern und sortieren",
         ["FilterMinStars"] = "Min. Sterne",
         ["FilterMinClearRate"] = "Min. Clear-Rate %",
         ["FilterMaxClearRate"] = "Max. Clear-Rate %",
