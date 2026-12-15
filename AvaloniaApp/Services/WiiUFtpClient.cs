@@ -198,8 +198,56 @@ public sealed class WiiUFtpClient
             throw new InvalidOperationException("The save on the console changed since it was loaded. Reload and try again.");
         }
 
-        await UploadAsync($"{profile.RemotePath}/save.dat", data, ct);
-        return Hash(data);
+        // Write, read back and compare; one retry, then give up loudly (the local backup is still there).
+        var expected = Hash(data);
+        for (var attempt = 1; attempt <= 2; attempt++)
+        {
+            await UploadAsync($"{profile.RemotePath}/save.dat", data, ct);
+            var written = await DownloadAsync($"{profile.RemotePath}/save.dat", ct);
+            if (written != null && Hash(written) == expected)
+            {
+                return expected;
+            }
+        }
+
+        throw new IOException("save.dat on the console does not match after uploading twice. Restore it from the backup.");
+    }
+
+    /// <summary>
+    /// Sends 64 KB of random data into the save folder, reads it back, compares the SHA-256 and deletes it again.
+    /// Proves that the connection transfers binary data without loss before anything real is written.
+    /// </summary>
+    public async Task VerifyTransferAsync(WiiUSaveProfile profile, CancellationToken ct)
+    {
+        var data = RandomNumberGenerator.GetBytes(64 * 1024);
+        var path = $"{profile.RemotePath}/smmdl_transfer_test.bin";
+        try
+        {
+            await UploadAsync(path, data, ct);
+            var back = await DownloadAsync(path, ct);
+            if (back == null || Hash(back) != Hash(data))
+            {
+                throw new IOException(
+                    $"FTP transfer test failed: sent {data.Length} bytes, got back {back?.Length ?? 0} with a different hash.");
+            }
+        }
+        finally
+        {
+            await DeleteAsync(path, CancellationToken.None);
+        }
+    }
+
+    public async Task DeleteAsync(string path, CancellationToken ct)
+    {
+        try
+        {
+            var request = CreateRequest(path, WebRequestMethods.Ftp.DeleteFile);
+            using var response = (FtpWebResponse)await request.GetResponseAsync().WaitAsync(ct);
+        }
+        catch (WebException)
+        {
+            // Nothing to delete.
+        }
     }
 
     public static string Hash(byte[] data) => Convert.ToHexString(SHA256.HashData(data));

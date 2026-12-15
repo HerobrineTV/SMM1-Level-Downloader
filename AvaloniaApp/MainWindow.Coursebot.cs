@@ -176,11 +176,18 @@ public partial class MainWindow
         {
             _ftpProfiles = (await client.FindSmmSavesAsync(_lifetimeCts.Token)).ToList();
             FillFtpProfileLists();
-            WiiUFtpStatusText.Text = _ftpProfiles.Count == 0
-                ? T("WiiUFtpNoSmm")
-                : string.Format(CultureInfo.InvariantCulture, T("WiiUFtpFound"), _ftpProfiles.Count,
-                    string.Join(", ", _ftpProfiles.Select(profile => profile.DisplayName)));
-            return _ftpProfiles.Count > 0;
+            if (_ftpProfiles.Count == 0)
+            {
+                WiiUFtpStatusText.Text = T("WiiUFtpNoSmm");
+                return false;
+            }
+
+            // Round-trip a test file with a hash check before anything real is written.
+            WiiUFtpStatusText.Text = T("WiiUFtpTesting");
+            await client.VerifyTransferAsync(SelectedFtpProfile!, _lifetimeCts.Token);
+            WiiUFtpStatusText.Text = string.Format(CultureInfo.InvariantCulture, T("WiiUFtpFound"), _ftpProfiles.Count,
+                string.Join(", ", _ftpProfiles.Select(profile => profile.DisplayName))) + "  ·  " + T("WiiUFtpTestOk");
+            return true;
         }
         catch (Exception ex)
         {
