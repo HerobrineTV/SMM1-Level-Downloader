@@ -23,7 +23,7 @@ public sealed partial class MainWindow : Window
     private const string ApiPingUrl = "https://api.bobac-analytics.com/smm1/ping";
     private const string ArchivePingUrl = "https://web.archive.org/__wb/sparkline?output=json&url=https%3A%2F%2Fexample.com&collection=web";
     private const string GithubReleasesUrl = "https://api.github.com/repos/HerobrineTV/SMM1-Level-Downloader/releases";
-    private const string CurrentReleaseTag = "RC1_V2.0.0";
+    private const string CurrentReleaseTag = "RC2_V2.0.0";
     private const string LevelBackupsFolderName = "LevelBackups";
     private const string SavedMovePlaceholderTag = "__move_placeholder";
 

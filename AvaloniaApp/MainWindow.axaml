@@ -18,9 +18,6 @@
       <Border Grid.Row="0" Classes="dsAppBar" Margin="16,14,16,12" Padding="14,10">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
           <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-            <Border Classes="dsLogo" Width="38" Height="38">
-              <TextBlock Text="?" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource DsOnAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Border>
             <StackPanel VerticalAlignment="Center" Spacing="1">
               <TextBlock Text="Super Mario Maker 1 Level Downloader"
                          Classes="dsHeading"
