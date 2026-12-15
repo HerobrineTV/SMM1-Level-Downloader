@@ -32,6 +32,10 @@ public sealed class AppSettings
     [JsonPropertyName("downloadThumbnailsOnSearch")]
     public bool DownloadThumbnailsOnSearch { get; set; }
 
+    /// <summary>Upper bound of the thumbnail disk cache in MB (0 keeps nothing).</summary>
+    [JsonPropertyName("thumbnailCacheLimitMb")]
+    public int ThumbnailCacheLimitMb { get; set; } = 100;
+
     [JsonPropertyName("hideViewerInfo")]
     public bool HideViewerInfo { get; set; }
 

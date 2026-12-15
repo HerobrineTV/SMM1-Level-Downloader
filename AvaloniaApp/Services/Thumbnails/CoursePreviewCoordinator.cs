@@ -42,11 +42,16 @@ public sealed record PreviewUpdate(PreviewIdentity Identity, PreviewState State,
 /// Single-flight coordinator for optional preview acquisition and its one settled in-memory package.
 /// Thread-safe; updates are delivered through <c>post</c> (the UI dispatcher in the app).
 /// Explicit downloads always win: while one runs, no optional acquisition is started, and unrelated
-/// optional work is cancelled.
+/// optional work is cancelled. Besides the selection, a background queue of search rows is worked
+/// through one chain at a time while nothing else needs the archive; the selection always goes first
+/// and background rows leave <see cref="SelectionHeadroom"/> chains of every window unused.
 /// </summary>
 public sealed class CoursePreviewCoordinator : IDisposable
 {
     public static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(750);
+
+    /// <summary>Chains per window that background rows leave free for a deliberate selection.</summary>
+    public const int SelectionHeadroom = 2;
 
     private readonly object _gate = new();
     private readonly PreviewPolicy _policy;
@@ -60,6 +65,9 @@ public sealed class CoursePreviewCoordinator : IDisposable
     private CancellationTokenSource? _debounce;
     private Acquisition? _active;
     private Settled? _settled;
+    private bool _desiredPending;
+    private readonly LinkedList<PreviewIdentity> _background = new();
+    private CancellationTokenSource? _wake;
     private int _downloadsRunning;
     private bool _visible = true;
     private bool _disposed;
@@ -79,6 +87,17 @@ public sealed class CoursePreviewCoordinator : IDisposable
     }
 
     public event Action<PreviewUpdate>? Updated;
+
+    /// <summary>
+    /// Every validated package of an optional acquisition (selected or background row), delivered through
+    /// <c>post</c>. Lets the caller keep the thumbnails; the coordinator itself holds at most one package.
+    /// </summary>
+    public event Action<PreviewIdentity, Smm1CoursePackage>? PackageAcquired;
+
+    public int BackgroundCount
+    {
+        get { lock (_gate) { return _background.Count; } }
+    }
 
     public PreviewPolicy Policy => _policy;
 
@@ -113,6 +132,7 @@ public sealed class CoursePreviewCoordinator : IDisposable
             _desired = identity;
             if (identity == null)
             {
+                _desiredPending = false;
                 RetireLocked(keepSettled: false);
                 return null;
             }
@@ -122,11 +142,12 @@ public sealed class CoursePreviewCoordinator : IDisposable
                 ReplaceSettled(null);
             }
 
-            if (_active != null && !_active.Adopted && !_active.Identity.Matches(identity))
+            if (_active is { Adopted: false, Background: false } && !_active.Identity.Matches(identity))
             {
                 _active.Cancel();
             }
 
+            _desiredPending = false;
             if (_settled != null)
             {
                 return new PreviewUpdate(identity, PreviewState.Ready, _settled.Package);
@@ -137,6 +158,7 @@ public sealed class CoursePreviewCoordinator : IDisposable
                 return new PreviewUpdate(identity, PreviewState.Disabled);
             }
 
+            _desiredPending = true;
             if (_active != null && _active.Identity.Matches(identity))
             {
                 return new PreviewUpdate(identity, PreviewState.Loading);
@@ -155,7 +177,72 @@ public sealed class CoursePreviewCoordinator : IDisposable
             _selectionVersion++;
             CancelDebounce();
             _desired = null;
+            _desiredPending = false;
             RetireLocked(keepSettled: false);
+        }
+    }
+
+    /// <summary>
+    /// Replaces the background queue (a new result set). Running background work for a row that is no
+    /// longer queued is cancelled. Rows are worked through in order.
+    /// </summary>
+    public void SetBackground(IEnumerable<PreviewIdentity> rows)
+    {
+        PreviewUpdate? update;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _background.Clear();
+            foreach (var row in rows)
+            {
+                _background.AddLast(row);
+            }
+
+            if (_active is { Adopted: false, Background: true } && !_active.Identity.Matches(_desired) &&
+                !_background.Any(row => row.Matches(_active.Identity)))
+            {
+                _active.Dropped = true;
+                _active.Cancel();
+            }
+
+            update = PumpLocked();
+        }
+
+        Publish(update);
+    }
+
+    /// <summary>Appends rows (another result page) to the background queue.</summary>
+    public void AddBackground(IEnumerable<PreviewIdentity> rows)
+    {
+        PreviewUpdate? update;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            foreach (var row in rows)
+            {
+                _background.AddLast(row);
+            }
+
+            update = PumpLocked();
+        }
+
+        Publish(update);
+    }
+
+    /// <summary>A row got its thumbnail another way (local files, disk cache): it needs no archive request.</summary>
+    public void RemoveBackground(PreviewIdentity row)
+    {
+        lock (_gate)
+        {
+            RemoveBackgroundLocked(row);
         }
     }
 
@@ -176,6 +263,7 @@ public sealed class CoursePreviewCoordinator : IDisposable
             if (!visible)
             {
                 CancelDebounce();
+                CancelWake();
                 if (_active is { Adopted: false })
                 {
                     _active.Cancel();
@@ -184,10 +272,7 @@ public sealed class CoursePreviewCoordinator : IDisposable
                 return;
             }
 
-            if (_desired != null && _settled == null)
-            {
-                ArmDebounceLocked(_selectionVersion);
-            }
+            ResumeLocked();
         }
     }
 
@@ -204,6 +289,7 @@ public sealed class CoursePreviewCoordinator : IDisposable
             if (!_isEnabled())
             {
                 CancelDebounce();
+                CancelWake();
                 if (_active is { Adopted: false })
                 {
                     _active.Cancel();
@@ -214,8 +300,10 @@ public sealed class CoursePreviewCoordinator : IDisposable
 
             if (_desired != null && _settled == null)
             {
-                ArmDebounceLocked(_selectionVersion);
+                _desiredPending = true;
             }
+
+            ResumeLocked();
         }
     }
 
@@ -259,6 +347,7 @@ public sealed class CoursePreviewCoordinator : IDisposable
         {
             _downloadsRunning++;
             CancelDebounce();
+            CancelWake();
             if (_active is { Adopted: false })
             {
                 _active.Cancel();
@@ -271,9 +360,9 @@ public sealed class CoursePreviewCoordinator : IDisposable
         lock (_gate)
         {
             _downloadsRunning = Math.Max(0, _downloadsRunning - 1);
-            if (_downloadsRunning == 0 && _desired != null && _settled == null && !_disposed)
+            if (_downloadsRunning == 0 && !_disposed)
             {
-                ArmDebounceLocked(_selectionVersion);
+                ResumeLocked();
             }
         }
     }
@@ -289,6 +378,8 @@ public sealed class CoursePreviewCoordinator : IDisposable
 
             _disposed = true;
             CancelDebounce();
+            CancelWake();
+            _background.Clear();
             _desired = null;
             ReplaceSettled(null);
             _active?.Cancel();
@@ -305,9 +396,150 @@ public sealed class CoursePreviewCoordinator : IDisposable
             ReplaceSettled(null);
         }
 
-        if (_active is { Adopted: false })
+        if (_active is { Adopted: false, Background: false })
         {
             _active.Cancel();
+        }
+    }
+
+    /// <summary>Continues after a pause: a pending selection is debounced again, otherwise background rows run.</summary>
+    private void ResumeLocked()
+    {
+        if (_desired != null && _desiredPending && _settled == null)
+        {
+            ArmDebounceLocked(_selectionVersion);
+            return;
+        }
+
+        var update = PumpLocked();
+        if (update != null)
+        {
+            _ = Task.Run(() => Publish(update));
+        }
+    }
+
+    private void RemoveBackgroundLocked(PreviewIdentity row)
+    {
+        for (var node = _background.First; node != null;)
+        {
+            var next = node.Next;
+            if (node.Value.Matches(row))
+            {
+                _background.Remove(node);
+            }
+
+            node = next;
+        }
+    }
+
+    private void CancelWake()
+    {
+        _wake?.Cancel();
+        _wake?.Dispose();
+        _wake = null;
+    }
+
+    /// <summary>Wakes the queue when the budget or a cooldown frees up again. Nothing else is retried by a timer.</summary>
+    private void ScheduleWakeLocked()
+    {
+        if (_wake != null || _disposed)
+        {
+            return;
+        }
+
+        var delay = _policy.NextAdmission() - _policy.Now + TimeSpan.FromMilliseconds(250);
+        if (delay < TimeSpan.FromSeconds(1))
+        {
+            delay = TimeSpan.FromSeconds(1);
+        }
+
+        var cts = new CancellationTokenSource();
+        _wake = cts;
+        _ = RunWakeAsync(delay, cts);
+    }
+
+    private async Task RunWakeAsync(TimeSpan delay, CancellationTokenSource cts)
+    {
+        try
+        {
+            await _delay(delay, cts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        PreviewUpdate? update;
+        lock (_gate)
+        {
+            if (!ReferenceEquals(_wake, cts))
+            {
+                return;
+            }
+
+            _wake = null;
+            cts.Dispose();
+            update = PumpLocked();
+        }
+
+        Publish(update);
+    }
+
+    /// <summary>
+    /// Starts the next optional chain when the archive is free: the pending selection first, then the
+    /// next background row. Returns an update for the selection, if any.
+    /// </summary>
+    private PreviewUpdate? PumpLocked()
+    {
+        if (_disposed || !_visible || _downloadsRunning > 0 || _active != null || _debounce != null || !_isEnabled())
+        {
+            return null;
+        }
+
+        if (_desired != null && _desiredPending)
+        {
+            var update = TryStartLocked();
+            if (_active != null || _wake != null)
+            {
+                return update;
+            }
+
+            // Settled, disabled or recently failed: the selection is resolved, background rows may run.
+            StartBackgroundLocked();
+            return update;
+        }
+
+        StartBackgroundLocked();
+        return null;
+    }
+
+    private void StartBackgroundLocked()
+    {
+        while (_background.First != null && _active == null)
+        {
+            var row = _background.First.Value;
+            var traffic = _policy.TryReserve(row.LevelId, out var reason, SelectionHeadroom);
+            if (traffic == null)
+            {
+                if (reason == PreviewSuppression.RecentlyFailed)
+                {
+                    _background.RemoveFirst();
+                    continue;
+                }
+
+                if (reason is PreviewSuppression.Budget or PreviewSuppression.RateLimited)
+                {
+                    ScheduleWakeLocked();
+                }
+
+                return;
+            }
+
+            _background.RemoveFirst();
+            var acquisition = new Acquisition(row, traffic) { Background = true };
+            _active = acquisition;
+            ChainsStarted++;
+            _ = Task.Run(() => RunAcquisitionAsync(acquisition));
         }
     }
 
@@ -345,7 +577,9 @@ public sealed class CoursePreviewCoordinator : IDisposable
                 return;
             }
 
-            update = TryStartLocked();
+            _debounce?.Dispose();
+            _debounce = null;
+            update = _active != null ? TryStartLocked() : PumpLocked();
         }
 
         Publish(update);
@@ -362,11 +596,13 @@ public sealed class CoursePreviewCoordinator : IDisposable
 
         if (!_isEnabled())
         {
+            _desiredPending = false;
             return new PreviewUpdate(identity, PreviewState.Disabled);
         }
 
         if (_settled != null && SettledUsable(_settled, identity))
         {
+            _desiredPending = false;
             return new PreviewUpdate(identity, PreviewState.Ready, _settled.Package);
         }
 
@@ -379,6 +615,16 @@ public sealed class CoursePreviewCoordinator : IDisposable
         var traffic = _policy.TryReserve(identity.LevelId, out var reason);
         if (traffic == null)
         {
+            if (reason is PreviewSuppression.Budget or PreviewSuppression.RateLimited)
+            {
+                // The selection keeps its place and starts when the window frees up.
+                ScheduleWakeLocked();
+            }
+            else
+            {
+                _desiredPending = false;
+            }
+
             return new PreviewUpdate(identity, reason switch
             {
                 PreviewSuppression.RecentlyFailed => PreviewState.ArchiveUnavailable,
@@ -451,6 +697,7 @@ public sealed class CoursePreviewCoordinator : IDisposable
 
         PreviewUpdate? update = null;
         PreviewUpdate? next = null;
+        Smm1CoursePackage? acquired = null;
         lock (_gate)
         {
             _policy.Complete(acquisition.Identity.LevelId, acquisition.Traffic, suppressCourse);
@@ -459,29 +706,51 @@ public sealed class CoursePreviewCoordinator : IDisposable
                 _active = null;
             }
 
+            if (acquisition is { Background: true, IsCancelled: true, Adopted: false, Dropped: false } && !_disposed)
+            {
+                // Paused by a download, hiding or the setting: the row keeps its place at the front.
+                _background.AddFirst(acquisition.Identity);
+            }
+
             if (acquisition.Adopted)
             {
                 // The confirmed download owns this result; it is not published as a cache candidate.
                 acquisition.Completion.TrySetResult(package);
+                RemoveBackgroundLocked(acquisition.Identity);
+                if (acquisition.Identity.Matches(_desired))
+                {
+                    _desiredPending = false;
+                }
             }
             else
             {
                 acquisition.Completion.TrySetResult(null);
-                if (!_disposed && acquisition.Identity.Matches(_desired) && !acquisition.IsCancelled)
+                if (!_disposed && !acquisition.IsCancelled)
                 {
-                    if (package != null)
+                    acquired = package;
+                    RemoveBackgroundLocked(acquisition.Identity);
+                    if (acquisition.Identity.Matches(_desired))
                     {
-                        ReplaceSettled(new Settled(acquisition.Identity, package, _policy.Now.Add(_policy.Limits.Retention)));
-                    }
+                        _desiredPending = false;
+                        if (package != null)
+                        {
+                            ReplaceSettled(new Settled(acquisition.Identity, package, _policy.Now.Add(_policy.Limits.Retention)));
+                        }
 
-                    update = new PreviewUpdate(acquisition.Identity, state, package);
+                        update = new PreviewUpdate(acquisition.Identity, state, package);
+                    }
                 }
             }
 
-            // Obsolete work has drained: the current selection may start now.
-            if (!_disposed && _desired != null && !acquisition.Identity.Matches(_desired) && _settled == null)
+            // Obsolete work has drained: the current selection (or the next background row) may start now.
+            if (!_disposed && _settled == null && _desired != null && _desiredPending && !acquisition.Identity.Matches(_desired))
             {
                 next = TryStartLocked();
+            }
+
+            if (!_disposed && _active == null)
+            {
+                next ??= PumpLocked();
             }
 
             acquisition.Dispose();
@@ -489,6 +758,23 @@ public sealed class CoursePreviewCoordinator : IDisposable
 
         Publish(update);
         Publish(next);
+        if (acquired != null)
+        {
+            var identity = acquisition.Identity;
+            _post(() =>
+            {
+                bool live;
+                lock (_gate)
+                {
+                    live = !_disposed;
+                }
+
+                if (live)
+                {
+                    PackageAcquired?.Invoke(identity, acquired);
+                }
+            });
+        }
     }
 
     /// <summary>
@@ -566,6 +852,9 @@ public sealed class CoursePreviewCoordinator : IDisposable
         public PreviewTraffic Traffic { get; } = traffic;
         public TaskCompletionSource<Smm1CoursePackage?> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool Adopted { get; set; }
+        public bool Background { get; init; }
+        /// <summary>Cancelled because its row left the result set (not merely paused).</summary>
+        public bool Dropped { get; set; }
         public bool IsCancelled { get; private set; }
         public CancellationToken Token => _cts.Token;
 

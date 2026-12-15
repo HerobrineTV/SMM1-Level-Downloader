@@ -989,6 +989,26 @@
                            Classes="dsCaption"
                            TextWrapping="Wrap"
                            Text="Loads the course images of the selected search result from the archive (at most 10 per minute). Downloads always have priority and reuse the loaded course." />
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <TextBlock x:Name="ThumbnailCacheLimitLabel"
+                             Text="Thumbnail cache size (MB)"
+                             VerticalAlignment="Center"
+                             Foreground="{DynamicResource DsTextBrush}" />
+                  <NumericUpDown x:Name="ThumbnailCacheLimitUpDown"
+                                 Minimum="0"
+                                 Maximum="10000"
+                                 Increment="10"
+                                 Value="100"
+                                 FormatString="0"
+                                 Width="150"
+                                 ValueChanged="ThumbnailCacheLimitUpDown_OnValueChanged" />
+                  <Button x:Name="ClearThumbnailCacheButton"
+                          Content="Clear thumbnail cache"
+                          Click="ClearThumbnailCacheButton_OnClick" />
+                </StackPanel>
+                <TextBlock x:Name="ThumbnailCacheSizeText"
+                           Classes="dsCaption"
+                           Text="" />
                 <Button x:Name="OpenProxyFileButton"
                         Content="Open Proxy File"
                         Click="OpenProxyFileButton_OnClick"

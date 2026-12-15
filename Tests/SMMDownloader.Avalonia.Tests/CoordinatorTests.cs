@@ -211,6 +211,105 @@ public class CoordinatorTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task BackgroundRowsRunOneAtATimeInOrder()
+    {
+        using var h = new Harness();
+        var rows = Enumerable.Range(0, 3).Select(_ => h.Row()).ToList();
+
+        h.Coordinator.SetBackground(rows);
+        await h.WaitUntil(() => h.Acquired.Count == 3);
+
+        Assert.Equal(3, h.Fetches);
+        Assert.Equal(1, h.MaxConcurrentFetches);
+        Assert.True(rows.Zip(h.Acquired).All(pair => pair.First.Matches(pair.Second)));
+        Assert.False(h.Coordinator.HasSettledCandidate); // background packages are handed out, not kept
+    }
+
+    [Fact]
+    public async Task BackgroundLeavesBudgetForTheSelection()
+    {
+        using var h = new Harness();
+        h.Coordinator.SetBackground(Enumerable.Range(0, 12).Select(_ => h.Row()).ToList());
+        await h.WaitUntil(() => h.Acquired.Count == 8);
+        await Task.Delay(100);
+
+        Assert.Equal(8, h.Fetches);
+        Assert.Equal(4, h.Coordinator.BackgroundCount);
+
+        var selected = h.Row();
+        h.Coordinator.Select(selected);
+        var ready = await h.WaitFor(PreviewState.Ready);
+        Assert.True(ready.Identity.Matches(selected));
+        Assert.Equal(9, h.Fetches);
+    }
+
+    [Fact]
+    public async Task SelectionGoesBeforeQueuedRows()
+    {
+        using var h = new Harness { HoldFetch = true };
+        var first = h.Row();
+        var queued = h.Row();
+        h.Coordinator.SetBackground([first, queued]);
+        await h.WaitForFetchStarted();
+
+        var selected = h.Row();
+        h.Coordinator.Select(selected);
+        await Task.Delay(60); // debounce elapsed while the background chain still runs
+        Assert.Equal(1, h.Fetches);
+
+        for (var i = 0; i < 3; i++)
+        {
+            var expected = i + 1;
+            await h.WaitUntil(() => h.Fetches == expected);
+            h.Release();
+            await h.WaitUntil(() => h.Acquired.Count == expected);
+        }
+
+        Assert.Equal([first, selected, queued], h.Acquired.ToArray());
+        Assert.True(h.Coordinator.HasSettledCandidate); // only the selection is kept in memory
+    }
+
+    [Fact]
+    public async Task DownloadPausesBackgroundAndKeepsTheRow()
+    {
+        using var h = new Harness { HoldFetch = true };
+        var first = h.Row();
+        h.Coordinator.SetBackground([first, h.Row()]);
+        await h.WaitForFetchStarted();
+
+        h.Coordinator.DownloadStarted();
+        await h.WaitUntil(() => h.LastFetchCancelled);
+        await Task.Delay(50);
+        Assert.Equal(1, h.Fetches);
+        Assert.Equal(2, h.Coordinator.BackgroundCount);
+
+        h.HoldFetch = false;
+        h.Coordinator.DownloadFinished();
+        await h.WaitUntil(() => h.Acquired.Count == 2);
+        Assert.True(first.Matches(h.Acquired.First()));
+    }
+
+    [Fact]
+    public async Task BackgroundWaitsForTheSettingAndStopsOnNewSearch()
+    {
+        using var h = new Harness { Enabled = false, HoldFetch = true };
+        h.Coordinator.SetBackground([h.Row(), h.Row()]);
+        await Task.Delay(50);
+        Assert.Equal(0, h.Fetches);
+
+        h.Enabled = true;
+        h.Coordinator.EnabledChanged();
+        await h.WaitForFetchStarted();
+
+        h.Coordinator.SetBackground([]);
+        await h.WaitUntil(() => h.LastFetchCancelled);
+        await Task.Delay(50);
+        Assert.Equal(1, h.Fetches);
+        Assert.Equal(0, h.Coordinator.BackgroundCount);
+        Assert.Empty(h.Acquired);
+    }
+
+    [Fact]
     public async Task DisabledSettingStartsNothing()
     {
         using var h = new Harness { Enabled = false };
@@ -359,6 +458,7 @@ public class CoordinatorTests(ITestOutputHelper output)
     private sealed class Harness : IDisposable
     {
         private readonly ConcurrentQueue<PreviewUpdate> _updates = new();
+        public ConcurrentQueue<PreviewIdentity> Acquired { get; } = new();
         private TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private TaskCompletionSource _fetchStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private CoursePreviewCoordinator? _coordinator;
@@ -387,6 +487,7 @@ public class CoordinatorTests(ITestOutputHelper output)
             var coordinator = new CoursePreviewCoordinator(Policy, FetchAsync, () => Enabled, null,
                 (delay, token) => Task.Delay(delay == CoursePreviewCoordinator.Debounce ? TimeSpan.FromMilliseconds(15) : Timeout.InfiniteTimeSpan, token));
             coordinator.Updated += update => _updates.Enqueue(update);
+            coordinator.PackageAcquired += (identity, _) => Acquired.Enqueue(identity);
             return coordinator;
         }
 

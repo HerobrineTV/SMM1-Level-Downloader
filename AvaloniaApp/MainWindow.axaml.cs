@@ -2572,6 +2572,7 @@ public sealed partial class MainWindow : Window
             ShowGridCheckBox.IsChecked = _settings.Debug.ShowGrid;
             UseProxyCheckBox.IsChecked = _settings.UseProxy;
             DownloadThumbnailsOnSearchCheckBox.IsChecked = _settings.DownloadThumbnailsOnSearch;
+            ThumbnailCacheLimitUpDown.Value = _settings.ThumbnailCacheLimitMb;
             ApiLinkTextBox.Text = _settings.ApiLink;
             SelectComboBoxItemByTag(LanguageComboBox, _settings.Language);
             SelectComboBoxItemByTag(ReleaseChannelComboBox, ReleaseChannel.Normalize(_settings.ReleaseChannel));
@@ -2601,6 +2602,7 @@ public sealed partial class MainWindow : Window
         SaveDebugSettingsFromUi();
         _settings.UseProxy = UseProxyCheckBox.IsChecked == true;
         _settings.DownloadThumbnailsOnSearch = DownloadThumbnailsOnSearchCheckBox.IsChecked == true;
+        _settings.ThumbnailCacheLimitMb = ReadThumbnailCacheLimitFromUi();
         _settings.ApiLink = string.IsNullOrWhiteSpace(ApiLinkTextBox.Text)
             ? "https://api.bobac-analytics.com/smm1"
             : ApiLinkTextBox.Text.Trim();
@@ -3197,6 +3199,7 @@ public sealed partial class MainWindow : Window
         }
 
         _ = LoadSearchResultMiiImagesAsync(level);
+        QueueSearchRowThumbnail(level);
     }
 
     private IEnumerable<LevelInfo> SearchResultLevels => _searchResults.OfType<LevelInfo>();

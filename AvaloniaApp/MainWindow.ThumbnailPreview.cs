@@ -10,9 +10,10 @@ using SMMDownloader.Avalonia.Services.Thumbnails;
 namespace SMMDownloader.Avalonia;
 
 /// <summary>
-/// Thumbnails of the selected search result. Source priority: verified local course files, the
-/// settled in-memory preview package, a matching running acquisition, a new (opt-in, rate-limited)
-/// acquisition, then a placeholder. Previews never create course files or touch download history.
+/// Thumbnails of search results (every row and the selected course). Source priority: verified local
+/// course files, the thumbnail disk cache, the settled in-memory preview package, a matching running
+/// acquisition, a new (opt-in, rate-limited) acquisition, then a placeholder. Previews never create
+/// course files or touch download history; only validated thumbnails go into the disk cache.
 /// </summary>
 public partial class MainWindow
 {
@@ -22,6 +23,14 @@ public partial class MainWindow
     private long _previewImageGeneration;
     private Bitmap? _previewThumbnailBitmap;
     private Bitmap? _previewStripBitmap;
+    private ThumbnailDiskCache? _thumbnailDiskCache;
+    private readonly List<(LevelInfo Level, Bitmap Bitmap)> _rowThumbnailBitmaps = new();
+
+    private const int DefaultThumbnailCacheLimitMb = 100;
+    private const int MaxThumbnailCacheLimitMb = 10000;
+
+    private long ThumbnailCacheLimitBytes =>
+        Math.Clamp(_settings.ThumbnailCacheLimitMb, 0, MaxThumbnailCacheLimitMb) * 1024L * 1024L;
 
     private void InitializeThumbnailPreview()
     {
@@ -32,12 +41,18 @@ public partial class MainWindow
             () => _settings.DownloadThumbnailsOnSearch,
             action => Dispatcher.UIThread.Post(action));
         _previewCoordinator.Updated += OnPreviewUpdated;
+        _previewCoordinator.PackageAcquired += OnPreviewPackageAcquired;
+        _thumbnailDiskCache = new ThumbnailDiskCache(Path.Combine(_paths.DataDirectory, "ThumbnailCache"), () => ThumbnailCacheLimitBytes);
         MainTabs.PropertyChanged += (_, e) =>
         {
             if (e.Property == SelectingItemsControl.SelectedItemProperty)
             {
                 // Another tab is a compact presentation: running optional work stops, a settled package stays.
                 _previewCoordinator?.SetVisible(ReferenceEquals(MainTabs.SelectedItem, DownloadTab));
+                if (ReferenceEquals(MainTabs.SelectedItem, SettingsTab))
+                {
+                    UpdateThumbnailCacheSizeText();
+                }
             }
         };
     }
@@ -49,6 +64,7 @@ public partial class MainWindow
         _previewIdentity = null;
         _previewImageGeneration++;
         ClearPreviewImages();
+        ReleaseRowThumbnails();
     }
 
     /// <summary>A new result set replaces every row, so earlier preview proof no longer applies.</summary>
@@ -56,6 +72,123 @@ public partial class MainWindow
     {
         _searchGeneration++;
         RetireSearchThumbnails();
+        _previewCoordinator?.SetBackground(Array.Empty<PreviewIdentity>());
+        ReleaseRowThumbnails();
+    }
+
+    /// <summary>
+    /// A row was added to the results: show its cached thumbnail, or queue it for an archive preview
+    /// (runs only with the setting on, after the selection, within the shared 10-per-minute budget).
+    /// </summary>
+    private void QueueSearchRowThumbnail(LevelInfo level)
+    {
+        if (level.Thumbnail != null || _previewCoordinator == null || _thumbnailDiskCache == null)
+        {
+            return;
+        }
+
+        var target = ArchiveTarget.TryCreate(level.LevelId, level.Url);
+        if (target == null)
+        {
+            return;
+        }
+
+        var identity = new PreviewIdentity(_settings.ApiLink, level, _searchGeneration, target);
+        if (_thumbnailDiskCache.Contains(target))
+        {
+            _ = ShowCachedRowThumbnailAsync(identity, queueOnMiss: true);
+            return;
+        }
+
+        _previewCoordinator.AddBackground([identity]);
+    }
+
+    private async Task ShowCachedRowThumbnailAsync(PreviewIdentity identity, bool queueOnMiss)
+    {
+        var cache = _thumbnailDiskCache;
+        if (cache == null)
+        {
+            return;
+        }
+
+        Bitmap? bitmap = null;
+        try
+        {
+            bitmap = await Task.Run(() =>
+            {
+                var entry = cache.TryLoad(identity.Target);
+                return entry?.Thumbnail == null ? null : TnlThumbnail.Decode(CourseRole.Thumbnail, entry.Thumbnail, out _);
+            });
+        }
+        catch
+        {
+        }
+
+        if (bitmap == null)
+        {
+            if (queueOnMiss && identity.Generation == _searchGeneration)
+            {
+                _previewCoordinator?.AddBackground([identity]);
+            }
+
+            return;
+        }
+
+        SetRowThumbnail(identity, bitmap);
+    }
+
+    private void SetRowThumbnail(PreviewIdentity identity, Bitmap bitmap)
+    {
+        if (identity.Generation != _searchGeneration || identity.Owner is not LevelInfo level || level.Thumbnail != null)
+        {
+            bitmap.Dispose();
+            return;
+        }
+
+        level.Thumbnail = bitmap;
+        _rowThumbnailBitmaps.Add((level, bitmap));
+    }
+
+    /// <summary>Row thumbnails created here are detached from their rows first, then released.</summary>
+    private void ReleaseRowThumbnails()
+    {
+        foreach (var (level, bitmap) in _rowThumbnailBitmaps)
+        {
+            if (ReferenceEquals(level.Thumbnail, bitmap))
+            {
+                level.Thumbnail = null;
+            }
+
+            bitmap.Dispose();
+        }
+
+        _rowThumbnailBitmaps.Clear();
+    }
+
+    /// <summary>Every validated preview package: keep its thumbnails on disk and fill the row.</summary>
+    private void OnPreviewPackageAcquired(PreviewIdentity identity, Smm1CoursePackage package)
+    {
+        var cache = _thumbnailDiskCache;
+        _ = Task.Run(() =>
+        {
+            cache?.Store(identity.Target, package);
+            return TnlThumbnail.Decode(CourseRole.Thumbnail, package[CourseRole.Thumbnail].Span, out _);
+        }).ContinueWith(task =>
+        {
+            if (task.Status == TaskStatus.RanToCompletion && task.Result != null)
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (_previewCoordinator == null)
+                    {
+                        task.Result.Dispose();
+                        return;
+                    }
+
+                    SetRowThumbnail(identity, task.Result);
+                });
+            }
+        }, TaskScheduler.Default);
     }
 
     private void RetireSearchThumbnails()
@@ -93,7 +226,28 @@ public partial class MainWindow
             return;
         }
 
-        _previewIdentity = new PreviewIdentity(_settings.ApiLink, level, _searchGeneration, target);
+        var identity = new PreviewIdentity(_settings.ApiLink, level, _searchGeneration, target);
+        var cache = _thumbnailDiskCache;
+        if (cache != null && cache.Contains(target))
+        {
+            // Cached thumbnails need no archive request; a miss (damaged entry) falls back to a preview.
+            _previewIdentity = null;
+            _previewCoordinator.Select(null);
+            _previewCoordinator.RemoveBackground(identity);
+            SetPreviewStatus(TP("PreviewLoading"));
+            var generation = _previewImageGeneration;
+            _ = PresentAsync(generation, () => DecodeCached(cache, target), onMissing: () =>
+            {
+                if (generation == _previewImageGeneration && ReferenceEquals(SearchResultsListBox.SelectedItem, level))
+                {
+                    _previewIdentity = identity;
+                    ApplyPreviewUpdate(_previewCoordinator?.Select(identity));
+                }
+            });
+            return;
+        }
+
+        _previewIdentity = identity;
         ApplyPreviewUpdate(_previewCoordinator.Select(_previewIdentity));
     }
 
@@ -155,6 +309,19 @@ public partial class MainWindow
         return new DecodedImages(thumbnail, strip, thumbnailStatus != TnlStatus.Valid || stripStatus != TnlStatus.Valid);
     }
 
+    private static DecodedImages DecodeCached(ThumbnailDiskCache cache, ArchiveTarget target)
+    {
+        var entry = cache.TryLoad(target);
+        if (entry == null)
+        {
+            return new DecodedImages(null, null, false);
+        }
+
+        var thumbnail = entry.Thumbnail == null ? null : TnlThumbnail.Decode(CourseRole.Thumbnail, entry.Thumbnail, out _);
+        var strip = entry.Strip == null ? null : TnlThumbnail.Decode(CourseRole.Strip, entry.Strip, out _);
+        return new DecodedImages(thumbnail, strip, false);
+    }
+
     private static DecodedImages DecodeLocal(string folder)
     {
         Bitmap? Read(CourseRole role, out bool invalid)
@@ -189,7 +356,7 @@ public partial class MainWindow
     }
 
     /// <summary>Decodes off the UI thread; a stale result (newer selection) is disposed, never shown.</summary>
-    private async Task PresentAsync(long generation, Func<DecodedImages> decode)
+    private async Task PresentAsync(long generation, Func<DecodedImages> decode, Action? onMissing = null)
     {
         DecodedImages images;
         try
@@ -205,6 +372,12 @@ public partial class MainWindow
         {
             images.Thumbnail?.Dispose();
             images.Strip?.Dispose();
+            return;
+        }
+
+        if (onMissing != null && images.Thumbnail == null && images.Strip == null)
+        {
+            onMissing();
             return;
         }
 
@@ -300,10 +473,63 @@ public partial class MainWindow
         }
     }
 
+    private void ThumbnailCacheLimitUpDown_OnValueChanged(object? sender, NumericUpDownValueChangedEventArgs e)
+    {
+        if (!IsInitialized || _isLoadingSettings)
+        {
+            return;
+        }
+
+        _settings.ThumbnailCacheLimitMb = ReadThumbnailCacheLimitFromUi();
+        _store.SaveSettings(_settings);
+        var cache = _thumbnailDiskCache;
+        _ = Task.Run(() => cache?.EnforceLimit()).ContinueWith(_ => Dispatcher.UIThread.Post(UpdateThumbnailCacheSizeText));
+    }
+
+    private int ReadThumbnailCacheLimitFromUi() =>
+        (int)Math.Clamp(ThumbnailCacheLimitUpDown.Value ?? DefaultThumbnailCacheLimitMb, 0, MaxThumbnailCacheLimitMb);
+
+    private async void ClearThumbnailCacheButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        var cache = _thumbnailDiskCache;
+        if (cache == null)
+        {
+            return;
+        }
+
+        ClearThumbnailCacheButton.IsEnabled = false;
+        try
+        {
+            await Task.Run(cache.Clear);
+        }
+        finally
+        {
+            ClearThumbnailCacheButton.IsEnabled = true;
+        }
+
+        UpdateThumbnailCacheSizeText();
+        SetStatus(TP("ThumbnailCacheCleared"));
+    }
+
+    private async void UpdateThumbnailCacheSizeText()
+    {
+        var cache = _thumbnailDiskCache;
+        if (cache == null)
+        {
+            return;
+        }
+
+        var bytes = await Task.Run(cache.SizeBytes);
+        ThumbnailCacheSizeText.Text = string.Format(TP("ThumbnailCacheUsage"), bytes / (1024.0 * 1024.0));
+    }
+
     private void ApplyThumbnailPreviewTexts()
     {
         DownloadThumbnailsOnSearchCheckBox.Content = TP("DownloadThumbnailsOnSearch");
         DownloadThumbnailsOnSearchHint.Text = TP("DownloadThumbnailsOnSearchHint");
+        ThumbnailCacheLimitLabel.Text = TP("ThumbnailCacheLimit");
+        ClearThumbnailCacheButton.Content = TP("ClearThumbnailCache");
+        UpdateThumbnailCacheSizeText();
     }
 
     private string TP(string key)
@@ -315,7 +541,11 @@ public partial class MainWindow
     private static readonly Dictionary<string, string> PreviewEnglishText = new()
     {
         ["DownloadThumbnailsOnSearch"] = "Download Thumbnails on search",
-        ["DownloadThumbnailsOnSearchHint"] = "Loads the course images of the selected search result from the archive (at most 10 per minute). Downloads always have priority and reuse the loaded course.",
+        ["DownloadThumbnailsOnSearchHint"] = "Loads the course images of search results from the archive, the selected course first (at most 10 per minute, so a full page takes about two minutes the first time). Downloads always have priority and reuse the loaded course. Images already in the thumbnail cache show without loading.",
+        ["ThumbnailCacheLimit"] = "Thumbnail cache size (MB)",
+        ["ClearThumbnailCache"] = "Clear thumbnail cache",
+        ["ThumbnailCacheUsage"] = "Thumbnail cache in use: {0:0.0} MB",
+        ["ThumbnailCacheCleared"] = "Thumbnail cache cleared.",
         ["PreviewLoading"] = "Loading thumbnail...",
         ["PreviewDisabled"] = "Enable \"Download Thumbnails on search\" in Settings to see a thumbnail.",
         ["PreviewRateLimited"] = "Preview paused to protect downloads. Select the course again later.",
@@ -329,7 +559,11 @@ public partial class MainWindow
     private static readonly Dictionary<string, string> PreviewGermanText = new()
     {
         ["DownloadThumbnailsOnSearch"] = "Thumbnails bei der Suche laden",
-        ["DownloadThumbnailsOnSearchHint"] = "Lädt die Levelbilder des ausgewählten Suchergebnisses aus dem Archiv (höchstens 10 pro Minute). Downloads haben immer Vorrang und verwenden das geladene Level weiter.",
+        ["DownloadThumbnailsOnSearchHint"] = "Lädt die Levelbilder der Suchergebnisse aus dem Archiv, das ausgewählte Level zuerst (höchstens 10 pro Minute, eine volle Seite braucht beim ersten Mal also etwa zwei Minuten). Downloads haben immer Vorrang und verwenden das geladene Level weiter. Bilder aus dem Thumbnail-Cache erscheinen ohne Laden.",
+        ["ThumbnailCacheLimit"] = "Größe des Thumbnail-Caches (MB)",
+        ["ClearThumbnailCache"] = "Thumbnail-Cache leeren",
+        ["ThumbnailCacheUsage"] = "Belegter Thumbnail-Cache: {0:0.0} MB",
+        ["ThumbnailCacheCleared"] = "Thumbnail-Cache geleert.",
         ["PreviewLoading"] = "Thumbnail wird geladen...",
         ["PreviewDisabled"] = "Aktiviere \"Thumbnails bei der Suche laden\" in den Einstellungen, um ein Thumbnail zu sehen.",
         ["PreviewRateLimited"] = "Vorschau pausiert, damit Downloads nicht gebremst werden. Wähle das Level später erneut aus.",

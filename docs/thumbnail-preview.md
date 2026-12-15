@@ -60,6 +60,19 @@ matching running acquisition, then a new acquisition (if allowed), then a placeh
 - Explicit downloads always win: while a download runs no preview starts, and unrelated preview work is
   cancelled. Downloads never use the preview budget.
 
+## 4b. Row thumbnails and disk cache (Jan, 2026-12-15)
+
+- Every search row gets its thumbnail. Source order per row: downloaded course files, the thumbnail disk cache
+  (no request, also with the setting off), then an archive preview queued in the background.
+- The background queue runs in list order, one chain at a time, only while the Download tab is shown, the
+  setting is on, no download runs and no selection is waiting. It leaves 2 of the 10 chains per minute
+  free for the selected course, so a cold page of 20 rows takes roughly 2-3 minutes; the selected course
+  always goes first. Paused rows keep their place; a new search drops the old queue.
+- Disk cache: `Data/ThumbnailCache/<retrieval id>/thumbnail{0,1}.tnl`, only TNLs that passed validation,
+  revalidated on every read (a damaged entry is deleted), least recently used entries evicted first.
+  Limit in Settings > Downloads (default 100 MB, 0 keeps nothing), plus "Clear thumbnail cache".
+  Course data is never cached on disk; the in-memory package for the download handoff is unchanged.
+
 ## 5. Cached download handoff
 
 `DownloadWithPreviewCacheAsync` claims the matching settled package (exclusive) or adopts the matching running
@@ -82,7 +95,7 @@ analytics are updated only after that, exactly as before.
 
 ## 7. Verification
 
-`Tests/SMMDownloader.Avalonia.Tests` (xUnit, `dotnet test`), 50 tests, Debug and Release green.
+`Tests/SMMDownloader.Avalonia.Tests` (xUnit, `dotnet test`), 60 tests, Debug and Release green.
 Fixtures are synthetic (generated ASH0 frames, CDTs and Skia-encoded JPEGs); no Nintendo data is committed.
 Local official packages in the app data folder are validated too when present (11 real packages pass).
 
@@ -113,7 +126,7 @@ setting), `MainWindow.axaml.cs` (8 hook lines), `AppSettings.cs` (setting), `SMM
 
 ## 9. Limitations
 
-- Previews cover the Download tab's selected result only; list rows, profile pages and Coursebot are unchanged.
+- Previews cover the Download tab's search results; profile pages and Coursebot are unchanged.
 - Raster decoding uses Skia through Avalonia; a running native decode cannot be interrupted, only discarded.
 - Courses whose archive capture differs from the strict four-member profile (damaged thumbnail frames, extra
   data) show "damaged"/"no archive" in the preview but still download normally.

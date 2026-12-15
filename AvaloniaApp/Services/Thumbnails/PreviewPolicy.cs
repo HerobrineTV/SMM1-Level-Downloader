@@ -33,7 +33,11 @@ public sealed class PreviewPolicy
         get { lock (_gate) { return _cooldownUntil; } }
     }
 
-    public PreviewTraffic? TryReserve(long levelId, out PreviewSuppression reason)
+    /// <summary>
+    /// Reserves one chain. <paramref name="headroom"/> chains of the window stay unused, so background
+    /// row thumbnails never use up the budget a deliberate selection needs.
+    /// </summary>
+    public PreviewTraffic? TryReserve(long levelId, out PreviewSuppression reason, int headroom = 0)
     {
         lock (_gate)
         {
@@ -65,7 +69,7 @@ public sealed class PreviewPolicy
                 _windowChains--;
             }
 
-            if (_windowChains >= Limits.ChainsPerWindow ||
+            if (_windowChains >= Limits.ChainsPerWindow - Math.Max(0, headroom) ||
                 Limits.SendsPerWindow - _windowSends < 2 ||
                 Limits.BytesPerWindow - _windowBytes < WaybackPreviewFetcher.ReservedBytes)
             {
@@ -76,6 +80,25 @@ public sealed class PreviewPolicy
             _reserved = true;
             reason = PreviewSuppression.None;
             return new PreviewTraffic();
+        }
+    }
+
+    /// <summary>Earliest time a new chain could be admitted again (cooldown end or the oldest charge leaving the window).</summary>
+    public DateTimeOffset NextAdmission()
+    {
+        lock (_gate)
+        {
+            var next = _clock();
+            if (_usage.Count > 0)
+            {
+                var slot = _usage.Peek().End + Limits.Window;
+                if (slot > next)
+                {
+                    next = slot;
+                }
+            }
+
+            return _cooldownUntil > next ? _cooldownUntil : next;
         }
     }
 
