@@ -68,5 +68,49 @@ public sealed class SearchParams
     public bool LevelID { get; set; }
     public bool CreatorName { get; set; }
     public bool CreatorID { get; set; }
-    public bool SearchExact { get; set; }
+    public SearchFilters Filters { get; set; } = new();
+}
+
+public sealed class SearchFilters
+{
+    public int? MinStars { get; set; }
+    public double? MinClearRate { get; set; }
+    public double? MaxClearRate { get; set; }
+    public string OrderBy { get; set; } = "entry";
+    public string OrderDirection { get; set; } = "desc";
+
+    public bool HasRangeFilter => MinStars.HasValue || MinClearRate.HasValue || MaxClearRate.HasValue;
+
+    public SearchFilters Clone() => (SearchFilters)MemberwiseClone();
+
+    public string ToQueryString()
+    {
+        var parts = new List<string>();
+        if (MinStars is { } minStars)
+        {
+            parts.Add($"minstars={minStars.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+        }
+
+        if (MinClearRate is { } minClearRate)
+        {
+            parts.Add($"minclearrate={minClearRate.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+        }
+
+        if (MaxClearRate is { } maxClearRate)
+        {
+            parts.Add($"maxclearrate={maxClearRate.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(OrderBy) && OrderBy != "entry")
+        {
+            parts.Add($"orderby={Uri.EscapeDataString(OrderBy)}");
+        }
+
+        if (OrderDirection == "asc")
+        {
+            parts.Add("order=asc");
+        }
+
+        return string.Join("&", parts);
+    }
 }
