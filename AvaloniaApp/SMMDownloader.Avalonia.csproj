@@ -20,6 +20,7 @@
     <AvaloniaResource Include="Assets\Icon.ico" />
     <AvaloniaResource Include="Assets\sound.bwv" />
     <AvaloniaResource Include="Assets\CourseViewer\**\*.png" />
+    <AvaloniaResource Include="Assets\CourseStyles\**\*.png" />
   </ItemGroup>
 
   <ItemGroup>

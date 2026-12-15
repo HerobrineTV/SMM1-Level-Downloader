@@ -22,6 +22,7 @@ public sealed class SavedLevelNode : INotifyPropertyChanged
     public Bitmap? Thumbnail { get; init; }
     public bool HasThumbnail => Thumbnail != null;
     public bool NoThumbnail => Thumbnail == null;
+    public bool ShowThumbnailPlaceholder => !IsFolder && Thumbnail == null;
     public bool IsFolder { get; init; }
     public bool IsProtectedFolder { get; init; }
     public bool CanDeleteFolder => IsFolder && !IsProtectedFolder;
@@ -30,6 +31,7 @@ public sealed class SavedLevelNode : INotifyPropertyChanged
     public ObservableCollection<SavedLevelNode> Children { get; init; } = [];
     public string? PackName { get; init; }
     public string? PackFolder { get; init; }
+    public CourseStyleInfo StyleInfo { get; init; } = CourseStyleInfo.Unknown;
 
     public bool IsSelected
     {

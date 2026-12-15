@@ -562,135 +562,138 @@
 
       <TabItem x:Name="SavedCoursesTab" Header="Saved Courses">
         <Grid RowDefinitions="Auto,*" Margin="0,12,0,0">
-          <WrapPanel Grid.Row="0" Margin="0,0,0,12">
-            <ComboBox x:Name="SavedSourceComboBox" Width="250" Height="36" SelectionChanged="SavedSourceComboBox_OnSelectionChanged">
-              <ComboBoxItem Content="Saved Courses" Tag="downloaded" IsSelected="True" />
-              <ComboBoxItem Content="Official Testing Courses" Tag="official" />
-              <ComboBoxItem Content="Cemu Profile Courses" Tag="cemu" />
-              <ComboBoxItem Content="Backupped Courses" Tag="backupped" />
-            </ComboBox>
-            <TextBox x:Name="SavedSearchTextBox" Width="260" Height="36" Margin="0,0,8,0" Watermark="Filter saved courses" TextChanged="SavedSearchTextBox_OnTextChanged" />
-            <Button x:Name="RefreshSavedButton" Content="Refresh" Click="RefreshSavedButton_OnClick" />
-            <Button x:Name="OpenSavedFolderButton" Content="Open Folder" Click="OpenSavedFolderButton_OnClick" />
-            <Button x:Name="MultiSelectSavedButton" Content="Multi Select" Click="MultiSelectSavedButton_OnClick" />
-            <Button x:Name="SelectAllSavedButton" Content="Select All" IsVisible="False" Click="SelectAllSavedButton_OnClick" />
-            <ComboBox x:Name="SavedMovePackComboBox"
-                      Width="220"
-                      Height="36"
-                      IsVisible="False"
-                      SelectionChanged="SavedMovePackComboBox_OnSelectionChanged" />
-            <Button x:Name="DeleteSavedButton" Content="Delete Selected" Click="DeleteSavedButton_OnClick" />
-            <Button x:Name="RemoveSelectedPackButton" Content="Remove Course Pack Folder" IsVisible="False" Click="RemoveSelectedPackButton_OnClick" />
-            <Button x:Name="ResetOfficialButton" Content="Reset Official Courses" Click="ResetOfficialButton_OnClick" />
-          </WrapPanel>
+          <!-- Toolbar: source + search + style filter on top, actions below -->
+          <Border Classes="panel" Grid.Row="0" Padding="12,10" Margin="0,0,0,12">
+            <StackPanel Spacing="8">
+              <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                <ComboBox x:Name="SavedSourceComboBox" Width="230" Height="36" SelectionChanged="SavedSourceComboBox_OnSelectionChanged">
+                  <ComboBoxItem Content="Saved Courses" Tag="downloaded" IsSelected="True" />
+                  <ComboBoxItem Content="Official Testing Courses" Tag="official" />
+                  <ComboBoxItem Content="Cemu Profile Courses" Tag="cemu" />
+                  <ComboBoxItem Content="Backupped Courses" Tag="backupped" />
+                </ComboBox>
+                <TextBox x:Name="SavedSearchTextBox" Grid.Column="1" Height="36" Margin="0,0,8,0" Watermark="Filter saved courses" TextChanged="SavedSearchTextBox_OnTextChanged" />
+                <Button x:Name="RefreshSavedButton" Grid.Column="2" Content="Refresh" Click="RefreshSavedButton_OnClick" />
+                <Button x:Name="OpenSavedFolderButton" Grid.Column="3" Margin="0" Content="Open Folder" Click="OpenSavedFolderButton_OnClick" />
+              </Grid>
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                <TextBlock x:Name="SavedStyleFilterLabel" Text="Style" FontWeight="SemiBold" Foreground="#2B1605" VerticalAlignment="Center" />
+                <controls:CourseStyleFilterBar x:Name="SavedStyleFilterBar" Grid.Column="1" />
+                <TextBlock x:Name="SavedCountText" Grid.Column="2" Classes="muted" FontWeight="SemiBold" VerticalAlignment="Center" />
+              </Grid>
+              <WrapPanel>
+                <Button x:Name="MultiSelectSavedButton" Content="Multi Select" Click="MultiSelectSavedButton_OnClick" />
+                <Button x:Name="SelectAllSavedButton" Content="Select All" IsVisible="False" Click="SelectAllSavedButton_OnClick" />
+                <ComboBox x:Name="SavedMovePackComboBox"
+                          Width="220"
+                          Height="36"
+                          IsVisible="False"
+                          SelectionChanged="SavedMovePackComboBox_OnSelectionChanged" />
+                <Button x:Name="DeleteSavedButton" Content="Delete Selected" Click="DeleteSavedButton_OnClick" />
+                <Button x:Name="RemoveSelectedPackButton" Content="Remove Course Pack Folder" IsVisible="False" Click="RemoveSelectedPackButton_OnClick" />
+                <Button x:Name="ResetOfficialButton" Content="Reset Official Courses" Click="ResetOfficialButton_OnClick" />
+              </WrapPanel>
+            </StackPanel>
+          </Border>
           <Grid x:Name="SavedLevelsLayout" Grid.Row="1" ColumnDefinitions="*,0" ColumnSpacing="12">
-            <Border x:Name="CemuLevelsPanel" Classes="panel">
-              <TreeView x:Name="SavedLevelsTreeView" SelectionChanged="SavedLevelsTreeView_OnSelectionChanged">
-                <TreeView.DataTemplates>
-                  <TreeDataTemplate DataType="models:SavedLevelNode" ItemsSource="{Binding Children}">
-                    <Border Background="{Binding RowBackground}"
-                            BorderBrush="{Binding RowBorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="5"
-                            Padding="5"
-                            Margin="{Binding RowMargin}"
-                            Tapped="SavedLevelNode_OnTapped">
-                    <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" PointerPressed="SavedLevelNode_OnPointerPressed">
-                      <CheckBox IsChecked="{Binding IsMultiSelected}"
-                                IsVisible="{Binding ShowMultiSelectCheckBox}"
+            <Border x:Name="SavedLevelsPanel" Classes="panel">
+              <Grid>
+                <TreeView x:Name="SavedLevelsTreeView" SelectionChanged="SavedLevelsTreeView_OnSelectionChanged">
+                  <TreeView.DataTemplates>
+                    <TreeDataTemplate DataType="models:SavedLevelNode" ItemsSource="{Binding Children}">
+                      <Border Background="{Binding RowBackground}"
+                              BorderBrush="{Binding RowBorderBrush}"
+                              BorderThickness="1"
+                              CornerRadius="5"
+                              Padding="5"
+                              Margin="{Binding RowMargin}"
+                              Tapped="SavedLevelNode_OnTapped">
+                      <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10" PointerPressed="SavedLevelNode_OnPointerPressed">
+                        <CheckBox IsChecked="{Binding IsMultiSelected}"
+                                  IsVisible="{Binding ShowMultiSelectCheckBox}"
+                                  VerticalAlignment="Center"
+                                  Click="SavedNodeMultiSelectCheckBox_OnClick" />
+                        <Border Width="96"
+                                Grid.Column="1"
+                                Height="54"
+                                Background="#E9D58A"
+                                BorderBrush="#8F4F17"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                ClipToBounds="True"
+                                IsVisible="{Binding HasThumbnail}">
+                          <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                        </Border>
+                        <Border Width="96"
+                                Grid.Column="1"
+                                Height="54"
+                                Background="#E9D58A"
+                                BorderBrush="#8F4F17"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                IsVisible="{Binding ShowThumbnailPlaceholder}">
+                          <TextBlock Text="?" FontSize="20" FontWeight="Bold" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <Border Width="42"
+                                Grid.Column="1"
+                                Height="32"
+                                HorizontalAlignment="Center"
                                 VerticalAlignment="Center"
-                                Click="SavedNodeMultiSelectCheckBox_OnClick" />
-                      <Border Width="72"
-                              Grid.Column="1"
-                              Height="42"
-                              Background="#E9D58A"
-                              BorderBrush="#8F4F17"
-                              BorderThickness="1"
-                              CornerRadius="4"
-                              ClipToBounds="True"
-                              IsVisible="{Binding HasThumbnail}">
-                        <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
-                      </Border>
-                      <Border Width="42"
-                              Grid.Column="1"
-                              Height="32"
-                              HorizontalAlignment="Center"
-                              VerticalAlignment="Center"
-                              Background="#F9C74F"
-                              BorderBrush="#8F4F17"
-                              BorderThickness="1"
-                              CornerRadius="4"
-                              IsVisible="{Binding IsFolder}">
-                        <Path Width="25"
-                              Height="18"
-                              Stretch="Uniform"
-                              Fill="#D99022"
-                              Stroke="#8F4F17"
-                              StrokeThickness="1.4"
-                              Data="M2 6 L8 6 L10 8 L22 8 L22 19 L2 19 Z" />
-                      </Border>
-                      <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" Foreground="#241301" />
-                        <TextBlock Text="{Binding ShortInfo}" FontSize="12" Classes="muted" />
-                      </StackPanel>
-                      <StackPanel Grid.Column="3" Spacing="4" VerticalAlignment="Center" IsVisible="{Binding ShowStats}">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                          <Border Classes="statChip">
-                            <TextBlock FontSize="12" Foreground="#2B1605">
-                              <Run Text="#" />
-                              <Run Text="{Binding CodeText}" />
-                            </TextBlock>
-                          </Border>
-                          <Border Classes="statChip">
-                            <TextBlock FontSize="12" Foreground="#2B1605">
-                              <Run Text="✓ " />
-                              <Run Text="{Binding ClearRateText}" />
-                            </TextBlock>
-                          </Border>
+                                Background="#F9C74F"
+                                BorderBrush="#8F4F17"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                IsVisible="{Binding IsFolder}">
+                          <Path Width="25"
+                                Height="18"
+                                Stretch="Uniform"
+                                Fill="#D99022"
+                                Stroke="#8F4F17"
+                                StrokeThickness="1.4"
+                                Data="M2 6 L8 6 L10 8 L22 8 L22 19 L2 19 Z" />
+                        </Border>
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="3">
+                          <TextBlock Text="{Binding DisplayName}" FontSize="14" FontWeight="Bold" Foreground="#241301" TextTrimming="CharacterEllipsis" />
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <controls:CourseStyleBadges StyleInfo="{Binding StyleInfo}" IconSize="20" />
+                            <TextBlock Text="{Binding ShortInfo}" FontSize="12" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
                         </StackPanel>
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                          <Border Classes="statChip">
-                            <TextBlock FontSize="12" Foreground="#2B1605">
-                              <Run Text="▶ " />
-                              <Run Text="{Binding AttemptsText}" />
-                            </TextBlock>
-                          </Border>
-                          <Border Classes="statChip">
-                            <TextBlock FontSize="12" Foreground="#2B1605">
-                              <Run Text="★ " />
-                              <Run Text="{Binding StarsText}" />
-                            </TextBlock>
-                          </Border>
-                          <Border Classes="statChip">
-                            <TextBlock FontSize="12" Foreground="#2B1605">
-                              <Run Text="DL " />
-                              <Run Text="{Binding DownloadsText}" />
-                            </TextBlock>
-                          </Border>
-                        </StackPanel>
-                      </StackPanel>
-                      <Button Grid.Column="3"
-                              Width="26"
-                              Height="26"
-                              Padding="0"
-                              HorizontalAlignment="Right"
-                              VerticalAlignment="Top"
-                              IsVisible="{Binding CanDeleteFolder}"
-                              ToolTip.Tip="Delete Pack"
-                              Click="DeletePackButton_OnClick">
-                        <Path Width="13"
-                              Height="15"
-                              Stretch="Uniform"
-                              Data="M6 2 L14 2 M8 2 L8 4 M12 2 L12 4 M4 5 L16 5 M6 5 L7 17 L13 17 L14 5 M9 8 L9 14 M11 8 L11 14"
-                              Stroke="#2B1605"
-                              StrokeThickness="1.7"
-                              StrokeLineCap="Round" />
-                      </Button>
-                    </Grid>
-                    </Border>
-                  </TreeDataTemplate>
-                </TreeView.DataTemplates>
-              </TreeView>
+                        <Border Grid.Column="3" MaxWidth="300" VerticalAlignment="Center" IsVisible="{Binding ShowStats}">
+                          <controls:CourseStatChips DataContext="{Binding Level}" />
+                        </Border>
+                        <Button Grid.Column="3"
+                                Width="26"
+                                Height="26"
+                                Padding="0"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                IsVisible="{Binding CanDeleteFolder}"
+                                ToolTip.Tip="Delete Pack"
+                                Click="DeletePackButton_OnClick">
+                          <Path Width="13"
+                                Height="15"
+                                Stretch="Uniform"
+                                Data="M6 2 L14 2 M8 2 L8 4 M12 2 L12 4 M4 5 L16 5 M6 5 L7 17 L13 17 L14 5 M9 8 L9 14 M11 8 L11 14"
+                                Stroke="#2B1605"
+                                StrokeThickness="1.7"
+                                StrokeLineCap="Round" />
+                        </Button>
+                      </Grid>
+                      </Border>
+                    </TreeDataTemplate>
+                  </TreeView.DataTemplates>
+                </TreeView>
+                <TextBlock x:Name="SavedEmptyText"
+                           IsVisible="False"
+                           Classes="muted"
+                           FontSize="14"
+                           TextWrapping="Wrap"
+                           TextAlignment="Center"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           Margin="20" />
+              </Grid>
             </Border>
             <Border x:Name="SavedSelectedLevelContainer" Classes="panel" Grid.Column="1" IsVisible="False">
               <Grid>
@@ -728,16 +731,23 @@
                           StrokeLineCap="Round" />
                   </Button>
                 </StackPanel>
-                <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" Margin="0,0,0,0">
+                <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*">
                   <TextBlock x:Name="SavedLevelTitle"
                              Grid.Row="0"
-                             Margin="0,0,38,8"
+                             Margin="0,0,76,4"
                              Text="Select a saved course"
-                             FontSize="17"
+                             FontSize="18"
                              FontWeight="Bold"
                              Foreground="#2B1605"
                              TextWrapping="Wrap" />
-                  <Grid x:Name="SavedLevelDetailsPanel" Grid.Row="1" Grid.RowSpan="4" RowDefinitions="Auto,Auto,Auto,*" IsVisible="False">
+                  <StackPanel x:Name="SavedLevelStyleRow" Grid.Row="1" Orientation="Horizontal" Spacing="10" Margin="0,0,0,10" IsVisible="False">
+                    <controls:CourseStyleBadges x:Name="SavedLevelStyleBadges" IconSize="30" />
+                    <StackPanel VerticalAlignment="Center" Spacing="1">
+                      <TextBlock x:Name="SavedLevelStyleText" FontSize="12" FontWeight="SemiBold" Foreground="#2B1605" />
+                      <TextBlock x:Name="SavedLevelCodeText" FontSize="12" Classes="muted" />
+                    </StackPanel>
+                  </StackPanel>
+                  <Grid x:Name="SavedLevelDetailsPanel" Grid.Row="2" Grid.RowSpan="4" RowDefinitions="Auto,Auto,Auto,*" IsVisible="False">
                   <Grid Grid.Row="0" ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" Margin="0,0,0,10">
                     <TextBlock x:Name="SavedCreatorHeader" Text="Creator" FontSize="11" Classes="muted" />
                     <TextBlock x:Name="SavedClearRateHeader" Text="Clear Rate" Grid.Column="1" FontSize="11" Classes="muted" />
@@ -805,15 +815,21 @@
                             Click="UnderworldPreviewButton_OnClick" />
                     <Button x:Name="HiddenBlocksPreviewButton"
                             Grid.Column="2"
+                            Margin="0"
                             Content="Reveal Hidden ? Blocks"
                             Click="HiddenBlocksPreviewButton_OnClick" />
                   </Grid>
-                  <ScrollViewer x:Name="CoursePreviewScrollViewer"
-                                Grid.Row="3"
-                                HorizontalScrollBarVisibility="Auto"
-                                VerticalScrollBarVisibility="Auto">
-                    <controls:CoursePreviewControl x:Name="CoursePreviewCanvas" />
-                  </ScrollViewer>
+                  <Border Grid.Row="3"
+                          BorderBrush="#A86725"
+                          BorderThickness="1.5"
+                          CornerRadius="5"
+                          ClipToBounds="True">
+                    <ScrollViewer x:Name="CoursePreviewScrollViewer"
+                                  HorizontalScrollBarVisibility="Auto"
+                                  VerticalScrollBarVisibility="Auto">
+                      <controls:CoursePreviewControl x:Name="CoursePreviewCanvas" />
+                    </ScrollViewer>
+                  </Border>
                   </Grid>
                 </Grid>
               </Grid>
@@ -867,7 +883,7 @@
                 </Border>
               </StackPanel>
             </Border>
-            <Border Classes="panel">
+            <Border x:Name="CemuLevelsPanel" Classes="panel">
               <ScrollViewer x:Name="CemuLevelsScrollViewer"
                             VerticalScrollBarVisibility="Auto"
                             HorizontalScrollBarVisibility="Disabled"

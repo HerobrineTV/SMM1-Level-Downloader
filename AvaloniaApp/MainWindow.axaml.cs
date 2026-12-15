@@ -104,6 +104,7 @@ public sealed partial class MainWindow : Window
         SearchResultsListBox.ItemsSource = _searchResults;
         ProfileLevelsListBox.ItemsSource = _profileLevels;
         SavedLevelsTreeView.ItemsSource = _savedNodes;
+        SavedStyleFilterBar.FilterChanged += (_, _) => ApplySavedFilter();
         CemuLevelsItemsControl.ItemsSource = _cemuNodes;
         CemuReplaceResultsListBox.ItemsSource = _cemuReplaceResults;
         NotificationHistoryListBox.ItemsSource = _notifications;
@@ -972,6 +973,7 @@ public sealed partial class MainWindow : Window
         RemoveSelectedPackButton.IsVisible = false;
         UpdateSavedMovePackUi();
         SavedLevelTitle.Text = T("SelectSavedCourse");
+        SavedLevelStyleRow.IsVisible = false;
         SavedLevelDetailsPanel.IsVisible = false;
         CoursePreviewCanvas.Course = null;
         UnderworldPreviewButton.IsVisible = true;
@@ -1619,7 +1621,33 @@ public sealed partial class MainWindow : Window
 
     private void SavedSourceComboBox_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
+        if (_suppressSavedSourceChange)
+        {
+            return;
+        }
+
         LoadSavedLevels();
+    }
+
+    private bool _suppressSavedSourceChange;
+
+    /// <summary>
+    /// A ComboBox does not redraw its closed box when the selected item's text changes,
+    /// so after a language switch the box stayed empty. Reselecting refreshes it.
+    /// </summary>
+    private void RefreshSavedSourceSelectionBox()
+    {
+        var index = SavedSourceComboBox.SelectedIndex;
+        _suppressSavedSourceChange = true;
+        try
+        {
+            SavedSourceComboBox.SelectedIndex = -1;
+            SavedSourceComboBox.SelectedIndex = index < 0 ? 0 : index;
+        }
+        finally
+        {
+            _suppressSavedSourceChange = false;
+        }
     }
 
     private async void SavedMovePackComboBox_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -2532,7 +2560,11 @@ public sealed partial class MainWindow : Window
             };
         }
 
+        RefreshSavedSourceSelectionBox();
+        CourseStyleNames.UseGerman =string.Equals(_settings.Language, "de", StringComparison.OrdinalIgnoreCase);
         SavedSearchTextBox.Watermark = T("FilterSavedCourses");
+        SavedStyleFilterLabel.Text = T("StyleFilter");
+        SavedStyleFilterBar.ClearToolTip = T("ClearStyleFilter");
         RefreshSavedButton.Content = T("Refresh");
         ToolTip.SetTip(RefreshSavedMetadataButton, T("RefreshData"));
         ToolTip.SetTip(OpenSelectedLevelFolderButton, T("OpenLevelFolder"));
@@ -2748,6 +2780,7 @@ public sealed partial class MainWindow : Window
             Summary = level.Folder,
             ShortInfo = Path.GetFileName(level.Folder) ?? level.Folder,
             Thumbnail = _thumbnailLoader.LoadCourseThumbnail(level.Folder),
+            StyleInfo = CourseStyleReader.ReadFromFolder(level.Folder),
             RowMargin = new Thickness(0, 5, 0, 5),
             Level = level
         };
@@ -3234,6 +3267,7 @@ public sealed partial class MainWindow : Window
                     Summary = level.Summary,
                     ShortInfo = BuildSavedLevelShortInfo(level),
                     Thumbnail = _thumbnailLoader.LoadCourseThumbnail(directory),
+                    StyleInfo = CourseStyleReader.ReadFromFolder(directory),
                     RowMargin = new Thickness(0, 5, 0, 5),
                     Level = level
                 });
@@ -3472,7 +3506,14 @@ public sealed partial class MainWindow : Window
     {
         ShowSavedSelectedLevelContainer();
         SavedLevelDetailsPanel.IsVisible = true;
-        SavedLevelTitle.Text = $"{level.Name} | {level.DisplayCode} ({level.LevelId})";
+        SavedLevelTitle.Text = string.IsNullOrWhiteSpace(level.Name) ? level.LevelId.ToString() : level.Name;
+        var styleInfo = CourseStyleReader.ReadFromFolder(ResolveCourseFolder(level));
+        SavedLevelStyleBadges.StyleInfo = styleInfo;
+        SavedLevelStyleText.Text = styleInfo.IsKnown
+            ? $"{CourseStyleNames.GameStyleName(styleInfo.GameStyle)} · {CourseStyleNames.ThemeName(styleInfo.Theme)}"
+            : "";
+        SavedLevelCodeText.Text = level.LevelId > 0 ? $"{level.DisplayCode} ({level.LevelId})" : "";
+        SavedLevelStyleRow.IsVisible = styleInfo.IsKnown || level.LevelId > 0;
         SavedLevelCreatorText.Text = string.IsNullOrWhiteSpace(level.Creator) ? "Local" : level.Creator;
         SavedLevelClearRateText.Text = $"{level.ClearRate * 100:0.##}% ({level.Clears}/{level.TotalAttempts})";
         SavedLevelWorldRecordText.Text = level.WorldRecordMs > 0
@@ -3676,8 +3717,9 @@ public sealed partial class MainWindow : Window
     private void ApplySavedFilter()
     {
         var filter = SavedSearchTextBox.Text?.Trim() ?? "";
+        var styleFilter = SavedStyleFilterBar;
         _savedNodes.Clear();
-        foreach (var node in FilterSavedNodes(_allSavedNodes, filter))
+        foreach (var node in FilterSavedNodes(_allSavedNodes, filter, styleFilter.Matches, styleFilter.IsActive))
         {
             _savedNodes.Add(node);
         }
@@ -3687,16 +3729,32 @@ public sealed partial class MainWindow : Window
             node.IsMultiSelectMode = _isSavedMultiSelectMode;
         }
 
+        UpdateSavedCountUi(filter.Length > 0 || styleFilter.IsActive);
         UpdateSavedMultiSelectUi();
     }
 
-    private static IEnumerable<SavedLevelNode> FilterSavedNodes(IEnumerable<SavedLevelNode> nodes, string filter)
+    private void UpdateSavedCountUi(bool isFiltered)
+    {
+        var total = EnumerateSelectableSavedNodes(_allSavedNodes).Count();
+        var visible = EnumerateSelectableSavedNodes(_savedNodes).Count();
+        SavedCountText.Text = isFiltered
+            ? string.Format(CultureInfo.InvariantCulture, T("SavedCountFiltered"), visible, total)
+            : string.Format(CultureInfo.InvariantCulture, T("SavedCount"), total);
+        SavedEmptyText.Text = isFiltered ? T("NoSavedCoursesMatch") : T("NoSavedCourses");
+        SavedEmptyText.IsVisible = _savedNodes.Count == 0;
+    }
+
+    private static IEnumerable<SavedLevelNode> FilterSavedNodes(
+        IEnumerable<SavedLevelNode> nodes,
+        string filter,
+        Func<CourseStyleInfo, bool> matchesStyle,
+        bool styleFilterActive)
     {
         foreach (var node in nodes)
         {
             if (node.Level != null)
             {
-                if (MatchesFilter(node.Level, filter))
+                if (MatchesFilter(node.Level, filter) && matchesStyle(node.StyleInfo))
                 {
                     yield return node;
                 }
@@ -3704,9 +3762,10 @@ public sealed partial class MainWindow : Window
                 continue;
             }
 
-            var children = new ObservableCollection<SavedLevelNode>(FilterSavedNodes(node.Children, filter));
-            if (string.IsNullOrWhiteSpace(filter) ||
-                node.DisplayName.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+            var children = new ObservableCollection<SavedLevelNode>(
+                FilterSavedNodes(node.Children, filter, matchesStyle, styleFilterActive));
+            if ((string.IsNullOrWhiteSpace(filter) && !styleFilterActive) ||
+                (!styleFilterActive && node.DisplayName.Contains(filter, StringComparison.OrdinalIgnoreCase)) ||
                 children.Count > 0)
             {
                 yield return new SavedLevelNode
@@ -3743,6 +3802,7 @@ public sealed partial class MainWindow : Window
             Summary = level.Summary,
             ShortInfo = BuildSavedLevelShortInfo(level),
             Thumbnail = _thumbnailLoader.LoadCourseThumbnail(folder),
+            StyleInfo = CourseStyleReader.ReadFromFolder(folder),
             RowMargin = string.IsNullOrWhiteSpace(level.Pack)
                 ? new Thickness(-28, 5, 0, 5)
                 : new Thickness(0, 5, 0, 5),
@@ -4486,6 +4546,12 @@ public sealed partial class MainWindow : Window
         ["RemovePackWarning"] = "Delete the level pack '{0}'?\n\nAll courses from this level pack will continue to exist without a level pack and will be moved back to the main saved courses folder if they are not already there.",
         ["ResetOfficialCourses"] = "Reset Official Courses",
         ["SelectSavedCourse"] = "Select a saved course",
+        ["StyleFilter"] = "Style",
+        ["ClearStyleFilter"] = "Show all styles",
+        ["SavedCount"] = "{0} courses",
+        ["SavedCountFiltered"] = "{0} of {1} courses",
+        ["NoSavedCourses"] = "No courses here yet.",
+        ["NoSavedCoursesMatch"] = "No course matches the filter.",
         ["CoursePreviewHint"] = "The course preview will appear below.",
         ["Overworld"] = "Overworld",
         ["Underworld"] = "Underworld",
@@ -4631,6 +4697,12 @@ public sealed partial class MainWindow : Window
         ["RemovePackWarning"] = "Level-Pack '{0}' loeschen?\n\nAlle Level aus diesem Level-Pack bleiben weiterhin ohne Level-Pack erhalten und werden in den normalen gespeicherten Level-Ordner verschoben, falls sie dort noch nicht vorhanden sind.",
         ["ResetOfficialCourses"] = "Offizielle Level zuruecksetzen",
         ["SelectSavedCourse"] = "Gespeichertes Level auswaehlen",
+        ["StyleFilter"] = "Stil",
+        ["ClearStyleFilter"] = "Alle Stile anzeigen",
+        ["SavedCount"] = "{0} Level",
+        ["SavedCountFiltered"] = "{0} von {1} Level",
+        ["NoSavedCourses"] = "Hier sind noch keine Level.",
+        ["NoSavedCoursesMatch"] = "Kein Level passt zum Filter.",
         ["CoursePreviewHint"] = "Die Level-Vorschau erscheint darunter.",
         ["Overworld"] = "Oberwelt",
         ["Underworld"] = "Unterwelt",

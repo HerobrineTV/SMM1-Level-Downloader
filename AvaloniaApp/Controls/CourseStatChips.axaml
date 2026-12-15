@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="SMMDownloader.Avalonia.Controls.CourseStatChips">
+  <!-- Reusable stat chips for one course. DataContext: a LevelInfo. -->
+  <UserControl.Styles>
+    <Style Selector="Border.chip">
+      <Setter Property="Background" Value="#FFF8D6" />
+      <Setter Property="BorderBrush" Value="#A86725" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Padding" Value="6,2" />
+      <Setter Property="Margin" Value="0,0,4,4" />
+    </Style>
+    <Style Selector="Border.chip TextBlock">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="#2B1605" />
+    </Style>
+  </UserControl.Styles>
+  <WrapPanel x:Name="ChipsPanel" Orientation="Horizontal">
+    <Border Classes="chip" ToolTip.Tip="Course ID">
+      <TextBlock><Run Text="#" /><Run Text="{Binding DisplayCode}" /></TextBlock>
+    </Border>
+    <Border Classes="chip" ToolTip.Tip="Clear rate">
+      <TextBlock><Run Text="✓ " /><Run Text="{Binding ClearRateText}" /></TextBlock>
+    </Border>
+    <Border Classes="chip" ToolTip.Tip="Attempts">
+      <TextBlock><Run Text="▶ " /><Run Text="{Binding TotalAttemptsText}" /></TextBlock>
+    </Border>
+    <Border Classes="chip" ToolTip.Tip="Stars">
+      <TextBlock><Run Text="★ " /><Run Text="{Binding StarsText}" /></TextBlock>
+    </Border>
+    <Border Classes="chip" ToolTip.Tip="Downloads">
+      <TextBlock><Run Text="DL " /><Run Text="{Binding DownloadsText}" /></TextBlock>
+    </Border>
+  </WrapPanel>
+</UserControl>
