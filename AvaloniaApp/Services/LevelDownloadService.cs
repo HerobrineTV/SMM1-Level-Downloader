@@ -51,6 +51,9 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
 
                 status.Report("Preparing course files...");
                 PrepareCourseParts(targetDirectory, status, cancellationToken);
+
+                status.Report("Patching course files...");
+                CourseFilePatcher.PatchFolder(targetDirectory, level.LevelId, level.CreatorMiiData);
             }, cancellationToken);
 
             File.Delete(packedFile);

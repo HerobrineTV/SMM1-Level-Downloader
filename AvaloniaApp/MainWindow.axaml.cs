@@ -2374,6 +2374,7 @@ public sealed partial class MainWindow : Window
 
             packFolder = GetPackFolderIfEnabled();
             _standardSoundService.EnsureStandardSoundFile();
+            await EnsureCreatorMiiDataAsync(level, cts.Token);
             await _downloadService.DownloadAsync(level, packFolder, progress, cts.Token);
             _standardSoundService.EnsureCourseSoundFile(level.Folder);
             await RegisterLevelDownloadAsync(level.LevelId, cts.Token);
@@ -2403,6 +2404,29 @@ public sealed partial class MainWindow : Window
         {
             state.IsDownloading = false;
             ApplyDownloadStateToSearchResults(level.LevelId);
+        }
+    }
+
+    // The creator's Mii is written into the downloaded course files. Search results normally carry it;
+    // if not, ask the API for the level. Without it the course is still patched, only without a Mii.
+    private async Task EnsureCreatorMiiDataAsync(LevelInfo level, CancellationToken cancellationToken)
+    {
+        if (CourseFilePatcher.TryDecodeMiiStoreData(level.CreatorMiiData) != null)
+        {
+            return;
+        }
+
+        try
+        {
+            var fresh = await _apiClient.GetLevelAsync(_settings, level.LevelId, cancellationToken);
+            if (!string.IsNullOrWhiteSpace(fresh?.CreatorMiiData))
+            {
+                level.CreatorMiiData = fresh.CreatorMiiData;
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+        {
+            SetStatus($"Could not load creator Mii for {level.LevelId}: {ex.Message}");
         }
     }
 
