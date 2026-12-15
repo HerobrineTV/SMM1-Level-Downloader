@@ -118,7 +118,6 @@ public sealed partial class MainWindow : Window
         _themeService.Register(RootThemeScope);
         _themeService.Register(SavedThemeScope);
         _themeService.Register(OverlayThemeScope);
-        CemuLevelsItemsControl.ItemsSource = _cemuNodes;
 
         CemuReplaceResultsListBox.ItemsSource = _cemuReplaceResults;
         NotificationHistoryListBox.ItemsSource = _notifications;
@@ -1799,28 +1798,25 @@ public sealed partial class MainWindow : Window
         RefreshCemuLevels();
     }
 
-    private void CemuLevelsScrollViewer_OnSizeChanged(object? sender, SizeChangedEventArgs e)
-    {
-        UpdateCemuCardWidth();
-    }
-
     private void OpenCemuFolderButton_OnClick(object? sender, RoutedEventArgs e)
     {
         DesktopIntegration.OpenPath(string.IsNullOrWhiteSpace(_coursebotProfilePath) ? GetCemuProfilePath() : _coursebotProfilePath);
     }
 
-    private void CemuLevelCard_OnPointerPressed(object? sender, PointerPressedEventArgs e)
+    /// <summary>Opens the course page with the replace list for a Coursebot slot.</summary>
+    private void OpenCemuReplacePage(SavedLevelNode node)
     {
-        if ((sender as Control)?.DataContext is SavedLevelNode { Level: { } level } node)
+        if (node.Level is not { } level)
         {
-            _selectedCemuNode = node;
-            _selectedCemuReplacementLevel = null;
-            CemuReplaceResultsListBox.SelectedItem = null;
-            CemuReplaceSearchTextBox.Text = "";
-            OpenCemuLevelPage(level);
-            LoadCemuReplaceResults("");
-            e.Handled = true;
+            return;
         }
+
+        _selectedCemuNode = node;
+        _selectedCemuReplacementLevel = null;
+        CemuReplaceResultsListBox.SelectedItem = null;
+        CemuReplaceSearchTextBox.Text = "";
+        OpenCemuLevelPage(level);
+        LoadCemuReplaceResults("");
     }
 
     private void CemuReplaceSearchTextBox_OnTextChanged(object? sender, TextChangedEventArgs e)
@@ -1852,6 +1848,12 @@ public sealed partial class MainWindow : Window
         if (replacementFolder == null)
         {
             SetStatus("Selected replacement level is no longer available.");
+            return;
+        }
+
+        if (_pendingNewSlotPosition is { } newSlotPosition)
+        {
+            await AddCourseToEmptySlotAsync(cemuLevel, newSlotPosition, replacementFolder);
             return;
         }
 
@@ -2710,7 +2712,8 @@ public sealed partial class MainWindow : Window
         SaveEditorSaveButton.Content = T("SaveEditorSave");
         SaveEditorDiscardButton.Content = T("SaveEditorDiscard");
         SaveEditorSearchTextBox.Watermark = T("SaveEditorSearch");
-        CoursebotCardViewButton.Content = T("CoursebotCards");
+        CoursebotSwapToggle.OnContent = T("CoursebotSwap");
+        CoursebotSwapToggle.OffContent = T("CoursebotSwap");
         WiiUFtpTitle.Text = "Wii U FTP";
         WiiUFtpHostLabel.Text = T("WiiUFtpHost");
         WiiUFtpPortLabel.Text = T("WiiUFtpPort");
@@ -3045,26 +3048,6 @@ public sealed partial class MainWindow : Window
             : "";
     }
 
-    private void UpdateCemuCardWidth()
-    {
-        var wrapPanel = CemuLevelsItemsControl.GetVisualDescendants().OfType<WrapPanel>().FirstOrDefault();
-        if (wrapPanel == null)
-        {
-            return;
-        }
-
-        var availableWidth = Math.Max(200, CemuLevelsScrollViewer.Viewport.Width - 8);
-        if (double.IsNaN(availableWidth) || availableWidth <= 0)
-        {
-            availableWidth = Math.Max(200, CemuLevelsScrollViewer.Bounds.Width - 8);
-        }
-
-        const double minCardWidth = 200;
-        const double horizontalGap = 12;
-        var columns = Math.Max(1, (int)Math.Floor((availableWidth + horizontalGap) / (minCardWidth + horizontalGap)));
-        var cardWidth = Math.Max(minCardWidth, Math.Floor((availableWidth - (columns * horizontalGap)) / columns));
-        wrapPanel.ItemWidth = cardWidth;
-    }
 
     private LevelInfo EnrichCemuLevelWithSavedMetadata(LevelInfo cemuLevel)
     {
@@ -4866,7 +4849,15 @@ public sealed partial class MainWindow : Window
         ["SaveEditorCostumesSaved"] = "Costumes saved: {0} of {1} unlocked.",
         ["SaveEditorCostumeHint"] = "Tick costumes, then save. \"Unlock all\" and \"Lock all\" apply to the costumes the search shows. Close Cemu before saving.",
         ["SaveEditorFtpHint"] = "Changes are uploaded to the Wii U. Close Super Mario Maker on the console first, otherwise it overwrites them.",
-        ["CoursebotCards"] = "Cards",
+        ["CoursebotSwap"] = "Swap places",
+        ["CoursebotHintReplace"] = "Click a course to replace it, or an empty slot to add a course there.",
+        ["CoursebotHintSwap"] = "Click a course, then the slot it should move to. Occupied slots swap.",
+        ["CoursebotEmptySlot"] = "Empty slot {0}",
+        ["CoursebotNoFreeFolder"] = "All 120 course folders are in use.",
+        ["CoursebotAddTitle"] = "Add course",
+        ["CoursebotAddWarning"] = "Add \"{0}\" to Coursebot slot {1}? A new course folder is created and save.dat is updated (with a backup).",
+        ["CoursebotAdded"] = "Added \"{0}\" to slot {1}.",
+        ["Add"] = "Add",
         ["CemuRunningTitle"] = "Cemu is running",
         ["CemuRunningMessage"] = "Cemu keeps the save in memory and would overwrite the change. {0} Cemu process(es) are running:",
         ["CemuKillWarning"] = "Ending Cemu loses anything not saved in the game.",
@@ -5078,7 +5069,15 @@ public sealed partial class MainWindow : Window
         ["SaveEditorCostumesSaved"] = "Kostüme gespeichert: {0} von {1} freigeschaltet.",
         ["SaveEditorCostumeHint"] = "Kostüme anhaken und speichern. „Alle freischalten“ und „Alle sperren“ gelten für die Kostüme, die die Suche zeigt. Vor dem Speichern Cemu schließen.",
         ["SaveEditorFtpHint"] = "Änderungen werden auf die Wii U hochgeladen. Schließ vorher Super Mario Maker auf der Konsole, sonst überschreibt es sie.",
-        ["CoursebotCards"] = "Karten",
+        ["CoursebotSwap"] = "Plätze tauschen",
+        ["CoursebotHintReplace"] = "Klick ein Level an, um es zu ersetzen, oder einen leeren Platz, um dort eins einzufügen.",
+        ["CoursebotHintSwap"] = "Klick ein Level an und dann den Platz, auf den es soll. Belegte Plätze werden getauscht.",
+        ["CoursebotEmptySlot"] = "Leerer Platz {0}",
+        ["CoursebotNoFreeFolder"] = "Alle 120 Level-Ordner sind belegt.",
+        ["CoursebotAddTitle"] = "Level einfügen",
+        ["CoursebotAddWarning"] = "\"{0}\" auf Coursebot-Platz {1} einfügen? Dafür wird ein neuer Level-Ordner angelegt und die save.dat angepasst (mit Sicherung).",
+        ["CoursebotAdded"] = "\"{0}\" auf Platz {1} eingefügt.",
+        ["Add"] = "Einfügen",
         ["CemuRunningTitle"] = "Cemu läuft noch",
         ["CemuRunningMessage"] = "Cemu hält den Spielstand im Speicher und würde die Änderung überschreiben. Es laufen {0} Cemu-Prozess(e):",
         ["CemuKillWarning"] = "Beim Beenden geht alles verloren, was im Spiel noch nicht gespeichert ist.",

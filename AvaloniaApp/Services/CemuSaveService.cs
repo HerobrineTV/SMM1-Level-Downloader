@@ -60,6 +60,29 @@ public sealed class CemuSaveService(ProjectPaths paths, SmmCourseParser coursePa
             .ToList();
     }
 
+    /// <summary>Creates a new course folder (e.g. course081) from a downloaded course, for an empty Coursebot slot.</summary>
+    public void CreateCourse(string targetFolder, string replacementFolder)
+    {
+        if (Directory.Exists(targetFolder))
+        {
+            throw new InvalidOperationException($"{Path.GetFileName(targetFolder)} already exists.");
+        }
+
+        if (!File.Exists(Path.Combine(replacementFolder, "course_data.cdt")))
+        {
+            throw new InvalidOperationException("Selected replacement has no course_data.cdt.");
+        }
+
+        Directory.CreateDirectory(targetFolder);
+        foreach (var fileName in CourseFileNames)
+        {
+            var source = Path.Combine(replacementFolder, fileName);
+            if (File.Exists(source))
+            {
+                File.Copy(source, Path.Combine(targetFolder, fileName));
+            }
+        }
+    }
     public string BackupAndReplace(LevelInfo cemuLevel, LevelInfo replacementLevel, string replacementFolder)
     {
         if (string.IsNullOrWhiteSpace(cemuLevel.Folder) || !Directory.Exists(cemuLevel.Folder))

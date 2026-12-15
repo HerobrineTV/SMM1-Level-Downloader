@@ -629,14 +629,16 @@
               </StackPanel>
               <!-- View switch and Coursebot actions -->
               <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Button x:Name="CoursebotGridViewButton" Classes="dsPrimary" Content="Coursebot" Click="CoursebotGridViewButton_OnClick" />
-                <Button x:Name="CoursebotCardViewButton" Content="Cards" Click="CoursebotCardViewButton_OnClick" />
+                <ToggleSwitch x:Name="CoursebotSwapToggle"
+                              OnContent="Swap places"
+                              OffContent="Swap places"
+                              IsCheckedChanged="CoursebotSwapToggle_OnChanged" />
                 <TextBlock x:Name="SaveEditorHint"
                            Classes="dsCaption"
                            VerticalAlignment="Center"
                            TextWrapping="Wrap"
                            Margin="8,0,0,0"
-                           Text="Click a course, then click the position it should move to. Occupied positions swap." />
+                           Text="Click a course to replace it, or an empty slot to add one." />
               </StackPanel>
               <StackPanel x:Name="CoursebotActionsPanel" Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8">
                 <Button x:Name="SaveEditorRemoveButton" Content="Remove from Coursebot" IsEnabled="False" Click="SaveEditorRemoveButton_OnClick" />
@@ -671,92 +673,6 @@
                 </Border>
               </StackPanel>
             </Border>
-            <Border x:Name="CemuLevelsPanel" Classes="panel">
-              <ScrollViewer x:Name="CemuLevelsScrollViewer"
-                            VerticalScrollBarVisibility="Auto"
-                            HorizontalScrollBarVisibility="Disabled"
-                            SizeChanged="CemuLevelsScrollViewer_OnSizeChanged">
-                <ItemsControl x:Name="CemuLevelsItemsControl">
-                  <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                      <WrapPanel />
-                    </ItemsPanelTemplate>
-                  </ItemsControl.ItemsPanel>
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <Border Classes="dsCemuCard"
-                              HorizontalAlignment="Stretch"
-                              Margin="0,0,12,12"
-                              Cursor="Hand"
-                              PointerPressed="CemuLevelCard_OnPointerPressed">
-                        <StackPanel>
-                          <!-- 4:3 course image with slot number and style/theme badges on top -->
-                          <Panel Height="{Binding $parent[Border].Bounds.Width, Converter={x:Static controls:AspectHeightConverter.FourThree}}">
-                            <Border Background="{DynamicResource DsSurfaceMutedBrush}" ClipToBounds="True" CornerRadius="10,10,0,0">
-                              <Panel>
-                                <Image Source="{Binding Thumbnail}"
-                                       Stretch="UniformToFill"
-                                       IsVisible="{Binding HasThumbnail}" />
-                                <TextBlock Text="No Preview"
-                                           Classes="dsCaption"
-                                           HorizontalAlignment="Center"
-                                           VerticalAlignment="Center"
-                                           IsVisible="{Binding NoThumbnail}" />
-                              </Panel>
-                            </Border>
-                            <Border Classes="dsCardChip"
-                                    HorizontalAlignment="Left"
-                                    VerticalAlignment="Top"
-                                    Margin="8"
-                                    IsVisible="{Binding SlotText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                              <TextBlock Text="{Binding SlotText}" />
-                            </Border>
-                            <Border Classes="dsCardChip"
-                                    HorizontalAlignment="Left"
-                                    VerticalAlignment="Bottom"
-                                    Margin="8"
-                                    Padding="4">
-                              <controls:CourseStyleBadges StyleInfo="{Binding StyleInfo}" IconSize="18" />
-                            </Border>
-                          </Panel>
-                          <StackPanel Margin="12,10,12,12" Spacing="2">
-                            <TextBlock Text="{Binding DisplayName}"
-                                       FontWeight="SemiBold"
-                                       Foreground="{DynamicResource DsTextBrush}"
-                                       TextTrimming="CharacterEllipsis"
-                                       ToolTip.Tip="{Binding DisplayName}" />
-                            <TextBlock Text="{Binding CodeText}"
-                                       Classes="dsCaption"
-                                       FontFamily="Consolas,Menlo,monospace"
-                                       IsVisible="{Binding HasCode}" />
-                            <StackPanel Orientation="Horizontal"
-                                        Spacing="6"
-                                        Margin="0,4,0,0"
-                                        IsVisible="{Binding HasCreator}">
-                              <Border Width="20"
-                                      Height="20"
-                                      CornerRadius="10"
-                                      ClipToBounds="True"
-                                      Background="{DynamicResource DsSurfaceMutedBrush}">
-                                <Image Source="{Binding CreatorMiiImage}" Stretch="UniformToFill" />
-                              </Border>
-                              <TextBlock Text="{Binding CreatorText}"
-                                         Classes="dsCaption"
-                                         Foreground="{DynamicResource DsTextSecondaryBrush}"
-                                         VerticalAlignment="Center"
-                                         TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
-                            <TextBlock Text="Own course"
-                                       Classes="dsCaption"
-                                       IsVisible="{Binding IsOwnCourse}" />
-                          </StackPanel>
-                        </StackPanel>
-                      </Border>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </ScrollViewer>
-            </Border>
             <Border x:Name="CoursebotGridPanel" Classes="panel" Padding="16">
               <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Spacing="14">
@@ -765,7 +681,7 @@
                   <ItemsControl x:Name="CoursebotItemsControl">
                     <ItemsControl.ItemsPanel>
                       <ItemsPanelTemplate>
-                        <WrapPanel ItemWidth="112" ItemHeight="112" />
+                        <WrapPanel ItemWidth="188" />
                       </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
@@ -775,27 +691,50 @@
                                 Classes.empty="{Binding IsEmpty}"
                                 ToolTip.Tip="{Binding ToolTipText}"
                                 Click="CoursebotCell_OnClick">
-                          <Grid RowDefinitions="*,Auto">
-                            <Border CornerRadius="6" ClipToBounds="True" Background="{DynamicResource DsSurfaceMutedBrush}" IsVisible="{Binding HasCourse}">
-                              <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
-                            </Border>
+                          <StackPanel Spacing="2">
+                            <!-- 4:3 course image with slot number and style badges, like a card -->
+                            <Panel Height="{Binding $parent[Button].Bounds.Width, Converter={x:Static controls:AspectHeightConverter.FourThree}}"
+                                   Margin="0,0,0,6">
+                              <Border CornerRadius="7" ClipToBounds="True" Background="{DynamicResource DsSurfaceMutedBrush}">
+                                <Panel>
+                                  <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" IsVisible="{Binding HasThumbnail}" />
+                                  <TextBlock Text="+"
+                                             FontSize="28"
+                                             Foreground="{DynamicResource DsTextMutedBrush}"
+                                             HorizontalAlignment="Center"
+                                             VerticalAlignment="Center"
+                                             IsVisible="{Binding IsEmpty}" />
+                                </Panel>
+                              </Border>
+                              <Border Classes="dsCardChip" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="5" Padding="6,1">
+                                <TextBlock Text="{Binding PositionText}" FontSize="11" />
+                              </Border>
+                              <Border Classes="dsCardChip"
+                                      HorizontalAlignment="Left"
+                                      VerticalAlignment="Bottom"
+                                      Margin="5"
+                                      Padding="3"
+                                      IsVisible="{Binding HasCourse}">
+                                <controls:CourseStyleBadges StyleInfo="{Binding Node.StyleInfo}" IconSize="15" />
+                              </Border>
+                            </Panel>
                             <TextBlock Text="{Binding Name}"
-                                       Grid.Row="1"
-                                       Margin="0,4,0,0"
-                                       FontSize="11"
-                                       TextTrimming="CharacterEllipsis"
-                                       IsVisible="{Binding HasCourse}" />
-                            <TextBlock Grid.RowSpan="2"
-                                       Text="+"
-                                       FontSize="22"
-                                       Foreground="{DynamicResource DsTextMutedBrush}"
-                                       HorizontalAlignment="Center"
-                                       VerticalAlignment="Center"
-                                       IsVisible="{Binding IsEmpty}" />
-                            <Border Classes="dsCardChip" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="4" Padding="6,1">
-                              <TextBlock Text="{Binding PositionText}" FontSize="10" />
-                            </Border>
-                          </Grid>
+                                       FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding Node.CodeText}"
+                                       Classes="dsCaption"
+                                       FontFamily="Consolas,Menlo,monospace"
+                                       IsVisible="{Binding HasCode}" />
+                            <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding HasCreator}">
+                              <Border Width="18" Height="18" CornerRadius="9" ClipToBounds="True" Background="{DynamicResource DsSurfaceMutedBrush}">
+                                <Image Source="{Binding Node.CreatorMiiImage}" Stretch="UniformToFill" />
+                              </Border>
+                              <TextBlock Text="{Binding Node.CreatorText}"
+                                         Classes="dsCaption"
+                                         VerticalAlignment="Center"
+                                         TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                          </StackPanel>
                         </Button>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -807,7 +746,7 @@
                                   ItemTemplate="{Binding #CoursebotItemsControl.ItemTemplate}">
                       <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                          <WrapPanel ItemWidth="112" ItemHeight="112" />
+                          <WrapPanel ItemWidth="188" />
                         </ItemsPanelTemplate>
                       </ItemsControl.ItemsPanel>
                     </ItemsControl>

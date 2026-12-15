@@ -16,6 +16,12 @@ public sealed class CoursebotCell : INotifyPropertyChanged
     public int? FolderIndex { get; init; }
 
     public string Name { get; init; } = "";
+
+    /// <summary>Card data (code, creator, Mii, style badges) of the course in this slot.</summary>
+    public SavedLevelNode? Node { get; init; }
+
+    public bool HasCode => Node?.HasCode == true;
+    public bool HasCreator => Node?.HasCreator == true;
     public Bitmap? Thumbnail { get; init; }
 
     public bool IsEmpty => FolderIndex == null;

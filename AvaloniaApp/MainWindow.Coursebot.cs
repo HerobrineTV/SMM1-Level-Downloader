@@ -24,7 +24,8 @@ public partial class MainWindow
     private WiiUFtpClient? _ftpClient;
     private string? _ftpRemoteSaveHash;
     private string _coursebotProfilePath = "";
-    private bool _coursebotShowGrid = true;
+    private bool _coursebotSwapMode;
+    private int? _pendingNewSlotPosition;
     private bool _costumesDirty;
     private bool _isLoadingCostumes;
     private bool _isLoadingCoursebotSource;
@@ -73,42 +74,22 @@ public partial class MainWindow
         RefreshCemuLevels();
     }
 
-    private void CoursebotGridViewButton_OnClick(object? sender, RoutedEventArgs e)
+    private void CoursebotSwapToggle_OnChanged(object? sender, RoutedEventArgs e)
     {
-        _coursebotShowGrid = true;
-        ApplyCoursebotView();
-    }
-
-    private void CoursebotCardViewButton_OnClick(object? sender, RoutedEventArgs e)
-    {
-        _coursebotShowGrid = false;
+        _coursebotSwapMode = CoursebotSwapToggle.IsChecked == true;
+        SelectCoursebotCell(null);
         ApplyCoursebotView();
     }
 
     private void ApplyCoursebotView()
     {
-        var hasSave = _saveFile != null || _cemuNodes.Count > 0;
-        CoursebotGridPanel.IsVisible = hasSave && _coursebotShowGrid;
-        CemuLevelsPanel.IsVisible = hasSave && !_coursebotShowGrid && _cemuNodes.Count > 0;
+        var hasSave = _saveFile != null;
+        CoursebotGridPanel.IsVisible = hasSave;
         CemuEmptyPanel.IsVisible = !hasSave;
-        CoursebotActionsPanel.IsVisible = _coursebotShowGrid;
-        SaveEditorHint.IsVisible = _coursebotShowGrid;
-        SetPrimary(CoursebotGridViewButton, _coursebotShowGrid);
-        SetPrimary(CoursebotCardViewButton, !_coursebotShowGrid);
+        CoursebotActionsPanel.IsVisible = hasSave;
+        SaveEditorRemoveButton.IsVisible = _coursebotSwapMode;
+        SaveEditorHint.Text = T(_coursebotSwapMode ? "CoursebotHintSwap" : "CoursebotHintReplace");
     }
-
-    private static void SetPrimary(Button button, bool primary)
-    {
-        if (primary && !button.Classes.Contains("dsPrimary"))
-        {
-            button.Classes.Add("dsPrimary");
-        }
-        else if (!primary)
-        {
-            button.Classes.Remove("dsPrimary");
-        }
-    }
-
     /// <summary>Shows a profile folder (a Cemu profile or the local FTP mirror) in cards and grid.</summary>
     private void ShowCoursebotFolder(string profilePath, string? cemuDirectory)
     {
@@ -127,7 +108,6 @@ public partial class MainWindow
         _ = LoadCemuCardDetailsAsync(_cemuNodes.ToList());
         LoadSaveEditor();
         ApplyCoursebotView();
-        Dispatcher.UIThread.Post(UpdateCemuCardWidth, DispatcherPriority.Background);
     }
 
     // ---- Wii U FTP ------------------------------------------------------------------------------
@@ -369,6 +349,7 @@ public partial class MainWindow
         {
             Position = position,
             FolderIndex = index,
+            Node = node,
             Name = node?.DisplayName ?? (Directory.Exists(folderPath) ? $"course{index:000}" : T("SaveEditorMissingFolder")),
             Thumbnail = node?.Thumbnail as Bitmap ?? _thumbnailLoader.LoadMainCourseThumbnail(folderPath)
         };
@@ -397,6 +378,12 @@ public partial class MainWindow
             return;
         }
 
+        if (!_coursebotSwapMode)
+        {
+            OpenCoursebotSlot(cell);
+            return;
+        }
+
         var selected = _selectedCoursebotCell;
         if (selected == null || ReferenceEquals(selected, cell))
         {
@@ -415,6 +402,87 @@ public partial class MainWindow
         _ = ApplySaveEditAsync(
             save => save.MoveToPosition(folder, cell.Position),
             () => string.Format(CultureInfo.InvariantCulture, T("SaveEditorMoved"), selected.Name, cell.Position + 1));
+    }
+
+    /// <summary>Default click: a course opens its replace page, an empty slot opens it for a new course.</summary>
+    private void OpenCoursebotSlot(CoursebotCell cell)
+    {
+        if (cell.Node != null)
+        {
+            _pendingNewSlotPosition = null;
+            OpenCemuReplacePage(cell.Node);
+            return;
+        }
+
+        if (!cell.IsEmpty || _saveFile == null)
+        {
+            return;
+        }
+
+        if (IsFtpSource)
+        {
+            SetStatus(T("WiiUFtpReplaceUnsupported"));
+            return;
+        }
+
+        // The slot gets the lowest course folder that neither exists nor is listed in save.dat.
+        var used = GetCourseFolderIndexes(_coursebotProfilePath);
+        var free = Enumerable.Range(0, SmmSaveFile.SlotCount)
+            .FirstOrDefault(index => !used.Contains(index) &&
+                                     _saveFile.GetPosition(index) == null &&
+                                     !Directory.Exists(Path.Combine(_coursebotProfilePath, $"course{index:000}")), -1);
+        if (free < 0)
+        {
+            SetStatus(T("CoursebotNoFreeFolder"));
+            return;
+        }
+
+        var name = string.Format(CultureInfo.InvariantCulture, T("CoursebotEmptySlot"), cell.Position + 1);
+        var level = new LevelInfo { Name = name, Folder = Path.Combine(_coursebotProfilePath, $"course{free:000}") };
+        _pendingNewSlotPosition = cell.Position;
+        OpenCemuReplacePage(new SavedLevelNode { DisplayName = name, Level = level });
+    }
+
+    /// <summary>
+    /// Writes the chosen course into a new folder and puts it on the slot in save.dat. Cemu is checked first,
+    /// and save.dat is backed up by <see cref="SmmSaveFile"/>.
+    /// </summary>
+    private async Task AddCourseToEmptySlotAsync(LevelInfo slotLevel, int position, string replacementFolder)
+    {
+        var replacement = _selectedCemuReplacementLevel!;
+        var confirmed = await ShowConfirmDialogAsync(
+            T("CoursebotAddTitle"),
+            string.Format(CultureInfo.InvariantCulture, T("CoursebotAddWarning"), replacement.Name, position + 1),
+            T("Add"),
+            T("Cancel"));
+        if (!confirmed || !await EnsureCemuClosedAsync())
+        {
+            return;
+        }
+
+        try
+        {
+            _standardSoundService.EnsureCourseSoundFile(replacementFolder);
+            _cemuSaveService.CreateCourse(slotLevel.Folder, replacementFolder);
+            var folderName = Path.GetFileName(slotLevel.Folder);
+            var folderIndex = int.Parse(folderName.AsSpan(6), CultureInfo.InvariantCulture);
+            await ApplySaveEditAsync(
+                save => save.MoveToPosition(folderIndex, position),
+                () => string.Format(CultureInfo.InvariantCulture, T("CoursebotAdded"), replacement.Name, position + 1));
+            _pendingNewSlotPosition = null;
+            RefreshCemuLevels();
+            LoadSavedLevels();
+            var node = _cemuNodes.FirstOrDefault(candidate =>
+                string.Equals(candidate.Level?.Folder, slotLevel.Folder, StringComparison.OrdinalIgnoreCase));
+            if (node != null)
+            {
+                OpenCemuReplacePage(node);
+            }
+        }
+        catch (Exception ex)
+        {
+            SetStatus(ex.Message);
+        }
     }
 
     private void SaveEditorRemoveButton_OnClick(object? sender, RoutedEventArgs e)
