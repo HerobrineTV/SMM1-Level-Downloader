@@ -28,6 +28,10 @@ public sealed class AppSettings
     [JsonPropertyName("useProxy")]
     public bool UseProxy { get; set; }
 
+    /// <summary>Opt-in for automatic archive previews of the selected search result. Off by default.</summary>
+    [JsonPropertyName("downloadThumbnailsOnSearch")]
+    public bool DownloadThumbnailsOnSearch { get; set; }
+
     [JsonPropertyName("hideViewerInfo")]
     public bool HideViewerInfo { get; set; }
 

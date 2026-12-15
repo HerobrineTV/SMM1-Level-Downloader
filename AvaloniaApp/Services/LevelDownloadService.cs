@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text.Json;
 using SMMDownloader.Avalonia.Models;
+using SMMDownloader.Avalonia.Services.Thumbnails;
 
 namespace SMMDownloader.Avalonia.Services;
 
@@ -16,7 +17,8 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
         LevelInfo level,
         string? packFolder,
         IProgress<string> status,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Smm1CoursePackage? cachedPackage = null)
     {
         var targetRoot = string.IsNullOrWhiteSpace(packFolder)
             ? paths.DownloadCacheDirectory
@@ -34,15 +36,24 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
         try
         {
             Directory.CreateDirectory(targetRoot);
-            status.Report("Fetching Wayback Machine URL...");
-            var archiveUrl = await FetchArchiveUrlWithRetriesAsync(level.Url, cancellationToken);
-            if (archiveUrl == null)
+            if (cachedPackage != null)
             {
-                throw new InvalidOperationException("No archived version found on Wayback Machine.");
+                // The previewed capture was already fetched and validated: no archive request is needed.
+                status.Report("Using previewed course package...");
+                await File.WriteAllBytesAsync(packedFile, cachedPackage.CopyRaw(), cancellationToken);
             }
+            else
+            {
+                status.Report("Fetching Wayback Machine URL...");
+                var archiveUrl = await FetchArchiveUrlWithRetriesAsync(level.Url, cancellationToken);
+                if (archiveUrl == null)
+                {
+                    throw new InvalidOperationException("No archived version found on Wayback Machine.");
+                }
 
-            status.Report("Downloading packed course file...");
-            await DownloadFileAsync(archiveUrl, packedFile, cancellationToken);
+                status.Report("Downloading packed course file...");
+                await DownloadFileAsync(archiveUrl, packedFile, cancellationToken);
+            }
 
             await Task.Run(() =>
             {
@@ -51,6 +62,10 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
 
                 status.Report("Preparing course files...");
                 PrepareCourseParts(targetDirectory, status, cancellationToken);
+                if (cachedPackage != null)
+                {
+                    VerifyPublishedMembers(targetDirectory, cachedPackage);
+                }
             }, cancellationToken);
 
             File.Delete(packedFile);
@@ -485,6 +500,22 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
             }
 
             File.Delete(source);
+        }
+    }
+
+    /// <summary>Independently re-reads the published members and compares them with the validated package.</summary>
+    private static void VerifyPublishedMembers(string targetDirectory, Smm1CoursePackage package)
+    {
+        foreach (var member in package.Members)
+        {
+            var path = Path.Combine(targetDirectory, CourseRoles.FileName(member.Role));
+            var hash = File.Exists(path)
+                ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)))
+                : "";
+            if (!string.Equals(hash, member.Sha256, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException($"Published {CourseRoles.FileName(member.Role)} does not match the previewed package.");
+            }
         }
     }
 

@@ -81,6 +81,7 @@ All Copyright of the Used Images goes to Nintendo
 - [HerobrineTV](https://github.com/HerobrineTV) - Creator of the App
 - [Snoozbuster](https://github.com/snoozbuster) - Course Viewer for the Curse Display
 - [LeoMauro](https://github.com/leomaurodesenv) - Course Viewer for the Curse Display
+- [NobleD4](https://github.com/NobleD4) and the MARIO-MAKER-D4TA-EDITOR contributors - Thumbnail previews and the temporary course cache follow the D4TA Editor's validated preview design (independent reimplementation)
 
 ### Repo Views:
 ![Visitor Count](https://profile-counter.glitch.me/HerobrineTV_SMM1/count.svg)

@@ -112,6 +112,7 @@ public sealed partial class MainWindow : Window
         _downloadService = new LevelDownloadService(_paths, _store);
         _cemuSaveService = new CemuSaveService(_paths, _courseParser);
         _standardSoundService = new StandardSoundService(_paths, _cemuSaveService);
+        InitializeThumbnailPreview();
         SearchResultsListBox.ItemsSource = _searchResults;
         ProfileLevelsListBox.ItemsSource = _profileLevels;
         SavedLevelsTreeView.ItemsSource = _savedNodes;
@@ -381,6 +382,7 @@ public sealed partial class MainWindow : Window
     {
         _lifetimeCts.Cancel();
         _lifetimeCts.Dispose();
+        DisposeThumbnailPreview();
         _statusHttpClient.Dispose();
         base.OnClosed(e);
     }
@@ -403,6 +405,7 @@ public sealed partial class MainWindow : Window
             _isDownloadMultiSelectMode = false;
             _lastMultiSelectedSearchResult = null;
             SelectAllDownloadButton.IsVisible = false;
+            BeginNewSearchGeneration();
             _searchResults.Clear();
             foreach (var level in results)
             {
@@ -432,6 +435,7 @@ public sealed partial class MainWindow : Window
             _isDownloadMultiSelectMode = false;
             _lastMultiSelectedSearchResult = null;
             SelectAllDownloadButton.IsVisible = false;
+            BeginNewSearchGeneration();
             _searchResults.Clear();
             foreach (var level in results)
             {
@@ -986,6 +990,7 @@ public sealed partial class MainWindow : Window
         SelectedCreatorRow.IsVisible = false;
         SelectedWorldRecordRow.IsVisible = false;
         SearchSelectedPreviewPanel.IsVisible = false;
+        RetireSearchThumbnails();
     }
 
     private void ResetSavedSelectedLevelDetails()
@@ -1419,6 +1424,7 @@ public sealed partial class MainWindow : Window
         SelectedUploadText.Text = $"Upload: {FormatUploadTime(level.UploadTime)}";
         SetSelectedStats(level);
         ShowInlineCoursePreview(level, SearchSelectedPreviewCanvas, SearchSelectedPreviewPanel);
+        ShowSearchThumbnails(level);
         ShowSelectedSearchMiiImages(level);
         _ = LoadSearchResultMiiImagesAsync(level);
     }
@@ -2501,7 +2507,7 @@ public sealed partial class MainWindow : Window
 
             packFolder = GetPackFolderIfEnabled();
             _standardSoundService.EnsureStandardSoundFile();
-            await _downloadService.DownloadAsync(level, packFolder, progress, cts.Token);
+            await DownloadWithPreviewCacheAsync(level, packFolder, progress, cts.Token);
             _standardSoundService.EnsureCourseSoundFile(level.Folder);
             await RegisterLevelDownloadAsync(level.LevelId, cts.Token);
             DownloadProgressBar.Value = 100;
@@ -2565,6 +2571,7 @@ public sealed partial class MainWindow : Window
             DebugTileRegionsCheckBox.IsChecked = _settings.Debug.TileRegions;
             ShowGridCheckBox.IsChecked = _settings.Debug.ShowGrid;
             UseProxyCheckBox.IsChecked = _settings.UseProxy;
+            DownloadThumbnailsOnSearchCheckBox.IsChecked = _settings.DownloadThumbnailsOnSearch;
             ApiLinkTextBox.Text = _settings.ApiLink;
             SelectComboBoxItemByTag(LanguageComboBox, _settings.Language);
             SelectComboBoxItemByTag(ReleaseChannelComboBox, ReleaseChannel.Normalize(_settings.ReleaseChannel));
@@ -2593,6 +2600,7 @@ public sealed partial class MainWindow : Window
         _settings.HideViewerInfo = HideViewerInfoCheckBox.IsChecked == true;
         SaveDebugSettingsFromUi();
         _settings.UseProxy = UseProxyCheckBox.IsChecked == true;
+        _settings.DownloadThumbnailsOnSearch = DownloadThumbnailsOnSearchCheckBox.IsChecked == true;
         _settings.ApiLink = string.IsNullOrWhiteSpace(ApiLinkTextBox.Text)
             ? "https://api.bobac-analytics.com/smm1"
             : ApiLinkTextBox.Text.Trim();
@@ -2859,6 +2867,7 @@ public sealed partial class MainWindow : Window
         DebugTileRegionsCheckBox.Content = T("DebugTileRegions");
         ShowGridCheckBox.Content = T("ShowGrid");
         UseProxyCheckBox.Content = T("UseProxy");
+        ApplyThumbnailPreviewTexts();
         OpenProxyFileButton.Content = T("OpenProxyFile");
         AdvancedSettingsTitle.Text = T("AdvancedSettings");
         ApiEndpointLabel.Text = T("ApiEndpoint");

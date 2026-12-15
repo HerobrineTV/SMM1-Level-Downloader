@@ -285,6 +285,35 @@
                   <TextBlock x:Name="SelectedCourseTitle" Text="Selected Course" Classes="sectionTitle" />
                   <TextBlock x:Name="SelectedLevelTitle" Text="No course selected" TextWrapping="Wrap" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
                   <StackPanel x:Name="SelectedCourseDetailsPanel" Spacing="8" IsVisible="False">
+                  <!-- Course thumbnails: local files first, otherwise an optional archive preview -->
+                  <StackPanel x:Name="SearchThumbnailPanel" Spacing="6" IsVisible="False">
+                    <Border Background="{DynamicResource DsSurfaceMutedBrush}"
+                            BorderBrush="{DynamicResource DsBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{DynamicResource DsRadius}"
+                            ClipToBounds="True"
+                            MinHeight="120">
+                      <Grid>
+                        <Image x:Name="SearchThumbnailImage" Stretch="Uniform" MaxHeight="240" />
+                        <TextBlock x:Name="SearchThumbnailStatusText"
+                                   Classes="muted"
+                                   TextWrapping="Wrap"
+                                   TextAlignment="Center"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   Margin="12" />
+                      </Grid>
+                    </Border>
+                    <Border x:Name="SearchStripBorder"
+                            Background="{DynamicResource DsSurfaceMutedBrush}"
+                            BorderBrush="{DynamicResource DsBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{DynamicResource DsRadiusSmall}"
+                            ClipToBounds="True"
+                            IsVisible="False">
+                      <Image x:Name="SearchStripImage" Stretch="Uniform" MaxHeight="81" />
+                    </Border>
+                  </StackPanel>
                   <Grid x:Name="SelectedCreatorRow" ColumnDefinitions="64,*" ColumnSpacing="10" IsVisible="False">
                     <StackPanel x:Name="SelectedCreatorMiiPanel" Spacing="3" IsVisible="False">
                       <Border Width="46"
@@ -952,6 +981,14 @@
                            FontWeight="Bold"
                            Foreground="{DynamicResource DsTextBrush}" />
                 <CheckBox x:Name="UseProxyCheckBox" Content="Use Proxy for Downloads" />
+                <CheckBox x:Name="DownloadThumbnailsOnSearchCheckBox"
+                          Content="Download Thumbnails on search"
+                          Checked="DownloadThumbnailsOnSearchCheckBox_OnChanged"
+                          Unchecked="DownloadThumbnailsOnSearchCheckBox_OnChanged" />
+                <TextBlock x:Name="DownloadThumbnailsOnSearchHint"
+                           Classes="dsCaption"
+                           TextWrapping="Wrap"
+                           Text="Loads the course images of the selected search result from the archive (at most 10 per minute). Downloads always have priority and reuse the loaded course." />
                 <Button x:Name="OpenProxyFileButton"
                         Content="Open Proxy File"
                         Click="OpenProxyFileButton_OnClick"
