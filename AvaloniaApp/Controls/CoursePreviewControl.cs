@@ -180,7 +180,8 @@ public sealed class CoursePreviewControl : Control
 
     private void DrawCourseContent(DrawingContext context, CoursePreview course, double width, double height)
     {
-        DrawCourseBackground(context, width, height, course.ThemeName);
+        DrawCourseBackground(context, course, width, height);
+        DrawGoalScenery(context, course, height);
         if (ShowGrid)
         {
             using (context.PushOpacity(0.45))
@@ -349,8 +350,35 @@ public sealed class CoursePreviewControl : Control
         InvalidateVisual();
     }
 
-    private static void DrawCourseBackground(DrawingContext context, double width, double height, string themeName)
+    private static void DrawCourseBackground(DrawingContext context, CoursePreview course, double width, double height)
     {
+        var themeName = course.ThemeName;
+        var background = SpriteAssets.GetBackground(course);
+        if (background != null)
+        {
+            // Backgrounds are 16 px per tile like the game; anchor them to the
+            // bottom of the course and repeat them horizontally.
+            var scale = Tile / 16.0;
+            var imageWidth = background.Size.Width * scale;
+            var imageHeight = background.Size.Height * scale;
+            var imageTop = height - imageHeight;
+            for (var x = 0.0; x < width; x += imageWidth)
+            {
+                if (imageTop > 0)
+                {
+                    // Extend the top row of the image up to the course top.
+                    context.DrawImage(background, new Rect(0, 0, background.Size.Width, 1), new Rect(x, 0, imageWidth, imageTop + 1));
+                }
+
+                context.DrawImage(
+                    background,
+                    new Rect(0, 0, background.Size.Width, background.Size.Height),
+                    new Rect(x, imageTop, imageWidth, imageHeight));
+            }
+
+            return;
+        }
+
         var top = themeName == "castle" || themeName == "ghostHouse" ? "#2B335E" : "#69C8FF";
         var bottom = themeName == "underground" ? "#2E204C" : themeName == "castle" ? "#5A2834" : "#CFF4FF";
         context.FillRectangle(new LinearGradientBrush
@@ -979,6 +1007,131 @@ public sealed class CoursePreviewControl : Control
                 else
                 {
                     DrawSpriteImage(context, bitmap, source, dest, !rotateDirectionalObject && ShouldFlipHorizontally(obj));
+                }
+            }
+        }
+    }
+
+    // Scenery at the end of the course, drawn behind all objects.
+    private static void DrawGoalScenery(DrawingContext context, CoursePreview course, double courseHeight)
+    {
+        var goal = course.Objects.FirstOrDefault(obj => obj.Type == 27);
+        if (goal == null)
+        {
+            return;
+        }
+
+        var sheet = SpriteAssets.GetSheet(course, block: false);
+        if (sheet == null)
+        {
+            return;
+        }
+
+        var ts = SpriteAssets.GetSourceTileSize(course.Mode, block: false);
+        var right = course.WidthBlocks * Tile;
+
+        if (course.ThemeName == "castle")
+        {
+            // 5x5 castle at the right course edge, 3x3 door on its lower left.
+            var castleX = right - (5 * Tile);
+            var castleY = courseHeight - ((goal.Y + 5) * Tile);
+            DrawSheetTiles(context, sheet, ts, 6, 11, 5, 5, new Rect(castleX, castleY, 5 * Tile, 5 * Tile));
+            DrawSheetTiles(context, sheet, ts, 3, 13, 3, 3, new Rect(castleX, castleY + (2 * Tile), 3 * Tile, 3 * Tile));
+            return;
+        }
+
+        switch (course.Mode)
+        {
+            case "M1":
+            case "WU":
+            {
+                var castleY = courseHeight - ((goal.Y + 5) * Tile);
+                DrawSheetTiles(context, sheet, ts, 11, 11, 5, 5, new Rect(right - (5 * Tile), castleY, 5 * Tile, 5 * Tile));
+                return;
+            }
+            case "M3":
+                DrawSmb3GoalScenery(context, course, sheet, ts, goal, courseHeight);
+                return;
+        }
+    }
+
+    private static void DrawSmb3GoalScenery(
+        DrawingContext context,
+        CoursePreview course,
+        Bitmap sheet,
+        int ts,
+        CourseObjectPreview goal,
+        double courseHeight)
+    {
+        var widthBlocks = course.WidthBlocks;
+        const double hillWidth = 4;
+        const double hillHeight = 4.5;
+        var drawY = courseHeight - ((goal.Y + 3.5) * Tile);
+
+        // Black area over the last 19 tiles, built from the black sheet tile.
+        var backgroundX = (widthBlocks - 19) * Tile;
+        DrawSheetTiles(context, sheet, ts, 0, 0, 1, 1, new Rect(backgroundX, 0, 19 * Tile, courseHeight));
+
+        var leftHillX = (widthBlocks - 16) * Tile;
+        var leftHillY = drawY - (3 * Tile);
+        var lowerHillX = leftHillX + Tile;
+        var lowerHillY = leftHillY + (2 * Tile);
+
+        // Mirrored hill to the right of the goal.
+        var rightHillX = (widthBlocks - 3 - hillWidth) * Tile;
+        DrawSpriteImage(
+            context,
+            sheet,
+            new Rect(12 * ts, 12 * ts, hillWidth * ts, hillHeight * ts),
+            new Rect(rightHillX, drawY, hillWidth * Tile, hillHeight * Tile),
+            flipHorizontally: true);
+
+        // Lower hill group on the left.
+        DrawSheetTiles(context, sheet, ts, 13, 12, 3, hillHeight, new Rect(lowerHillX + Tile, lowerHillY, 3 * Tile, hillHeight * Tile));
+        DrawSheetTiles(context, sheet, ts, 12, 12, 1, 1.5, new Rect(lowerHillX, lowerHillY, Tile, 1.5 * Tile));
+        DrawSheetTiles(context, sheet, ts, 0, 0, 1, 1, new Rect(lowerHillX, lowerHillY + (1.5 * Tile), Tile, 2.5 * Tile));
+        DrawSheetTiles(context, sheet, ts, 12, 14, 1, 2, new Rect(lowerHillX - Tile, lowerHillY + (2 * Tile), Tile, 2 * Tile));
+        DrawSheetTiles(context, sheet, ts, 15, 15, 1, 0.5, new Rect(lowerHillX + (3 * Tile), lowerHillY + ((hillHeight - 0.5) * Tile), Tile, 0.5 * Tile));
+
+        // Upper hill on the left.
+        DrawSheetTiles(context, sheet, ts, 12, 12, hillWidth, hillHeight, new Rect(leftHillX, leftHillY, hillWidth * Tile, hillHeight * Tile));
+
+        // Small hill below it, without its top half tile.
+        var smallHillX = leftHillX - Tile;
+        var smallHillY = leftHillY + (5 * Tile);
+        DrawSheetTiles(context, sheet, ts, 13, 14.5, 2, 1, new Rect(smallHillX, smallHillY + (0.5 * Tile), 2 * Tile, Tile));
+
+        // White outlines and fading dotted trails below the hills.
+        var pixel = Tile / 16.0;
+        var white = Brushes.White;
+        context.FillRectangle(white, new Rect(leftHillX, leftHillY + (2 * Tile), pixel, (smallHillY + (0.5 * Tile)) - (leftHillY + (2 * Tile))));
+        context.FillRectangle(white, new Rect(lowerHillX + (3 * Tile) - pixel, lowerHillY + ((hillHeight - 0.5) * Tile), pixel, 0.5 * Tile));
+
+        void DrawHillDots(double x, double startY, double length)
+        {
+            for (var offset = 0.0; offset < length; offset += 2 * pixel)
+            {
+                using (context.PushOpacity(1 - ((offset / length) * 0.85)))
+                {
+                    context.FillRectangle(white, new Rect(Math.Round(x), Math.Round(startY + offset), pixel, pixel));
+                }
+            }
+        }
+
+        DrawHillDots(smallHillX + pixel, smallHillY + (1.5 * Tile), 2 * Tile);
+        DrawHillDots(smallHillX + (2 * Tile) - (2 * pixel), smallHillY + (1.5 * Tile), 2 * Tile);
+        DrawHillDots(lowerHillX + (3 * Tile) - pixel, lowerHillY + (hillHeight * Tile), 2 * Tile);
+
+        // Vertical sawtooth edge: the 5x1 strip at (11, 11) rotated 90° counterclockwise.
+        var sawX = (widthBlocks - 19.5) * Tile;
+        var stripHeight = 5 * Tile;
+        using (context.PushClip(new Rect(sawX, 0, Tile, courseHeight)))
+        {
+            for (var sawY = 0.0; sawY < courseHeight; sawY += stripHeight)
+            {
+                using (context.PushTransform(Matrix.CreateRotation(-Math.PI / 2) * Matrix.CreateTranslation(sawX, sawY + stripHeight)))
+                {
+                    DrawSheetTiles(context, sheet, ts, 11, 11, 5, 1, new Rect(0, 0, 5 * Tile, Tile));
                 }
             }
         }
@@ -1736,6 +1889,11 @@ public sealed class CoursePreviewControl : Control
             }
 
             return false;
+        }
+
+        public static Bitmap? GetBackground(CoursePreview course)
+        {
+            return LoadBitmap($"{AssetRoot}/background/{NormalizeMode(course.Mode)}-{course.ThemeName}.png");
         }
 
         public static Bitmap? GetFormatBitmap(string fileName)
