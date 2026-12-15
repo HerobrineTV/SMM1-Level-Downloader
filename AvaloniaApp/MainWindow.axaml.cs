@@ -111,8 +111,8 @@ public sealed partial class MainWindow : Window
         CemuLevelsItemsControl.ItemsSource = _cemuNodes;
         CemuReplaceResultsListBox.ItemsSource = _cemuReplaceResults;
         NotificationHistoryListBox.ItemsSource = _notifications;
-        ChangeNotesItemsControl.ItemsSource = _changeNotes;    }
-
+        ChangeNotesItemsControl.ItemsSource = _changeNotes;
+    }
 
     protected override async void OnOpened(EventArgs e)
     {

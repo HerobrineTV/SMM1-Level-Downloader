@@ -7,9 +7,16 @@ using Avalonia.Threading;
 
 namespace SMMDownloader.Avalonia.Controls;
 
-public sealed class FloatingSpriteBackgroundControl : Control
+/// <summary>
+/// Sky, hills and ground blocks behind the window, with a few floating sprites.
+/// The static scenery is drawn once by a full-size layer; every sprite is its own small child visual
+/// moved with a RenderTransform, so an animation tick only redraws the sprites' small areas
+/// instead of the whole window (which made the overlay animation and tab switches stutter).
+/// </summary>
+public sealed class FloatingSpriteBackgroundControl : Panel
 {
     private const string AssetRoot = "avares://SMMDownloader.Avalonia/Assets/CourseViewer";
+    private const int SpriteCount = 18;
     private readonly DispatcherTimer _timer;
     private readonly Random _random = new(1337);
     private readonly List<FloatingSprite> _sprites = [];
@@ -18,22 +25,29 @@ public sealed class FloatingSpriteBackgroundControl : Control
     public FloatingSpriteBackgroundControl()
     {
         IsHitTestVisible = false;
+        ClipToBounds = true;
         _monsterSheet = LoadBitmap($"{AssetRoot}/monster/M1.png");
+        Children.Add(new SceneryLayer());
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(42) };
-        _timer.Tick += (_, _) =>
-        {
-            AdvanceSprites();
-            InvalidateVisual();
-        };
+        _timer.Tick += (_, _) => AdvanceSprites();
         AttachedToVisualTree += (_, _) => _timer.Start();
         DetachedFromVisualTree += (_, _) => _timer.Stop();
     }
 
-    public override void Render(DrawingContext context)
+    protected override Size ArrangeOverride(Size finalSize)
     {
-        base.Render(context);
+        var size = base.ArrangeOverride(finalSize);
+        EnsureSprites(finalSize);
+        return size;
+    }
 
-        var bounds = Bounds;
+    private sealed class SceneryLayer : Control
+    {
+        public SceneryLayer() => IsHitTestVisible = false;
+
+        public override void Render(DrawingContext context)
+    {
+        var bounds = new Rect(Bounds.Size);
         context.FillRectangle(new LinearGradientBrush
         {
             StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
@@ -48,59 +62,61 @@ public sealed class FloatingSpriteBackgroundControl : Control
 
         DrawHills(context, bounds);
         DrawBlocks(context, bounds);
-
-        if (_monsterSheet == null || bounds.Width <= 0 || bounds.Height <= 0)
-        {
-            return;
-        }
-
-        EnsureSprites(bounds);
-        using (context.PushOpacity(0.2))
-        {
-            foreach (var sprite in _sprites)
-            {
-                var source = new Rect(sprite.SourceX * 16, sprite.SourceY * 16, 16, 16);
-                var dest = new Rect(sprite.X, sprite.Y, sprite.Size, sprite.Size);
-                context.DrawImage(_monsterSheet, source, dest);
-            }
-        }
+    }
     }
 
-    private void EnsureSprites(Rect bounds)
+    private void EnsureSprites(Size size)
     {
-        if (_sprites.Count > 0)
+        if (_sprites.Count > 0 || _monsterSheet == null || size.Width <= 0 || size.Height <= 0)
         {
             return;
         }
 
         var choices = new[]
         {
-            new Point(1, 1),
-            new Point(2, 1),
-            new Point(3, 1),
-            new Point(7, 4),
-            new Point(8, 6),
-            new Point(11, 7),
-            new Point(15, 3)
+            new PixelPoint(1, 1),
+            new PixelPoint(2, 1),
+            new PixelPoint(3, 1),
+            new PixelPoint(7, 4),
+            new PixelPoint(8, 6),
+            new PixelPoint(11, 7),
+            new PixelPoint(15, 3)
         };
 
-        for (var i = 0; i < 18; i++)
+        for (var i = 0; i < SpriteCount; i++)
         {
             var choice = choices[_random.Next(choices.Length)];
-            _sprites.Add(new FloatingSprite(
-                _random.NextDouble() * Math.Max(1, bounds.Width),
-                _random.NextDouble() * Math.Max(1, bounds.Height * 0.72),
-                22 + _random.NextDouble() * 24,
+            var spriteSize = 22 + _random.NextDouble() * 24;
+            var transform = new TranslateTransform();
+            var image = new Image
+            {
+                Source = new CroppedBitmap(_monsterSheet, new PixelRect(choice.X * 16, choice.Y * 16, 16, 16)),
+                Width = spriteSize,
+                Height = spriteSize,
+                Opacity = 0.2,
+                IsHitTestVisible = false,
+                HorizontalAlignment = global::Avalonia.Layout.HorizontalAlignment.Left,
+                VerticalAlignment = global::Avalonia.Layout.VerticalAlignment.Top,
+                RenderTransformOrigin = RelativePoint.TopLeft,
+                RenderTransform = transform
+            };
+            var sprite = new FloatingSprite(
+                image,
+                transform,
+                _random.NextDouble() * Math.Max(1, size.Width),
+                _random.NextDouble() * Math.Max(1, size.Height * 0.72),
                 0.25 + _random.NextDouble() * 0.55,
-                0.2 + _random.NextDouble() * 0.5,
-                (int)choice.X,
-                (int)choice.Y));
+                0.2 + _random.NextDouble() * 0.5);
+            sprite.Apply();
+            _sprites.Add(sprite);
+            Children.Add(image);
         }
     }
 
     private void AdvanceSprites()
     {
-        if (Bounds.Width <= 0)
+        var width = Bounds.Width;
+        if (width <= 0)
         {
             return;
         }
@@ -110,11 +126,13 @@ public sealed class FloatingSpriteBackgroundControl : Control
             sprite.X += sprite.Speed;
             sprite.Phase += 0.035;
             sprite.Y += Math.Sin(sprite.Phase) * 0.15;
-            if (sprite.X > Bounds.Width + 48)
+            if (sprite.X > width + 48)
             {
                 sprite.X = -64;
                 sprite.Y = _random.NextDouble() * Math.Max(1, Bounds.Height * 0.7);
             }
+
+            sprite.Apply();
         }
     }
 
@@ -159,14 +177,18 @@ public sealed class FloatingSpriteBackgroundControl : Control
         }
     }
 
-    private sealed class FloatingSprite(double x, double y, double size, double speed, double phase, int sourceX, int sourceY)
+    private sealed class FloatingSprite(Image image, TranslateTransform transform, double x, double y, double speed, double phase)
     {
+        public Image Image { get; } = image;
         public double X { get; set; } = x;
         public double Y { get; set; } = y;
-        public double Size { get; } = size;
         public double Speed { get; } = speed;
         public double Phase { get; set; } = phase;
-        public int SourceX { get; } = sourceX;
-        public int SourceY { get; } = sourceY;
+
+        public void Apply()
+        {
+            transform.X = X;
+            transform.Y = Y;
+        }
     }
 }

@@ -1,11 +1,13 @@
-using System.Diagnostics;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Animation.Easings;
 using Avalonia.Media;
+using Avalonia.Rendering.Composition;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using SMMDownloader.Avalonia.Models;
 
 namespace SMMDownloader.Avalonia.Controls;
@@ -30,9 +32,23 @@ public partial class CourseViewerOverlay : UserControl
     private int _animationId;
     private bool _isClosing;
 
+    private const double MinZoom = 0.25;
+    private const double MaxZoom = 4;
+    private const double WheelZoomStep = 1.15;
+    private double _zoom = 1;
+    private bool _isPanning;
+    private Point _panStart;
+    private Vector _panStartOffset;
+
     public CourseViewerOverlay()
     {
         InitializeComponent();
+        // Tunnel so the wheel zooms instead of the ScrollViewer scrolling.
+        ViewerScroll.AddHandler(PointerWheelChangedEvent, ViewerScroll_OnPointerWheelChanged, RoutingStrategies.Tunnel);
+        ViewerScroll.AddHandler(PointerPressedEvent, ViewerScroll_OnPointerPressed, RoutingStrategies.Tunnel);
+        ViewerScroll.AddHandler(PointerMovedEvent, ViewerScroll_OnPointerMoved, RoutingStrategies.Tunnel);
+        ViewerScroll.AddHandler(PointerReleasedEvent, ViewerScroll_OnPointerReleased, RoutingStrategies.Tunnel);
+        ViewerScroll.AddHandler(PointerCaptureLostEvent, (_, _) => _isPanning = false, RoutingStrategies.Tunnel);
     }
 
     public event EventHandler? Closed;
@@ -71,6 +87,7 @@ public partial class CourseViewerOverlay : UserControl
         TitleText.Text = title;
         AreaButton.IsVisible = hasUnderworld;
         Viewer.ShowHiddenBlocks = showHiddenBlocks;
+        SetZoom(1);
         UpdateButtons();
         LoadArea();
 
@@ -139,6 +156,101 @@ public partial class CourseViewerOverlay : UserControl
         UpdateButtons();
     }
 
+    private void SetZoom(double zoom)
+    {
+        _zoom = Math.Clamp(zoom, MinZoom, MaxZoom);
+        ViewerZoom.LayoutTransform = new ScaleTransform(_zoom, _zoom);
+    }
+
+    /// <summary>Zooms so the course point under <paramref name="anchor"/> (viewport coordinates) stays put.</summary>
+    private void ZoomAt(double zoom, Point anchor)
+    {
+        var target = Math.Clamp(zoom, MinZoom, MaxZoom);
+        if (Math.Abs(target - _zoom) < 0.0001)
+        {
+            return;
+        }
+
+        var coursePoint = ViewerScroll.TranslatePoint(anchor, Viewer);
+        SetZoom(target);
+        ViewerScroll.UpdateLayout();
+        if (coursePoint is { } point && Viewer.TranslatePoint(point, ViewerScroll) is { } now)
+        {
+            ViewerScroll.Offset = ClampOffset(ViewerScroll.Offset + (now - anchor));
+        }
+    }
+
+    private Vector ClampOffset(Vector offset)
+    {
+        var maxX = Math.Max(0, ViewerScroll.Extent.Width - ViewerScroll.Viewport.Width);
+        var maxY = Math.Max(0, ViewerScroll.Extent.Height - ViewerScroll.Viewport.Height);
+        return new Vector(Math.Clamp(offset.X, 0, maxX), Math.Clamp(offset.Y, 0, maxY));
+    }
+
+    private void ViewerScroll_OnPointerWheelChanged(object? sender, PointerWheelEventArgs e)
+    {
+        if (e.Delta.Y == 0)
+        {
+            return;
+        }
+
+        var factor = Math.Pow(WheelZoomStep, e.Delta.Y);
+        ZoomAt(_zoom * factor, e.GetPosition(ViewerScroll));
+        e.Handled = true;
+    }
+
+    private void ViewerScroll_OnPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        // Leave the scrollbars alone.
+        if (e.Source is Visual source && source.FindAncestorOfType<global::Avalonia.Controls.Primitives.ScrollBar>(includeSelf: true) != null)
+        {
+            return;
+        }
+
+        var point = e.GetCurrentPoint(ViewerScroll);
+        if (!point.Properties.IsLeftButtonPressed && !point.Properties.IsMiddleButtonPressed)
+        {
+            return;
+        }
+
+        if (e.ClickCount == 2 && point.Properties.IsLeftButtonPressed)
+        {
+            ZoomAt(1, point.Position);
+            e.Handled = true;
+            return;
+        }
+
+        _isPanning = true;
+        _panStart = point.Position;
+        _panStartOffset = ViewerScroll.Offset;
+        e.Pointer.Capture(ViewerScroll);
+        e.Handled = true;
+    }
+
+    private void ViewerScroll_OnPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (!_isPanning)
+        {
+            return;
+        }
+
+        var delta = e.GetPosition(ViewerScroll) - _panStart;
+        ViewerScroll.Offset = ClampOffset(_panStartOffset - delta);
+        e.Handled = true;
+    }
+
+    private void ViewerScroll_OnPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (!_isPanning)
+        {
+            return;
+        }
+
+        _isPanning = false;
+        e.Pointer.Capture(null);
+        e.Handled = true;
+    }
+
     private void CloseButton_OnClick(object? sender, RoutedEventArgs e) => Close();
 
     private void Scrim_OnPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -148,8 +260,9 @@ public partial class CourseViewerOverlay : UserControl
     }
 
     /// <summary>
-    /// Zoom between the origin's rectangle and the card's final rectangle with a scale + translate
-    /// transform (top-left origin), fading the scrim alongside.
+    /// Zoom between the origin's rectangle and the card's final rectangle, fading the scrim alongside.
+    /// Runs as a compositor animation on the render thread, so it stays smooth even when the UI thread is busy.
+    /// A scale around a computed center point maps the card exactly onto the origin rectangle.
     /// </summary>
     private void Animate(bool opening)
     {
@@ -157,47 +270,75 @@ public partial class CourseViewerOverlay : UserControl
         var target = Card.Bounds;
         var from = GetOriginRect(target);
         var duration = opening ? OpenDuration : CloseDuration;
-        var clock = Stopwatch.StartNew();
-        var topLevel = TopLevel.GetTopLevel(this);
+        var cardVisual = ElementComposition.GetElementVisual(Card);
+        var scrimVisual = ElementComposition.GetElementVisual(Scrim);
 
-        void Frame(TimeSpan _)
+        if (cardVisual == null || scrimVisual == null || target.Width <= 0 || target.Height <= 0)
         {
-            if (id != _animationId)
-            {
-                return;
-            }
-
-            var linear = Math.Clamp(clock.Elapsed.TotalMilliseconds / duration.TotalMilliseconds, 0, 1);
-            // 0 = at origin, 1 = full card.
-            var progress = opening ? EaseOutCubic(linear) : 1 - EaseInCubic(linear);
-            ApplyFrame(from, target, progress);
-
-            if (linear < 1)
-            {
-                topLevel?.RequestAnimationFrame(Frame);
-                return;
-            }
-
-            if (!opening)
-            {
-                IsVisible = false;
-                _isClosing = false;
-                Viewer.Course = null;
-                Closed?.Invoke(this, EventArgs.Empty);
-                _origin?.Focus();
-            }
-        }
-
-        ApplyFrame(from, target, opening ? 0 : 1);
-        if (topLevel == null)
-        {
-            Frame(TimeSpan.Zero);
+            Scrim.Opacity = 1;
+            Finish();
             return;
         }
 
-        topLevel.RequestAnimationFrame(Frame);
+        // The big blurred shadow is costly to redraw every frame while the card scales, so it only
+        // comes back once the card is at rest.
+        Card.BoxShadow = default;
+
+        var scaleX = from.Width / target.Width;
+        var scaleY = from.Height / target.Height;
+        cardVisual.CenterPoint = new Vector3D(
+            CenterFor(from.X - target.X, scaleX),
+            CenterFor(from.Y - target.Y, scaleY),
+            0);
+
+        var compositor = cardVisual.Compositor;
+        Easing easing = opening ? new CubicEaseOut() : new CubicEaseIn();
+        var small = new Vector3D(scaleX, scaleY, 1);
+        var full = new Vector3D(1, 1, 1);
+
+        var scale = compositor.CreateVector3DKeyFrameAnimation();
+        scale.InsertKeyFrame(0f, opening ? small : full);
+        scale.InsertKeyFrame(1f, opening ? full : small, easing);
+        scale.Duration = duration;
+
+        var fade = compositor.CreateScalarKeyFrameAnimation();
+        fade.InsertKeyFrame(0f, opening ? 0f : 1f);
+        fade.InsertKeyFrame(1f, opening ? 1f : 0f, easing);
+        fade.Duration = duration;
+
+        Scrim.Opacity = 1;
+        cardVisual.StartAnimation("Scale", scale);
+        scrimVisual.StartAnimation("Opacity", fade);
+
+        DispatcherTimer.RunOnce(() =>
+        {
+            if (id == _animationId)
+            {
+                Finish();
+            }
+        }, duration);
+
+        void Finish()
+        {
+            if (opening)
+            {
+                // Re-bind to the theme resource so it still follows light/dark.
+                Card.Bind(Border.BoxShadowProperty, Card.GetResourceObservable("DsShadowLarge"));
+                return;
+            }
+
+            IsVisible = false;
+            _isClosing = false;
+            Viewer.Course = null;
+            Card.Bind(Border.BoxShadowProperty, Card.GetResourceObservable("DsShadowLarge"));
+            Closed?.Invoke(this, EventArgs.Empty);
+            _origin?.Focus();
+        }
     }
 
+    /// <summary>Center c for which scaling by <paramref name="scale"/> around c moves local 0 by <paramref name="shift"/>.</summary>
+    private static double CenterFor(double shift, double scale) =>
+        Math.Abs(1 - scale) < 0.0001 ? 0 : shift / (1 - scale);
     private Rect GetOriginRect(Rect target)
     {
         if (_origin is { IsEffectivelyVisible: true } origin &&
@@ -213,24 +354,4 @@ public partial class CourseViewerOverlay : UserControl
         var height = target.Height * 0.9;
         return new Rect(target.Center.X - width / 2, target.Center.Y - height / 2, width, height);
     }
-
-    private void ApplyFrame(Rect from, Rect target, double progress)
-    {
-        if (target.Width <= 0 || target.Height <= 0)
-        {
-            return;
-        }
-
-        var scaleX = Lerp(from.Width / target.Width, 1, progress);
-        var scaleY = Lerp(from.Height / target.Height, 1, progress);
-        var offsetX = Lerp(from.X - target.X, 0, progress);
-        var offsetY = Lerp(from.Y - target.Y, 0, progress);
-        Card.RenderTransform = new MatrixTransform(new Matrix(scaleX, 0, 0, scaleY, offsetX, offsetY));
-        Card.Opacity = Lerp(0.35, 1, Math.Min(1, progress * 1.6));
-        Scrim.Opacity = progress;
-    }
-
-    private static double Lerp(double a, double b, double t) => a + (b - a) * t;
-    private static double EaseOutCubic(double t) => 1 - Math.Pow(1 - t, 3);
-    private static double EaseInCubic(double t) => t * t * t;
 }

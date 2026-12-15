@@ -321,12 +321,6 @@ public sealed class CoursePreviewControl : Control
         InvalidateVisual();
     }
 
-    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
-    {
-        ClearCourseBitmap();
-        base.OnDetachedFromVisualTree(e);
-    }
-
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
