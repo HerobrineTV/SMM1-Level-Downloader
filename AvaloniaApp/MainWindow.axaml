@@ -981,6 +981,11 @@
                            FontWeight="Bold"
                            Foreground="{DynamicResource DsTextBrush}" />
                 <CheckBox x:Name="UseProxyCheckBox" Content="Use Proxy for Downloads" />
+                <Button x:Name="OpenProxyFileButton"
+                        Content="Open Proxy File"
+                        Click="OpenProxyFileButton_OnClick"
+                        IsVisible="{Binding #UseProxyCheckBox.IsChecked}"
+                        HorizontalAlignment="Left" />
                 <CheckBox x:Name="DownloadThumbnailsOnSearchCheckBox"
                           Content="Download Thumbnails on search"
                           Checked="DownloadThumbnailsOnSearchCheckBox_OnChanged"
@@ -1009,10 +1014,6 @@
                 <TextBlock x:Name="ThumbnailCacheSizeText"
                            Classes="dsCaption"
                            Text="" />
-                <Button x:Name="OpenProxyFileButton"
-                        Content="Open Proxy File"
-                        Click="OpenProxyFileButton_OnClick"
-                        HorizontalAlignment="Left" />
               </StackPanel>
             </Border>
 
