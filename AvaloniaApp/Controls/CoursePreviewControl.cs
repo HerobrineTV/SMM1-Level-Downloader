@@ -200,7 +200,9 @@ public sealed class CoursePreviewControl : Control
 
         var visibleObjects = course.Objects
             .Where(obj => ShowHiddenBlocks || !IsHiddenQuestionBlock(obj))
-            .OrderBy(item => item.Z)
+            // Arrow signs and checkpoint flags sit in the background.
+            .OrderBy(item => item.Type == 66 ? 0 : 1)
+            .ThenBy(item => item.Z)
             .ToList();
         var drawableObjects = visibleObjects
             .Where(obj => ShouldDrawObject(course, obj))
@@ -217,6 +219,11 @@ public sealed class CoursePreviewControl : Control
         foreach (var obj in drawableObjects)
         {
             if (obj.Type == 59 || pipeContentObjects.Contains(obj))
+            {
+                continue;
+            }
+
+            if (TryDrawSpecialObject(context, course, obj, height))
             {
                 continue;
             }
@@ -977,6 +984,157 @@ public sealed class CoursePreviewControl : Control
         }
     }
 
+    private static bool TryDrawSpecialObject(DrawingContext context, CoursePreview course, CourseObjectPreview obj, double courseHeight)
+    {
+        if (obj.Type is not (24 or 27))
+        {
+            return false;
+        }
+
+        var sheet = SpriteAssets.GetSheet(course, block: false);
+        if (sheet == null)
+        {
+            return false;
+        }
+
+        var sourceSize = SpriteAssets.GetSourceTileSize(course.Mode, block: false);
+        if (obj.Type == 24)
+        {
+            DrawFireBar(context, sheet, sourceSize, obj, courseHeight);
+        }
+        else
+        {
+            DrawGoal(context, course, sheet, sourceSize, obj, courseHeight);
+        }
+
+        return true;
+    }
+
+    private static void DrawSheetTiles(
+        DrawingContext context,
+        Bitmap sheet,
+        int sourceSize,
+        double sourceX,
+        double sourceY,
+        double sourceWidth,
+        double sourceHeight,
+        Rect dest)
+    {
+        context.DrawImage(
+            sheet,
+            new Rect(sourceX * sourceSize, sourceY * sourceSize, sourceWidth * sourceSize, sourceHeight * sourceSize),
+            dest);
+    }
+
+    // Fire bar: bits 22-24 of the flags select the length (4 to 18 fireballs),
+    // the full 32-bit extended data is the start angle as a fraction of a turn.
+    private static void DrawFireBar(DrawingContext context, Bitmap sheet, int sourceSize, CourseObjectPreview obj, double courseHeight)
+    {
+        var lengthIndex = (int)((obj.Flags >> 22) & 7);
+        var fireballCount = 4 + (lengthIndex * 2);
+        var rotationFraction = obj.ExtendedData / 4294967296.0;
+        var angle = ((90 - (rotationFraction * 360) + 360) % 360) * Math.PI / 180;
+
+        var baseRect = new Rect(obj.X * Tile, courseHeight - ((obj.Y + 1) * Tile), Tile, Tile);
+        DrawSheetTiles(context, sheet, sourceSize, 13, 2, 1, 1, baseRect);
+
+        var center = baseRect.Center;
+        var spacing = Tile / 2;
+        for (var i = 0; i < fireballCount; i++)
+        {
+            var distance = i * spacing;
+            var fireCenter = new Point(center.X + (Math.Sin(angle) * distance), center.Y - (Math.Cos(angle) * distance));
+            using (context.PushTransform(Matrix.CreateRotation(angle) * Matrix.CreateTranslation(fireCenter.X, fireCenter.Y)))
+            {
+                DrawSheetTiles(context, sheet, sourceSize, 14, 2, 1, 1, new Rect(-Tile / 2, -Tile / 2, Tile, Tile));
+            }
+        }
+    }
+
+    private static void DrawGoal(DrawingContext context, CoursePreview course, Bitmap sheet, int sourceSize, CourseObjectPreview obj, double courseHeight)
+    {
+        var x = obj.X * Tile;
+        // Top edge of the tile row the goal stands on.
+        var bottomY = courseHeight - ((obj.Y + 1) * Tile);
+
+        if (course.ThemeName == "castle")
+        {
+            // Axe (2x3) above the bridge end, chain and base below it.
+            var axeY = bottomY - (3 * Tile);
+            DrawSheetTiles(context, sheet, sourceSize, 1, 14, 2, 1, new Rect(x - (2 * Tile), bottomY, 2 * Tile, Tile));
+            DrawSheetTiles(context, sheet, sourceSize, 1, 15, 2, 1, new Rect(x, bottomY, 2 * Tile, Tile));
+            DrawSheetTiles(context, sheet, sourceSize, 13, 8, 2, 3, new Rect(x, axeY, 2 * Tile, 3 * Tile));
+            return;
+        }
+
+        switch (course.Mode)
+        {
+            case "MW":
+                DrawWorldGoal(context, sheet, sourceSize, obj, x, bottomY);
+                return;
+            case "M3":
+            {
+                // 2x2 goal box with the roulette mushroom in its center.
+                var goalY = bottomY - (4.5 * Tile);
+                DrawSheetTiles(context, sheet, sourceSize, 6, 2, 2, 2, new Rect(x, goalY, 2 * Tile, 2 * Tile));
+                DrawSheetTiles(context, sheet, sourceSize, 15, 6, 1, 1, new Rect(x + (Tile / 2), goalY + (Tile / 2), Tile, Tile));
+                return;
+            }
+            default:
+                DrawFlagpole(context, sheet, sourceSize, obj, x, bottomY);
+                return;
+        }
+    }
+
+    private static void DrawFlagpole(DrawingContext context, Bitmap sheet, int sourceSize, CourseObjectPreview obj, double x, double bottomY)
+    {
+        var poleHeight = Math.Max(2, obj.Height);
+        DrawSheetTiles(context, sheet, sourceSize, 6, 3, 1, 1, new Rect(x, bottomY, Tile, Tile));
+        for (var row = 1; row < poleHeight - 1; row++)
+        {
+            DrawSheetTiles(context, sheet, sourceSize, 7, 2, 1, 1, new Rect(x, bottomY - (row * Tile), Tile, Tile));
+        }
+
+        var topY = bottomY - ((poleHeight - 1) * Tile);
+        DrawSheetTiles(context, sheet, sourceSize, 6, 2, 1, 1, new Rect(x, topY, Tile, Tile));
+
+        // Flag hangs one tile below the ball, mirrored to the left of the pole.
+        DrawSpriteImage(
+            context,
+            sheet,
+            new Rect(7 * sourceSize, 3 * sourceSize, sourceSize, sourceSize),
+            new Rect(x + (Tile / 2) - Tile, topY + Tile, Tile, Tile),
+            flipHorizontally: true);
+    }
+
+    private static void DrawWorldGoal(DrawingContext context, Bitmap sheet, int sourceSize, CourseObjectPreview obj, double x, double bottomY)
+    {
+        var goalHeight = Math.Max(2, obj.Height - 2);
+        var rightX = x + (2 * Tile);
+        var topY = bottomY - ((goalHeight - 1) * Tile);
+
+        for (var row = 0; row < goalHeight - 1; row++)
+        {
+            var drawY = bottomY - (row * Tile);
+            // The topmost left post section stays open for the goal tape.
+            if (row != goalHeight - 2)
+            {
+                DrawSheetTiles(context, sheet, sourceSize, 6, 3, 1, 1, new Rect(x, drawY, Tile, Tile));
+            }
+
+            DrawSheetTiles(context, sheet, sourceSize, 7, 3, 1, 1, new Rect(rightX, drawY, Tile, Tile));
+        }
+
+        DrawSheetTiles(context, sheet, sourceSize, 7, 3.5, 1, 0.5, new Rect(rightX, topY + (Tile / 2), Tile, Tile / 2));
+        DrawSheetTiles(context, sheet, sourceSize, 7, 2, 1, 1, new Rect(rightX, topY - (Tile / 2), Tile, Tile));
+
+        var tape = SpriteAssets.GetFormatBitmap("27-0.png");
+        if (tape != null)
+        {
+            context.DrawImage(tape, new Rect(0, 0, tape.Size.Width, tape.Size.Height), new Rect(x, topY, 2 * Tile, 2 * Tile));
+        }
+    }
+
     private static bool IsDirectionalObject(CourseObjectPreview obj)
     {
         return obj.Type is 66 or 67;
@@ -984,110 +1142,34 @@ public sealed class CoursePreviewControl : Control
 
     private static double GetDirectionalObjectRotation(CourseObjectPreview obj)
     {
-        return GetDirectionalObjectDirection(obj) * (Math.PI / 4);
+        // One-way walls have four orientations (90° steps); arrow signs and
+        // checkpoint flags have eight (45° steps). Rotation is clockwise.
+        var step = obj.Type == 67 ? Math.PI / 2 : Math.PI / 4;
+        return GetDirectionalObjectDirection(obj) * step;
     }
 
     private static int GetDirectionalObjectDirection(CourseObjectPreview obj)
     {
-        if (obj.Type == 66)
+        return obj.Type switch
         {
-            return GetAirSignBoardDirection(obj);
-        }
-
-        if (obj.Transform >= 0)
-        {
-            return obj.Transform % 8;
-        }
-
-        return (int)(obj.ExtendedData & 7);
-    }
-
-    private static int GetAirSignBoardDirection(CourseObjectPreview obj)
-    {
-        var state = GetAirSignBoardState(obj);
-        return state switch
-        {
-            0xC => 2,
-            0xE => 4,
-            0xF => 6,
-            _ => GetFallbackDirectionalObjectDirection(obj)
+            // Arrow sign: direction index in bits 22-24 of the object flags.
+            66 when obj.SubType == 0 => (int)((obj.Flags >> 22) & 7),
+            // Checkpoint flag: direction index in bits 22-24 of the child flags.
+            66 => (int)((obj.ChildFlags >> 22) & 7),
+            // One-way wall: direction index in bits 22-23 of the object flags.
+            67 => (int)((obj.Flags >> 22) & 3),
+            _ => 0
         };
-    }
-
-    private static int GetAirSignBoardState(CourseObjectPreview obj)
-    {
-        return (int)((obj.Flags >> 24) & 0xF);
-    }
-
-    private static int GetFallbackDirectionalObjectDirection(CourseObjectPreview obj)
-    {
-        foreach (var candidate in GetDirectionalObjectDirectionCandidates(obj))
-        {
-            if (candidate > 0)
-            {
-                return candidate % 8;
-            }
-        }
-
-        return 0;
     }
 
     private static string FormatDirectionCandidates(CourseObjectPreview obj)
     {
-        return string.Join(", ", GetNamedDirectionCandidates(obj)
-            .Select(item => $"{item.Name}:{item.Value}"));
-    }
-
-    private static IEnumerable<(string Name, int Value)> GetNamedDirectionCandidates(CourseObjectPreview obj)
-    {
-        yield return ("transform", obj.Transform);
-        yield return ("extended", (int)(obj.ExtendedData & 7));
-        yield return ("flags28", (int)((obj.Flags >> 28) & 7));
-        yield return ("airSignState", GetAirSignBoardState(obj));
-        yield return ("flags23", (int)((obj.Flags >> 23) & 1));
-        yield return ("flags24_4bit", (int)((obj.Flags >> 24) & 0xF));
-        yield return ("flags24", (int)((obj.Flags >> 24) & 7));
-        yield return ("flags20", (int)((obj.Flags >> 20) & 7));
-        yield return ("flags16", (int)((obj.Flags >> 16) & 7));
-        yield return ("flags12", (int)((obj.Flags >> 12) & 7));
-        yield return ("flags8", (int)((obj.Flags >> 8) & 7));
-        yield return ("flags4", (int)((obj.Flags >> 4) & 7));
-        yield return ("childTransform", obj.ChildTransform);
+        return $"direction:{GetDirectionalObjectDirection(obj)}, flags22:{(obj.Flags >> 22) & 7}, childFlags22:{(obj.ChildFlags >> 22) & 7}, transform:{obj.Transform}";
     }
 
     private static double GetPipeChildRotation(CourseObjectPreview child)
     {
-        return GetPipeChildDirection(child) * (Math.PI / 4);
-    }
-
-    private static int GetPipeChildDirection(CourseObjectPreview child)
-    {
-        if (child.Type == 66)
-        {
-            if (child.Transform >= 0)
-            {
-                return child.Transform % 8;
-            }
-
-            return GetAirSignBoardDirection(child);
-        }
-
-        if (child.ChildTransform > 0)
-        {
-            return child.ChildTransform % 8;
-        }
-
-        if (child.Transform >= 0)
-        {
-            return child.Transform % 8;
-        }
-
-        return GetFallbackDirectionalObjectDirection(child);
-    }
-
-    private static IEnumerable<int> GetDirectionalObjectDirectionCandidates(CourseObjectPreview obj)
-    {
-        return GetNamedDirectionCandidates(obj).Select(item => item.Value);
+        return IsDirectionalObject(child) ? GetDirectionalObjectRotation(child) : 0;
     }
 
     private static Point GetObjectRenderCenter(CourseObjectPreview obj, IReadOnlyList<SpriteCell> cells, double courseHeight)
@@ -1187,10 +1269,10 @@ public sealed class CoursePreviewControl : Control
             return;
         }
 
-        using (context.PushTransform(Matrix.CreateTranslation(-(dest.Left + dest.Right), 0) * Matrix.CreateScale(-1, 1)))
+        // Mirror around the vertical center line of dest: x' = left + right - x.
+        using (context.PushTransform(Matrix.CreateScale(-1, 1) * Matrix.CreateTranslation(dest.Left + dest.Right, 0)))
         {
-            var mirroredDest = new Rect(-dest.Right, dest.Top, dest.Width, dest.Height);
-            context.DrawImage(bitmap, source, mirroredDest);
+            context.DrawImage(bitmap, source, dest);
         }
     }
 
@@ -1256,118 +1338,148 @@ public sealed class CoursePreviewControl : Control
             return;
         }
 
-        var segments = tracks
-            .Select(CreateTrackSegment)
-            .Where(segment => segment.HasLength)
-            .ToList();
-
-        foreach (var segment in segments)
+        var railSprite = SpriteAssets.GetFormatBitmap("59.png");
+        foreach (var track in tracks)
         {
-            DrawTrackSegment(context, segment, courseHeight);
-        }
-
-        var endpoints = segments
-            .SelectMany(segment => new[] { segment.Start, segment.End })
-            .Distinct()
-            .ToList();
-        foreach (var endpoint in endpoints)
-        {
-            DrawTrackNode(context, endpoint, courseHeight);
+            DrawTrack(context, track, railSprite, courseHeight);
         }
     }
 
-    private static TrackSegment CreateTrackSegment(CourseObjectPreview track)
+    // Track geometry: bits 22-24 of the flags select one of eight shapes
+    // (0 horizontal, 1 vertical, 2/3 diagonals, 4-7 quarter circles), all
+    // spanning two tiles around the stored position. The extended data
+    // holds the two endpoint codes: 0x70-0x77 closed, 0x80-0x87 open.
+    private static void DrawTrack(DrawingContext context, CourseObjectPreview track, Bitmap? railSprite, double courseHeight)
     {
-        var offsetX = GetSignedTrackOffset(track.Width) / 160.0;
-        var offsetY = GetSignedTrackOffset(track.Height) / 160.0;
-        return new TrackSegment(
-            new Point(track.RawX / 160.0, track.RawY / 160.0),
-            new Point(track.RawX / 160.0 + offsetX, track.RawY / 160.0 + offsetY));
+        var shape = (int)((track.Flags >> 22) & 7);
+        var endpointA = (track.ExtendedData >> 16) & 0xFFFF;
+        var endpointB = track.ExtendedData & 0xFFFF;
+        var endpointAClosed = endpointA is >= 0x70 and <= 0x77;
+        var endpointBClosed = endpointB is >= 0x70 and <= 0x77;
+
+        // Tracks keep fractional tile coordinates; the stored position is one
+        // tile left of and below the track's center.
+        var center = new Point((track.RawX / 160.0 + 1) * Tile, courseHeight - ((track.RawY / 160.0 + 1) * Tile));
+
+        if (shape <= 3)
+        {
+            var (offsetA, offsetB) = shape switch
+            {
+                0 => (new Vector(-Tile, 0), new Vector(Tile, 0)),
+                1 => (new Vector(0, -Tile), new Vector(0, Tile)),
+                2 => (new Vector(-Tile, -Tile), new Vector(Tile, Tile)),
+                _ => (new Vector(-Tile, Tile), new Vector(Tile, -Tile))
+            };
+            var first = center + offsetA;
+            var second = center + offsetB;
+            DrawRailSegment(context, railSprite, first, second);
+
+            // Vertical tracks store their endpoints in reverse order.
+            var positionA = shape == 1 ? second : first;
+            var positionB = shape == 1 ? first : second;
+            if (endpointAClosed)
+            {
+                DrawRailEndCap(context, railSprite, positionA);
+            }
+
+            if (endpointBClosed)
+            {
+                DrawRailEndCap(context, railSprite, positionB);
+            }
+
+            return;
+        }
+
+        var radius = 2 * Tile;
+        var (arcCenter, startAngle, endAngle) = shape switch
+        {
+            4 => (center + new Vector(Tile, -Tile), Math.PI / 2, Math.PI),
+            5 => (center + new Vector(-Tile, Tile), -Math.PI / 2, 0.0),
+            6 => (center + new Vector(Tile, Tile), Math.PI, Math.PI * 1.5),
+            _ => (center + new Vector(-Tile, -Tile), 0.0, Math.PI / 2)
+        };
+
+        const int segmentCount = 32;
+        var angleStep = (endAngle - startAngle) / segmentCount;
+        for (var i = 0; i < segmentCount; i++)
+        {
+            var a1 = startAngle + (i * angleStep);
+            var a2 = a1 + angleStep;
+            DrawRailSegment(
+                context,
+                railSprite,
+                arcCenter + new Vector(Math.Cos(a1) * radius, Math.Sin(a1) * radius),
+                arcCenter + new Vector(Math.Cos(a2) * radius, Math.Sin(a2) * radius));
+        }
+
+        var arcStart = arcCenter + new Vector(Math.Cos(startAngle) * radius, Math.Sin(startAngle) * radius);
+        var arcEnd = arcCenter + new Vector(Math.Cos(endAngle) * radius, Math.Sin(endAngle) * radius);
+
+        // For curves the closed flag of endpoint B belongs to the first
+        // physical position of the shape and endpoint A to the second.
+        var startIsFirst = shape is 4 or 7;
+        var first2 = startIsFirst ? arcStart : arcEnd;
+        var second2 = startIsFirst ? arcEnd : arcStart;
+        if (endpointBClosed)
+        {
+            DrawRailEndCap(context, railSprite, first2);
+        }
+
+        if (endpointAClosed)
+        {
+            DrawRailEndCap(context, railSprite, second2);
+        }
     }
 
-    private static int GetSignedTrackOffset(int value)
+    private static void DrawRailSegment(DrawingContext context, Bitmap? railSprite, Point start, Point end)
     {
-        var length = Math.Abs(value);
-        return length <= 1 ? 0 : Math.Sign(value) * (length - 1) * 32;
-    }
-
-    private static void DrawTrackSegment(DrawingContext context, TrackSegment segment, double courseHeight)
-    {
-        var start = ToScreenPoint(segment.Start, courseHeight);
-        var end = ToScreenPoint(segment.End, courseHeight);
         var vector = end - start;
-        var length = Math.Sqrt(Math.Pow(vector.X, 2) + Math.Pow(vector.Y, 2));
+        var length = Math.Sqrt((vector.X * vector.X) + (vector.Y * vector.Y));
         if (length <= 0)
         {
             return;
         }
 
-        if (TryDrawTexturedTrackSegment(context, start, length, vector))
+        var angle = Math.Atan2(vector.Y, vector.X);
+        var scale = Tile / 16.0;
+        using (context.PushTransform(Matrix.CreateRotation(angle) * Matrix.CreateTranslation(start.X, start.Y)))
         {
+            if (railSprite == null)
+            {
+                context.DrawLine(new Pen(Brushes.Black, 4 * scale), new Point(0, 0), new Point(length, 0));
+                return;
+            }
+
+            // The rail sprite holds a repeatable 12x4 px rail section at (3, 6).
+            const double sourceX = 3;
+            const double sourceY = 6;
+            const double sourceWidth = 12;
+            const double sourceHeight = 4;
+            var segmentLength = sourceWidth * scale;
+            var railHeight = sourceHeight * scale;
+            for (var offset = 0.0; offset < length; offset += segmentLength)
+            {
+                var drawWidth = Math.Min(segmentLength, length - offset);
+                context.DrawImage(
+                    railSprite,
+                    new Rect(sourceX, sourceY, sourceWidth * (drawWidth / segmentLength), sourceHeight),
+                    new Rect(offset, -railHeight / 2, drawWidth, railHeight));
+            }
+        }
+    }
+
+    private static void DrawRailEndCap(DrawingContext context, Bitmap? railSprite, Point position)
+    {
+        // Closed endpoint: upright 9x9 px square at (20, 4) in the rail sprite.
+        var size = 9 * (Tile / 16.0);
+        var dest = new Rect(position.X - (size / 2), position.Y - (size / 2), size, size);
+        if (railSprite == null)
+        {
+            context.DrawRectangle(Brushes.White, new Pen(Brushes.Black, 1), dest);
             return;
         }
 
-        var direction = new Vector(vector.X / length, vector.Y / length);
-        var normal = new Vector(-direction.Y, direction.X);
-        var railOffset = normal * 3.2;
-        var tieHalfLength = normal * 5.5;
-        var tiePen = new Pen(new SolidColorBrush(Color.Parse("#E6EDF2")), 1.1);
-        var tieShadowPen = new Pen(new SolidColorBrush(Color.Parse("#14171A")), 2.5);
-        var railPen = new Pen(new SolidColorBrush(Color.Parse("#F2F7FA")), 2.4);
-        var railShadowPen = new Pen(new SolidColorBrush(Color.Parse("#111417")), 4.8);
-
-        for (var distance = 0.0; distance <= length + 0.1; distance += Tile / 2)
-        {
-            var center = start + (direction * distance);
-            context.DrawLine(tieShadowPen, center - tieHalfLength, center + tieHalfLength);
-            context.DrawLine(tiePen, center - tieHalfLength, center + tieHalfLength);
-        }
-
-        context.DrawLine(railShadowPen, start + railOffset, end + railOffset);
-        context.DrawLine(railShadowPen, start - railOffset, end - railOffset);
-        context.DrawLine(railPen, start + railOffset, end + railOffset);
-        context.DrawLine(railPen, start - railOffset, end - railOffset);
-    }
-
-    private static bool TryDrawTexturedTrackSegment(DrawingContext context, Point start, double length, Vector vector)
-    {
-        var trackPreview = new CourseObjectPreview { Type = 59, Name = "Track" };
-        if (!SpriteAssets.TryGetFormatSprite(trackPreview, out var bitmap))
-        {
-            return false;
-        }
-
-        const double trackHeight = Tile * 0.55;
-        var angle = Math.Atan2(vector.Y, vector.X);
-        using (context.PushTransform(Matrix.CreateRotation(angle) * Matrix.CreateTranslation(start.X, start.Y)))
-        {
-            var source = new Rect(0, 0, bitmap.Size.Width, bitmap.Size.Height);
-            var destination = new Rect(0, -trackHeight / 2, Math.Max(Tile * 0.4, length), trackHeight);
-            context.DrawImage(bitmap, source, destination);
-        }
-
-        return true;
-    }
-
-    private static void DrawTrackNode(DrawingContext context, Point endpoint, double courseHeight)
-    {
-        var center = ToScreenPoint(endpoint, courseHeight);
-        var outerBrush = new SolidColorBrush(Color.Parse("#111417"));
-        var innerBrush = new SolidColorBrush(Color.Parse("#DCE6EC"));
-        var capBrush = new SolidColorBrush(Color.Parse("#8B989F"));
-        context.DrawEllipse(outerBrush, null, center, 5.2, 5.2);
-        context.DrawEllipse(innerBrush, null, center, 3.6, 3.6);
-        context.DrawEllipse(capBrush, null, center, 1.5, 1.5);
-    }
-
-    private static Point ToScreenPoint(Point coursePoint, double courseHeight)
-    {
-        return new Point(coursePoint.X * Tile, courseHeight - (coursePoint.Y * Tile));
-    }
-
-    private readonly record struct TrackSegment(Point Start, Point End)
-    {
-        public bool HasLength => Start != End;
+        context.DrawImage(railSprite, new Rect(20, 4, 9, 9), dest);
     }
 
     private readonly record struct TileRect(int X, int Y, int Width, int Height);
@@ -1624,6 +1736,11 @@ public sealed class CoursePreviewControl : Control
             }
 
             return false;
+        }
+
+        public static Bitmap? GetFormatBitmap(string fileName)
+        {
+            return LoadBitmap($"{AssetRoot}/format/{fileName}");
         }
 
         private static Bitmap? LoadBitmap(string path)
