@@ -45,6 +45,10 @@ public sealed partial class MainWindow : Window
     private readonly ObservableCollection<LevelInfo> _profileLevels = [];
     private readonly ObservableCollection<LevelInfo> _profileWorldRecordLevels = [];
     private readonly Dictionary<long, LevelInfo?> _cemuApiLevelCache = [];
+    private readonly ObservableCollection<CoursebotCell> _coursebotCells = [];
+    private readonly ObservableCollection<CoursebotCell> _coursebotHiddenCells = [];
+    private SmmSaveFile? _saveFile;
+    private CoursebotCell? _selectedCoursebotCell;
     private CancellationTokenSource? _cemuDetailsCts;
     private string? _profileWorldRecordsLoadedFor;
     private bool _profileShowingWorldRecords;
@@ -115,6 +119,8 @@ public sealed partial class MainWindow : Window
         _themeService.Register(SavedThemeScope);
         _themeService.Register(OverlayThemeScope);
         CemuLevelsItemsControl.ItemsSource = _cemuNodes;
+        CoursebotItemsControl.ItemsSource = _coursebotCells;
+        CoursebotHiddenItemsControl.ItemsSource = _coursebotHiddenCells;
         CemuReplaceResultsListBox.ItemsSource = _cemuReplaceResults;
         NotificationHistoryListBox.ItemsSource = _notifications;
         ChangeNotesItemsControl.ItemsSource = _changeNotes;
@@ -2673,6 +2679,15 @@ public sealed partial class MainWindow : Window
         SavedLevelTitle.Text = T("SelectSavedCourse");
         CoursePreviewInfo.Text = T("CoursePreviewHint");
         OpenSavedCourseViewerText.Text = T("OpenCourseViewer");
+        SaveEditorTab.Header = T("SaveEditorTab");
+        SaveEditorHint.Text = T("SaveEditorHint");
+        SaveEditorRemoveButton.Content = T("SaveEditorRemove");
+        SaveEditorRegisterButton.Content = T("SaveEditorRegister");
+        SaveEditorReloadButton.Content = T("SaveEditorReload");
+        SaveEditorUnlockTitle.Text = T("SaveEditorCostumes");
+        SaveEditorUnlockButton.Content = T("SaveEditorUnlockAll");
+        SaveEditorLockButton.Content = T("SaveEditorLockAll");
+        CoursebotHiddenTitle.Text = T("SaveEditorNotInCoursebot");
         ToolTip.SetTip(SavedPreviewFrame, T("OpenCourseViewer"));
         CourseViewerOverlay.SetDebugTexts(T("DebugMode"), T("DebugLevelViewer"), T("DebugTileRegions"), T("ShowGrid"));
         LevelViewerUnderworldButton.Content = GetAreaSwitchText(_largeViewerFile);
@@ -2841,6 +2856,7 @@ public sealed partial class MainWindow : Window
         UpdateCemuTabEmptyState(cemuDirectory);
         ResetCemuSelectedLevelDetails();
         _ = LoadCemuCardDetailsAsync(_cemuNodes.ToList());
+        LoadSaveEditor();
         Dispatcher.UIThread.Post(UpdateCemuCardWidth, DispatcherPriority.Background);
         SetStatus(_cemuNodes.Count == 0 ? T("CemuSaveNotFound") : $"Loaded {_cemuNodes.Count} CEMU level(s).");
     }
@@ -2972,6 +2988,202 @@ public sealed partial class MainWindow : Window
         target.WorldRecordBestTimePlayerMiiData = source.WorldRecordBestTimePlayerMiiData;
         target.Stars = source.Stars;
         target.Downloads = source.Downloads;
+    }
+
+    // ---- Save Editor ---------------------------------------------------------------------------
+
+    /// <summary>Reads save.dat of the selected CEMU profile and builds the Coursebot grid.</summary>
+    private void LoadSaveEditor(string? status = null)
+    {
+        _coursebotCells.Clear();
+        _coursebotHiddenCells.Clear();
+        SelectCoursebotCell(null);
+        _saveFile = null;
+        var profilePath = GetCemuProfilePath();
+        var hasSave = !string.IsNullOrWhiteSpace(profilePath) && File.Exists(Path.Combine(profilePath, "save.dat"));
+        SetSaveEditorEnabled(hasSave);
+        if (!hasSave)
+        {
+            SaveEditorStatusText.Text = T("SaveEditorNoSave");
+            CoursebotHiddenPanel.IsVisible = false;
+            SaveEditorUnlockStatus.Text = "";
+            return;
+        }
+
+        try
+        {
+            _saveFile = SmmSaveFile.Load(profilePath, Path.Combine(_paths.BackuppedDirectory, "SaveBackups"));
+        }
+        catch (Exception ex)
+        {
+            SetSaveEditorEnabled(false);
+            SaveEditorStatusText.Text = $"save.dat: {ex.Message}";
+            return;
+        }
+
+        var folders = GetCourseFolderIndexes(profilePath);
+        for (var position = 0; position < SmmSaveFile.SlotCount; position++)
+        {
+            var folder = _saveFile.GetFolderAt(position);
+            _coursebotCells.Add(CreateCoursebotCell(profilePath, position, folder is { } f && folders.Contains(f) ? f : folder));
+        }
+
+        foreach (var folder in folders.Order().Where(folder => _saveFile.GetPosition(folder) == null))
+        {
+            _coursebotHiddenCells.Add(CreateCoursebotCell(profilePath, -1, folder));
+        }
+
+        CoursebotHiddenPanel.IsVisible = _coursebotHiddenCells.Count > 0;
+        var used = _coursebotCells.Count(cell => cell.HasCourse);
+        SaveEditorStatusText.Text = status ?? string.Format(
+            CultureInfo.InvariantCulture,
+            T("SaveEditorSummary"),
+            used,
+            SmmSaveFile.SlotCount,
+            _coursebotHiddenCells.Count);
+        SaveEditorUnlockStatus.Text = string.Format(
+            CultureInfo.InvariantCulture,
+            T("SaveEditorCostumeStatus"),
+            _saveFile.UnlockedCostumeBits,
+            SmmSaveFile.CostumeBitCount);
+    }
+
+    private void SetSaveEditorEnabled(bool enabled)
+    {
+        SaveEditorRegisterButton.IsEnabled = enabled;
+        SaveEditorUnlockButton.IsEnabled = enabled;
+        SaveEditorLockButton.IsEnabled = enabled;
+        SaveEditorRemoveButton.IsEnabled = false;
+    }
+
+    private static HashSet<int> GetCourseFolderIndexes(string profilePath) =>
+        Directory.EnumerateDirectories(profilePath, "course*")
+            .Select(Path.GetFileName)
+            .Where(name => name != null &&
+                           name.Length == 9 &&
+                           File.Exists(Path.Combine(profilePath, name, "course_data.cdt")))
+            .Select(name => int.TryParse(name!.AsSpan(6), out var index) ? index : -1)
+            .Where(index => index is >= 0 and < SmmSaveFile.SlotCount)
+            .ToHashSet();
+
+    private CoursebotCell CreateCoursebotCell(string profilePath, int position, int? folder)
+    {
+        if (folder is not { } index)
+        {
+            return new CoursebotCell { Position = position };
+        }
+
+        var folderPath = Path.Combine(profilePath, $"course{index:000}");
+        var node = _cemuNodes.FirstOrDefault(candidate =>
+            string.Equals(candidate.Level?.Folder, folderPath, StringComparison.OrdinalIgnoreCase));
+        return new CoursebotCell
+        {
+            Position = position,
+            FolderIndex = index,
+            Name = node?.DisplayName ?? (Directory.Exists(folderPath) ? $"course{index:000}" : T("SaveEditorMissingFolder")),
+            Thumbnail = node?.Thumbnail as Bitmap ?? _thumbnailLoader.LoadMainCourseThumbnail(folderPath)
+        };
+    }
+
+    private void SelectCoursebotCell(CoursebotCell? cell)
+    {
+        if (_selectedCoursebotCell != null)
+        {
+            _selectedCoursebotCell.IsSelected = false;
+        }
+
+        _selectedCoursebotCell = cell;
+        if (cell != null)
+        {
+            cell.IsSelected = true;
+        }
+
+        SaveEditorRemoveButton.IsEnabled = cell is { HasCourse: true, Position: >= 0 };
+    }
+
+    private void CoursebotCell_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is not CoursebotCell cell)
+        {
+            return;
+        }
+
+        var selected = _selectedCoursebotCell;
+        if (selected == null || ReferenceEquals(selected, cell))
+        {
+            SelectCoursebotCell(selected == null && cell.HasCourse ? cell : null);
+            return;
+        }
+
+        if (cell.Position < 0)
+        {
+            // Clicked a course outside the Coursebot: pick that one instead.
+            SelectCoursebotCell(cell);
+            return;
+        }
+
+        var folder = selected.FolderIndex!.Value;
+        ApplySaveEdit(
+            save => save.MoveToPosition(folder, cell.Position),
+            string.Format(CultureInfo.InvariantCulture, T("SaveEditorMoved"), selected.Name, cell.Position + 1));
+    }
+
+    private void SaveEditorRemoveButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (_selectedCoursebotCell is { FolderIndex: { } folder } cell)
+        {
+            ApplySaveEdit(
+                save => save.RemoveFromCoursebot(folder),
+                string.Format(CultureInfo.InvariantCulture, T("SaveEditorRemoved"), cell.Name));
+        }
+    }
+
+    private void SaveEditorRegisterButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        var added = 0;
+        ApplySaveEdit(
+            save => added = save.RegisterFolders(GetCourseFolderIndexes(save.ProfilePath)),
+            () => string.Format(CultureInfo.InvariantCulture, T("SaveEditorRegistered"), added));
+    }
+
+    private void SaveEditorUnlockButton_OnClick(object? sender, RoutedEventArgs e) =>
+        ApplySaveEdit(save => save.SetAllCostumes(true), T("SaveEditorUnlocked"));
+
+    private void SaveEditorLockButton_OnClick(object? sender, RoutedEventArgs e) =>
+        ApplySaveEdit(save => save.SetAllCostumes(false), T("SaveEditorLocked"));
+
+    private void SaveEditorReloadButton_OnClick(object? sender, RoutedEventArgs e) => LoadSaveEditor();
+
+    private void ApplySaveEdit(Action<SmmSaveFile> edit, string message) => ApplySaveEdit(edit, () => message);
+
+    /// <summary>Edits save.dat (backup first, checksum fixed) and reloads the grid. Refused while Cemu runs.</summary>
+    private void ApplySaveEdit(Action<SmmSaveFile> edit, Func<string> message)
+    {
+        if (_saveFile == null)
+        {
+            return;
+        }
+
+        if (Process.GetProcessesByName("Cemu").Length > 0)
+        {
+            LoadSaveEditor(T("SaveEditorCemuRunning"));
+            SetStatus(T("SaveEditorCemuRunning"));
+            return;
+        }
+
+        try
+        {
+            edit(_saveFile);
+            _saveFile.Save();
+            var backup = _saveFile.LastBackupPath;
+            var text = message();
+            LoadSaveEditor(backup == null ? text : $"{text}  ·  {T("SaveEditorBackup")}: {Path.GetFileName(backup)}");
+            SetStatus(text);
+        }
+        catch (Exception ex)
+        {
+            LoadSaveEditor($"save.dat: {ex.Message}");
+        }
     }
 
     /// <summary>"course007" becomes "#08" (slots are shown 1-based, like in the game).</summary>
@@ -4779,6 +4991,26 @@ public sealed partial class MainWindow : Window
         ["DebugTileRegions"] = "Debug Tile Regions",
         ["ShowGrid"] = "Show Grid",
         ["OpenCourseViewer"] = "Open Course Viewer",
+        ["SaveEditorTab"] = "Save Editor",
+        ["SaveEditorHint"] = "Click a course, then click the position it should move to. Occupied positions swap.",
+        ["SaveEditorRemove"] = "Remove from Coursebot",
+        ["SaveEditorRegister"] = "Add missing courses",
+        ["SaveEditorReload"] = "Reload",
+        ["SaveEditorCostumes"] = "Mystery Mushroom costumes",
+        ["SaveEditorUnlockAll"] = "Unlock all",
+        ["SaveEditorLockAll"] = "Lock all",
+        ["SaveEditorNotInCoursebot"] = "Not in the Coursebot (not shown in the game)",
+        ["SaveEditorNoSave"] = "No save.dat found for the selected CEMU profile.",
+        ["SaveEditorSummary"] = "{0} of {1} Coursebot positions used, {2} course folder(s) not in the Coursebot.",
+        ["SaveEditorCostumeStatus"] = "{0} of {1} unlocked",
+        ["SaveEditorMissingFolder"] = "(folder missing)",
+        ["SaveEditorMoved"] = "Moved \"{0}\" to position {1}.",
+        ["SaveEditorRemoved"] = "Removed \"{0}\" from the Coursebot (files kept).",
+        ["SaveEditorRegistered"] = "Added {0} course(s) to the Coursebot.",
+        ["SaveEditorUnlocked"] = "All Mystery Mushroom costumes unlocked.",
+        ["SaveEditorLocked"] = "All Mystery Mushroom costumes locked.",
+        ["SaveEditorCemuRunning"] = "Close Cemu first: it keeps the save open and would overwrite the change.",
+        ["SaveEditorBackup"] = "backup",
         ["CemuSlotsUsed"] = "{0} of {1} course slots used",
         ["UseProxy"] = "Use Proxy for Downloads",
         ["OpenProxyFile"] = "Open Proxy File",
@@ -4941,6 +5173,26 @@ public sealed partial class MainWindow : Window
         ["DebugTileRegions"] = "Tile-Regionen debuggen",
         ["ShowGrid"] = "Raster anzeigen",
         ["OpenCourseViewer"] = "Course Viewer öffnen",
+        ["SaveEditorTab"] = "Save Editor",
+        ["SaveEditorHint"] = "Klick ein Level an und dann die Position, auf die es soll. Belegte Positionen werden getauscht.",
+        ["SaveEditorRemove"] = "Aus dem Coursebot entfernen",
+        ["SaveEditorRegister"] = "Fehlende Level eintragen",
+        ["SaveEditorReload"] = "Neu laden",
+        ["SaveEditorCostumes"] = "Pilzkostüme",
+        ["SaveEditorUnlockAll"] = "Alle freischalten",
+        ["SaveEditorLockAll"] = "Alle sperren",
+        ["SaveEditorNotInCoursebot"] = "Nicht im Coursebot (im Spiel unsichtbar)",
+        ["SaveEditorNoSave"] = "Für das gewählte CEMU-Profil wurde keine save.dat gefunden.",
+        ["SaveEditorSummary"] = "{0} von {1} Coursebot-Plätzen belegt, {2} Level-Ordner nicht im Coursebot.",
+        ["SaveEditorCostumeStatus"] = "{0} von {1} freigeschaltet",
+        ["SaveEditorMissingFolder"] = "(Ordner fehlt)",
+        ["SaveEditorMoved"] = "\"{0}\" auf Platz {1} verschoben.",
+        ["SaveEditorRemoved"] = "\"{0}\" aus dem Coursebot entfernt (Dateien bleiben).",
+        ["SaveEditorRegistered"] = "{0} Level in den Coursebot eingetragen.",
+        ["SaveEditorUnlocked"] = "Alle Pilzkostüme freigeschaltet.",
+        ["SaveEditorLocked"] = "Alle Pilzkostüme gesperrt.",
+        ["SaveEditorCemuRunning"] = "Bitte zuerst Cemu schließen: Cemu hält den Spielstand offen und würde die Änderung überschreiben.",
+        ["SaveEditorBackup"] = "Sicherung",
         ["CemuSlotsUsed"] = "{0} von {1} Level-Slots belegt",
         ["UseProxy"] = "Proxy fuer Downloads verwenden",
         ["OpenProxyFile"] = "Proxy-Datei oeffnen",

@@ -1,0 +1,189 @@
+using System.Buffers.Binary;
+
+namespace SMMDownloader.Avalonia.Services;
+
+/// <summary>
+/// Super Mario Maker (Wii U) save.dat as Cemu stores it: unencrypted, 0xA000 bytes.
+/// - 0x08: CRC32 (zlib) of bytes 0x10..end, big endian (same scheme as course_data.cdt).
+/// - 0x4340: Coursebot table, one byte per courseNNN folder (0..119) = its Coursebot position, 0xFF = not shown.
+/// - 0x85E0: 0x14 bytes of Mystery Mushroom costume unlock bits (0xFF = all unlocked).
+/// Offsets match the MIT cemu-smm library and were checked against a real save.
+/// Every write first copies the original save.dat into the backup folder (once per loaded file).
+/// </summary>
+public sealed class SmmSaveFile
+{
+    public const int SlotCount = 120;
+    public const byte EmptyPosition = 0xFF;
+    private const int SaveSize = 0xA000;
+    private const int CrcOffset = 0x08;
+    private const int CrcStart = 0x10;
+    private const int OrderOffset = 0x4340;
+    private const int CostumeOffset = 0x85E0;
+    private const int CostumeLength = 0x14;
+
+    private readonly byte[] _data;
+    private readonly string _backupDirectory;
+    private bool _backupDone;
+
+    private SmmSaveFile(string profilePath, byte[] data, string backupDirectory)
+    {
+        ProfilePath = profilePath;
+        _data = data;
+        _backupDirectory = backupDirectory;
+    }
+
+    public string ProfilePath { get; }
+    public string SavePath => Path.Combine(ProfilePath, "save.dat");
+    public string? LastBackupPath { get; private set; }
+
+    public static SmmSaveFile Load(string profilePath, string backupDirectory)
+    {
+        var path = Path.Combine(profilePath, "save.dat");
+        var data = File.ReadAllBytes(path);
+        if (data.Length != SaveSize)
+        {
+            throw new InvalidDataException($"save.dat has an unexpected size ({data.Length} bytes).");
+        }
+
+        if (BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(CrcOffset)) != ComputeCrc(data))
+        {
+            throw new InvalidDataException("save.dat checksum does not match; the file is not edited to be safe.");
+        }
+
+        return new SmmSaveFile(profilePath, data, backupDirectory);
+    }
+
+    /// <summary>Coursebot position of a courseNNN folder, or null when it isn't shown.</summary>
+    public int? GetPosition(int folderIndex)
+    {
+        var value = _data[OrderOffset + folderIndex];
+        return value == EmptyPosition ? null : value;
+    }
+
+    /// <summary>Folder index shown at a Coursebot position, or null when that position is empty.</summary>
+    public int? GetFolderAt(int position)
+    {
+        for (var folder = 0; folder < SlotCount; folder++)
+        {
+            if (_data[OrderOffset + folder] == position)
+            {
+                return folder;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Puts a folder on a Coursebot position; a course already there swaps to the folder's old position.</summary>
+    public void MoveToPosition(int folderIndex, int position)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(folderIndex);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(folderIndex, SlotCount);
+        ArgumentOutOfRangeException.ThrowIfNegative(position);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(position, SlotCount);
+
+        var oldPosition = _data[OrderOffset + folderIndex];
+        var occupant = GetFolderAt(position);
+        if (occupant is { } other && other != folderIndex)
+        {
+            _data[OrderOffset + other] = oldPosition;
+        }
+
+        _data[OrderOffset + folderIndex] = (byte)position;
+    }
+
+    /// <summary>Hides a folder from the Coursebot without deleting its files.</summary>
+    public void RemoveFromCoursebot(int folderIndex) => _data[OrderOffset + folderIndex] = EmptyPosition;
+
+    /// <summary>
+    /// Gives every existing course folder that isn't shown the first free Coursebot position, and hides
+    /// entries whose folder is gone. Returns how many folders were added.
+    /// </summary>
+    public int RegisterFolders(IReadOnlySet<int> existingFolders)
+    {
+        for (var folder = 0; folder < SlotCount; folder++)
+        {
+            if (!existingFolders.Contains(folder))
+            {
+                _data[OrderOffset + folder] = EmptyPosition;
+            }
+        }
+
+        var added = 0;
+        foreach (var folder in existingFolders.Order())
+        {
+            if (GetPosition(folder) != null)
+            {
+                continue;
+            }
+
+            var free = Enumerable.Range(0, SlotCount).FirstOrDefault(position => GetFolderAt(position) == null, -1);
+            if (free < 0)
+            {
+                break;
+            }
+
+            _data[OrderOffset + folder] = (byte)free;
+            added++;
+        }
+
+        return added;
+    }
+
+    /// <summary>Number of unlocked Mystery Mushroom costume bits (of 160).</summary>
+    public int UnlockedCostumeBits =>
+        _data.AsSpan(CostumeOffset, CostumeLength).ToArray().Sum(value => System.Numerics.BitOperations.PopCount(value));
+
+    public static int CostumeBitCount => CostumeLength * 8;
+
+    public void SetAllCostumes(bool unlocked) =>
+        _data.AsSpan(CostumeOffset, CostumeLength).Fill(unlocked ? (byte)0xFF : (byte)0x00);
+
+    /// <summary>Backs up the original file (first write only), fixes the checksum and writes save.dat.</summary>
+    public void Save()
+    {
+        if (!_backupDone)
+        {
+            Directory.CreateDirectory(_backupDirectory);
+            LastBackupPath = Path.Combine(_backupDirectory, $"save_{DateTime.Now:yyyyMMdd_HHmmss_fff}.dat");
+            File.Copy(SavePath, LastBackupPath, overwrite: false);
+            _backupDone = true;
+        }
+
+        BinaryPrimitives.WriteUInt32BigEndian(_data.AsSpan(CrcOffset), ComputeCrc(_data));
+        var temp = SavePath + ".tmp";
+        File.WriteAllBytes(temp, _data);
+        File.Move(temp, SavePath, overwrite: true);
+    }
+
+    private static readonly uint[] CrcTable = BuildCrcTable();
+
+    /// <summary>Standard CRC32 (zlib, reflected 0xEDB88320) of bytes 0x10..end.</summary>
+    private static uint ComputeCrc(byte[] data)
+    {
+        var crc = 0xFFFFFFFFu;
+        foreach (var value in data.AsSpan(CrcStart))
+        {
+            crc = CrcTable[(crc ^ value) & 0xFF] ^ (crc >> 8);
+        }
+
+        return ~crc;
+    }
+
+    private static uint[] BuildCrcTable()
+    {
+        var table = new uint[256];
+        for (var i = 0u; i < 256; i++)
+        {
+            var c = i;
+            for (var k = 0; k < 8; k++)
+            {
+                c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            }
+
+            table[i] = c;
+        }
+
+        return table;
+    }
+}

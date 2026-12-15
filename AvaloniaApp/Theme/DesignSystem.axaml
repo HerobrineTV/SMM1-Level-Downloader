@@ -611,4 +611,30 @@
     <Setter Property="FontSize" Value="12" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-</Styles>
+  <!-- Save Editor: Coursebot squares -->
+  <Style Selector=".ds Button.dsCoursebotCell">
+    <Setter Property="Margin" Value="0,0,8,8" />
+    <Setter Property="Padding" Value="6" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    <Setter Property="CornerRadius" Value="10" />
+  </Style>
+  <Style Selector=".ds Button.dsCoursebotCell /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DsSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DsBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="10" />
+  </Style>
+  <Style Selector=".ds Button.dsCoursebotCell.empty /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DsSurfaceSubtleBrush}" />
+  </Style>
+  <Style Selector=".ds Button.dsCoursebotCell:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource DsTextMutedBrush}" />
+    <Setter Property="Background" Value="{DynamicResource DsSurfaceBrush}" />
+  </Style>
+  <Style Selector=".ds Button.dsCoursebotCell.selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource DsAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style></Styles>
