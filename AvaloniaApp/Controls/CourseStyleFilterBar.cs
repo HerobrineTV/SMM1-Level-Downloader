@@ -11,19 +11,14 @@ namespace SMMDownloader.Avalonia.Controls;
 /// Clickable game style logos and theme icons that filter a course list.
 /// Nothing selected in a group means "all" for that group.
 /// Reusable: any tab can host it and call <see cref="Matches"/> on its courses.
+/// Chips are Buttons with the classes "dsChip" and "selected", so the design system styles them.
 /// </summary>
 public class CourseStyleFilterBar : WrapPanel
 {
-    private static readonly IBrush SelectedBackground = new SolidColorBrush(Color.FromRgb(255, 216, 106));
-    private static readonly IBrush SelectedBorder = new SolidColorBrush(Color.FromRgb(143, 79, 23));
-    private static readonly IBrush IdleBackground = new SolidColorBrush(Color.FromRgb(255, 248, 214));
-    private static readonly IBrush IdleBorder = new SolidColorBrush(Color.FromRgb(214, 178, 110));
-
     private readonly HashSet<GameStyle> _gameStyles = [];
     private readonly HashSet<CourseTheme> _themes = [];
     private readonly List<(Button Chip, Func<bool> IsSelected)> _chips = [];
     private readonly Button _clearChip;
-    private readonly TextBlock _clearText;
 
     public event EventHandler? FilterChanged;
 
@@ -38,7 +33,14 @@ public class CourseStyleFilterBar : WrapPanel
             AddChip(badge, CourseStyleNames.GameStyleName(style), () => _gameStyles.Contains(style), () => Toggle(_gameStyles, style));
         }
 
-        Children.Add(new Border { Width = 10 });
+        Children.Add(new Border
+        {
+            Width = 1,
+            Height = 22,
+            Margin = new Thickness(4, 0, 10, 6),
+            Background = new SolidColorBrush(Color.FromArgb(50, 16, 24, 40)),
+            VerticalAlignment = VerticalAlignment.Center
+        });
 
         foreach (var theme in CourseStyleNames.AllThemes)
         {
@@ -46,14 +48,13 @@ public class CourseStyleFilterBar : WrapPanel
             AddChip(badge, CourseStyleNames.ThemeName(theme), () => _themes.Contains(theme), () => Toggle(_themes, theme));
         }
 
-        _clearText = new TextBlock
+        _clearChip = CreateChip(new TextBlock
         {
             Text = "✕",
-            FontWeight = FontWeight.Bold,
-            Foreground = new SolidColorBrush(Color.FromRgb(43, 22, 5)),
+            FontWeight = FontWeight.SemiBold,
             VerticalAlignment = VerticalAlignment.Center
-        };
-        _clearChip = CreateChip(_clearText);
+        });
+        _clearChip.Classes.Add("dsGhost");
         _clearChip.Click += (_, _) => Clear();
         Children.Add(_clearChip);
         RefreshChips();
@@ -119,11 +120,8 @@ public class CourseStyleFilterBar : WrapPanel
         return new Button
         {
             Content = content,
-            Padding = new Thickness(4, 3),
-            Margin = new Thickness(0, 0, 5, 0),
-            CornerRadius = new CornerRadius(5),
-            BorderThickness = new Thickness(2),
-            MinHeight = 30,
+            Classes = { "dsChip" },
+            Margin = new Thickness(0, 0, 6, 6),
             VerticalAlignment = VerticalAlignment.Center
         };
     }
@@ -133,13 +131,10 @@ public class CourseStyleFilterBar : WrapPanel
         foreach (var (chip, isSelected) in _chips)
         {
             var selected = isSelected();
-            chip.Background = selected ? SelectedBackground : IdleBackground;
-            chip.BorderBrush = selected ? SelectedBorder : IdleBorder;
-            chip.Opacity = selected || !IsActive ? 1 : 0.45;
+            chip.Classes.Set("selected", selected);
+            chip.Opacity = selected || !IsActive ? 1 : 0.5;
         }
 
         _clearChip.IsVisible = IsActive;
-        _clearChip.BorderBrush = SelectedBorder;
-        _clearChip.Background = IdleBackground;
     }
 }

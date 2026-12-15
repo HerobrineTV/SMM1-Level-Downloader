@@ -1231,7 +1231,7 @@ public sealed partial class MainWindow : Window
 
     private void ShowSavedSelectedLevelContainer()
     {
-        SavedLevelsLayout.ColumnDefinitions = new ColumnDefinitions("360,*");
+        SavedLevelsLayout.ColumnDefinitions = new ColumnDefinitions("420,*");
         SavedLevelsLayout.ColumnSpacing = 12;
         SavedSelectedLevelContainer.IsVisible = true;
     }
@@ -1292,10 +1292,11 @@ public sealed partial class MainWindow : Window
 
     private void SetSavedStats(LevelInfo level)
     {
-        SavedDownloadsText.Text = $"DL Downloads: {level.DownloadsText}";
-        SavedStarsText.Text = $"★ Stars: {level.StarsText}";
-        SavedTotalRunsText.Text = $"▶ Total Runs: {level.TotalAttemptsText}";
-        SavedClearsText.Text = $"✓ Clears: {level.ClearsText}";
+        // Labels live in the stat tiles (see ApplyLanguage); these hold only the values.
+        SavedDownloadsText.Text = level.DownloadsText;
+        SavedStarsText.Text = level.StarsText;
+        SavedTotalRunsText.Text = level.TotalAttemptsText;
+        SavedClearsText.Text = level.Clears.ToString("N0", CultureInfo.InvariantCulture);
     }
 
     private void UpdateSavedPreviewAreaButtons(LevelInfo level)
@@ -2565,10 +2566,15 @@ public sealed partial class MainWindow : Window
         SavedSearchTextBox.Watermark = T("FilterSavedCourses");
         SavedStyleFilterLabel.Text = T("StyleFilter");
         SavedStyleFilterBar.ClearToolTip = T("ClearStyleFilter");
-        RefreshSavedButton.Content = T("Refresh");
+        SavedHeaderTitle.Text = T("SavedCoursesTab");
+        ToolTip.SetTip(RefreshSavedButton, T("Refresh"));
+        SavedClearsLabel.Text = T("Clears");
+        SavedTotalRunsLabel.Text = T("Attempts");
+        SavedStarsLabel.Text = T("Stars");
+        SavedDownloadsLabel.Text = T("Downloads");
         ToolTip.SetTip(RefreshSavedMetadataButton, T("RefreshData"));
         ToolTip.SetTip(OpenSelectedLevelFolderButton, T("OpenLevelFolder"));
-        OpenSavedFolderButton.Content = T("OpenFolder");
+        ToolTip.SetTip(OpenSavedFolderButton, T("OpenFolder"));
         RefreshSavedMovePackOptions();
         MultiSelectSavedButton.Content = _isSavedMultiSelectMode ? T("ExitMultiSelect") : T("MultiSelect");
         SelectAllSavedButton.Content = T("SelectAll");
@@ -2720,6 +2726,7 @@ public sealed partial class MainWindow : Window
             ? LoadDownloadedSavedCourseNodes()
             : _allSavedLevels.Select(ToLevelNode).ToList();
 
+        ResetOfficialButton.IsVisible = source == "official";
         _isSavedMultiSelectMode = false;
         _lastMultiSelectedSavedNode = null;
         SelectAllSavedButton.IsVisible = false;
@@ -3515,7 +3522,7 @@ public sealed partial class MainWindow : Window
         SavedLevelCodeText.Text = level.LevelId > 0 ? $"{level.DisplayCode} ({level.LevelId})" : "";
         SavedLevelStyleRow.IsVisible = styleInfo.IsKnown || level.LevelId > 0;
         SavedLevelCreatorText.Text = string.IsNullOrWhiteSpace(level.Creator) ? "Local" : level.Creator;
-        SavedLevelClearRateText.Text = $"{level.ClearRate * 100:0.##}% ({level.Clears}/{level.TotalAttempts})";
+        SavedLevelClearRateText.Text = level.ClearRateText;
         SavedLevelWorldRecordText.Text = level.WorldRecordMs > 0
             ? $"{FormatTime(level.WorldRecordMs)} by {level.WorldRecordHolderNnid}"
             : "n/a";
@@ -4548,6 +4555,10 @@ public sealed partial class MainWindow : Window
         ["SelectSavedCourse"] = "Select a saved course",
         ["StyleFilter"] = "Style",
         ["ClearStyleFilter"] = "Show all styles",
+        ["Clears"] = "Clears",
+        ["Attempts"] = "Attempts",
+        ["Stars"] = "Stars",
+        ["Downloads"] = "Downloads",
         ["SavedCount"] = "{0} courses",
         ["SavedCountFiltered"] = "{0} of {1} courses",
         ["NoSavedCourses"] = "No courses here yet.",
@@ -4699,6 +4710,10 @@ public sealed partial class MainWindow : Window
         ["SelectSavedCourse"] = "Gespeichertes Level auswaehlen",
         ["StyleFilter"] = "Stil",
         ["ClearStyleFilter"] = "Alle Stile anzeigen",
+        ["Clears"] = "Geschafft",
+        ["Attempts"] = "Versuche",
+        ["Stars"] = "Sterne",
+        ["Downloads"] = "Downloads",
         ["SavedCount"] = "{0} Level",
         ["SavedCountFiltered"] = "{0} von {1} Level",
         ["NoSavedCourses"] = "Hier sind noch keine Level.",

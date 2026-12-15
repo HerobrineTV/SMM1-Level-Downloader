@@ -1,36 +1,53 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="SMMDownloader.Avalonia.Controls.CourseStatChips">
-  <!-- Reusable stat chips for one course. DataContext: a LevelInfo. -->
+  <!--
+    Compact course stats for list rows: course ID pill, then clear rate, attempts, stars, downloads
+    as small icon + number pairs. DataContext: a LevelInfo.
+  -->
   <UserControl.Styles>
-    <Style Selector="Border.chip">
-      <Setter Property="Background" Value="#FFF8D6" />
-      <Setter Property="BorderBrush" Value="#A86725" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="5" />
-      <Setter Property="Padding" Value="6,2" />
-      <Setter Property="Margin" Value="0,0,4,4" />
-    </Style>
-    <Style Selector="Border.chip TextBlock">
+    <Style Selector="TextBlock.stat">
       <Setter Property="FontSize" Value="12" />
-      <Setter Property="Foreground" Value="#2B1605" />
+      <Setter Property="Foreground" Value="#475467" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Path.statIcon">
+      <Setter Property="Width" Value="12" />
+      <Setter Property="Height" Value="12" />
+      <Setter Property="Stretch" Value="Uniform" />
+      <Setter Property="Stroke" Value="#7A8494" />
+      <Setter Property="StrokeThickness" Value="2" />
+      <Setter Property="StrokeLineCap" Value="Round" />
+      <Setter Property="StrokeJoin" Value="Round" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="StackPanel.statItem">
+      <Setter Property="Orientation" Value="Horizontal" />
+      <Setter Property="Spacing" Value="4" />
+      <Setter Property="Margin" Value="0,0,12,4" />
     </Style>
   </UserControl.Styles>
-  <WrapPanel x:Name="ChipsPanel" Orientation="Horizontal">
-    <Border Classes="chip" ToolTip.Tip="Course ID">
-      <TextBlock><Run Text="#" /><Run Text="{Binding DisplayCode}" /></TextBlock>
+  <StackPanel Spacing="5" HorizontalAlignment="Right">
+    <Border Background="#EFF1F4" CornerRadius="999" Padding="8,2" HorizontalAlignment="Right" ToolTip.Tip="Course ID">
+      <TextBlock Text="{Binding DisplayCode}" FontSize="11" FontFamily="Consolas, Menlo, monospace" Foreground="#475467" />
     </Border>
-    <Border Classes="chip" ToolTip.Tip="Clear rate">
-      <TextBlock><Run Text="✓ " /><Run Text="{Binding ClearRateText}" /></TextBlock>
-    </Border>
-    <Border Classes="chip" ToolTip.Tip="Attempts">
-      <TextBlock><Run Text="▶ " /><Run Text="{Binding TotalAttemptsText}" /></TextBlock>
-    </Border>
-    <Border Classes="chip" ToolTip.Tip="Stars">
-      <TextBlock><Run Text="★ " /><Run Text="{Binding StarsText}" /></TextBlock>
-    </Border>
-    <Border Classes="chip" ToolTip.Tip="Downloads">
-      <TextBlock><Run Text="DL " /><Run Text="{Binding DownloadsText}" /></TextBlock>
-    </Border>
-  </WrapPanel>
+    <WrapPanel HorizontalAlignment="Right">
+      <StackPanel Classes="statItem" ToolTip.Tip="Clear rate">
+        <Path Classes="statIcon" Data="M6 21 L6 4 M6 4.5 L18 4.5 L15 8.5 L18 12.5 L6 12.5" />
+        <TextBlock Classes="stat" Text="{Binding ClearRateText}" />
+      </StackPanel>
+      <StackPanel Classes="statItem" ToolTip.Tip="Attempts">
+        <Path Classes="statIcon" Data="M7 4.5 L19 12 L7 19.5 Z" />
+        <TextBlock Classes="stat" Text="{Binding TotalAttemptsText}" />
+      </StackPanel>
+      <StackPanel Classes="statItem" ToolTip.Tip="Stars">
+        <Path Classes="statIcon" Data="M12 3.5 L14.6 9 L20.5 9.6 L16 13.6 L17.3 19.5 L12 16.5 L6.7 19.5 L8 13.6 L3.5 9.6 L9.4 9 Z" />
+        <TextBlock Classes="stat" Text="{Binding StarsText}" />
+      </StackPanel>
+      <StackPanel Classes="statItem" Margin="0,0,0,4" ToolTip.Tip="Downloads">
+        <Path Classes="statIcon" Data="M12 4 L12 15 M7 10.5 L12 15.5 L17 10.5 M5 20 L19 20" />
+        <TextBlock Classes="stat" Text="{Binding DownloadsText}" />
+      </StackPanel>
+    </WrapPanel>
+  </StackPanel>
 </UserControl>
