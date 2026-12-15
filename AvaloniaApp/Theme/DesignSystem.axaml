@@ -2,10 +2,11 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:SMMDownloader.Avalonia.Controls">
   <!--
-    The new app design system. Include it on any element to restyle everything inside:
-      <Element.Styles><StyleInclude Source="avares://SMMDownloader.Avalonia/Theme/DesignSystem.axaml" /></Element.Styles>
-    Today only the Saved Courses tab uses it. To roll it out app-wide, include it in App.axaml
-    and drop the old Window.Styles block in MainWindow.axaml.
+    The new app design system. It is included once, at the END of MainWindow's Window.Styles (so it wins
+    over the old styles there), and is switched on per area with the class "ds":
+      <ThemeVariantScope Classes="ds"> ... everything inside gets the new look ... </ThemeVariantScope>
+    Today the Saved Courses tab and the course viewer overlay use it. To roll it out app-wide, put
+    Classes="ds" on the window's root and remove the old Window.Styles / App styles.
 
     Plain Button, TextBox, ComboBox, CheckBox, TreeView get the new look automatically.
     Opt-in classes: Border.dsCard / dsPill / dsThumb / dsFolderIcon / dsStatTile,
@@ -21,162 +22,162 @@
   </Styles.Resources>
 
   <!-- Surfaces -->
-  <Style Selector="Border.dsCard">
-    <Setter Property="Background" Value="{StaticResource DsCardBrush}" />
-    <Setter Property="BorderBrush" Value="{StaticResource DsBorderBrush}" />
+  <Style Selector=".ds Border.dsCard">
+    <Setter Property="Background" Value="{DynamicResource DsCardBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DsBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="{StaticResource DsRadiusLarge}" />
-    <Setter Property="Padding" Value="{StaticResource DsCardPadding}" />
-    <Setter Property="BoxShadow" Value="{StaticResource DsShadow}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource DsRadiusLarge}" />
+    <Setter Property="Padding" Value="{DynamicResource DsCardPadding}" />
+    <Setter Property="BoxShadow" Value="{DynamicResource DsShadow}" />
   </Style>
-  <Style Selector="Border.dsPill">
-    <Setter Property="Background" Value="{StaticResource DsSurfaceMutedBrush}" />
-    <Setter Property="CornerRadius" Value="{StaticResource DsRadiusPill}" />
+  <Style Selector=".ds Border.dsPill">
+    <Setter Property="Background" Value="{DynamicResource DsSurfaceMutedBrush}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource DsRadiusPill}" />
     <Setter Property="Padding" Value="9,3" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="Border.dsThumb">
-    <Setter Property="Background" Value="{StaticResource DsSurfaceMutedBrush}" />
-    <Setter Property="CornerRadius" Value="{StaticResource DsRadius}" />
+  <Style Selector=".ds Border.dsThumb">
+    <Setter Property="Background" Value="{DynamicResource DsSurfaceMutedBrush}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource DsRadius}" />
     <Setter Property="ClipToBounds" Value="True" />
   </Style>
-  <Style Selector="Border.dsFolderIcon">
-    <Setter Property="Background" Value="{StaticResource DsFolderSoftBrush}" />
-    <Setter Property="CornerRadius" Value="{StaticResource DsRadius}" />
+  <Style Selector=".ds Border.dsFolderIcon">
+    <Setter Property="Background" Value="{DynamicResource DsFolderSoftBrush}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource DsRadius}" />
   </Style>
-  <Style Selector="Border.dsStatTile">
-    <Setter Property="Background" Value="{StaticResource DsSurfaceSubtleBrush}" />
-    <Setter Property="BorderBrush" Value="{StaticResource DsBorderBrush}" />
+  <Style Selector=".ds Border.dsStatTile">
+    <Setter Property="Background" Value="{DynamicResource DsSurfaceSubtleBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DsBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="{StaticResource DsRadius}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource DsRadius}" />
     <Setter Property="Padding" Value="12,9" />
     <Setter Property="Margin" Value="0,0,8,8" />
   </Style>
-  <Style Selector="Border.dsDivider">
+  <Style Selector=".ds Border.dsDivider">
     <Setter Property="Height" Value="1" />
-    <Setter Property="Background" Value="{StaticResource DsBorderBrush}" />
+    <Setter Property="Background" Value="{DynamicResource DsBorderBrush}" />
   </Style>
 
   <!-- Type -->
-  <Style Selector="TextBlock.dsTitle">
-    <Setter Property="FontSize" Value="{StaticResource DsFontTitle}" />
+  <Style Selector=".ds TextBlock.dsTitle">
+    <Setter Property="FontSize" Value="{DynamicResource DsFontTitle}" />
     <Setter Property="FontWeight" Value="Bold" />
-    <Setter Property="Foreground" Value="{StaticResource DsTextBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DsTextBrush}" />
   </Style>
-  <Style Selector="TextBlock.dsHeading">
-    <Setter Property="FontSize" Value="{StaticResource DsFontHeading}" />
+  <Style Selector=".ds TextBlock.dsHeading">
+    <Setter Property="FontSize" Value="{DynamicResource DsFontHeading}" />
     <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Foreground" Value="{StaticResource DsTextBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DsTextBrush}" />
   </Style>
-  <Style Selector="TextBlock.dsBody">
-    <Setter Property="FontSize" Value="{StaticResource DsFontBody}" />
-    <Setter Property="Foreground" Value="{StaticResource DsTextBrush}" />
+  <Style Selector=".ds TextBlock.dsBody">
+    <Setter Property="FontSize" Value="{DynamicResource DsFontBody}" />
+    <Setter Property="Foreground" Value="{DynamicResource DsTextBrush}" />
   </Style>
-  <Style Selector="TextBlock.dsStrong">
+  <Style Selector=".ds TextBlock.dsStrong">
     <Setter Property="FontSize" Value="14" />
     <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Foreground" Value="{StaticResource DsTextBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DsTextBrush}" />
   </Style>
-  <Style Selector="TextBlock.dsCaption">
-    <Setter Property="FontSize" Value="{StaticResource DsFontCaption}" />
-    <Setter Property="Foreground" Value="{StaticResource DsTextMutedBrush}" />
+  <Style Selector=".ds TextBlock.dsCaption">
+    <Setter Property="FontSize" Value="{DynamicResource DsFontCaption}" />
+    <Setter Property="Foreground" Value="{DynamicResource DsTextMutedBrush}" />
   </Style>
-  <Style Selector="TextBlock.dsOverline">
-    <Setter Property="FontSize" Value="{StaticResource DsFontOverline}" />
+  <Style Selector=".ds TextBlock.dsOverline">
+    <Setter Property="FontSize" Value="{DynamicResource DsFontOverline}" />
     <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Foreground" Value="{StaticResource DsTextMutedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DsTextMutedBrush}" />
   </Style>
-  <Style Selector="TextBlock.dsStatValue">
+  <Style Selector=".ds TextBlock.dsStatValue">
     <Setter Property="FontSize" Value="16" />
     <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Foreground" Value="{StaticResource DsTextBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DsTextBrush}" />
   </Style>
 
   <!-- Icons -->
-  <Style Selector="Path.dsIcon">
+  <Style Selector=".ds Path.dsIcon">
     <Setter Property="Width" Value="16" />
     <Setter Property="Height" Value="16" />
     <Setter Property="Stretch" Value="Uniform" />
-    <Setter Property="Stroke" Value="{StaticResource DsTextSecondaryBrush}" />
+    <Setter Property="Stroke" Value="{DynamicResource DsTextSecondaryBrush}" />
     <Setter Property="StrokeThickness" Value="1.8" />
     <Setter Property="StrokeLineCap" Value="Round" />
     <Setter Property="StrokeJoin" Value="Round" />
   </Style>
 
   <!-- Buttons: secondary by default -->
-  <Style Selector="Button">
-    <Setter Property="Background" Value="{StaticResource DsSurfaceBrush}" />
-    <Setter Property="BorderBrush" Value="{StaticResource DsBorderStrongBrush}" />
+  <Style Selector=".ds Button">
+    <Setter Property="Background" Value="{DynamicResource DsSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DsBorderStrongBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="{StaticResource DsRadius}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource DsRadius}" />
     <Setter Property="Padding" Value="12,7" />
     <Setter Property="Margin" Value="0" />
     <Setter Property="MinHeight" Value="34" />
-    <Setter Property="FontSize" Value="{StaticResource DsFontBody}" />
+    <Setter Property="FontSize" Value="{DynamicResource DsFontBody}" />
     <Setter Property="FontWeight" Value="Medium" />
-    <Setter Property="Foreground" Value="{StaticResource DsTextBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DsTextBrush}" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
-  <Style Selector="Button /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Foreground" Value="{StaticResource DsTextBrush}" />
+  <Style Selector=".ds Button /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource DsTextBrush}" />
   </Style>
-  <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{StaticResource DsSurfaceSubtleBrush}" />
-    <Setter Property="BorderBrush" Value="{StaticResource DsBorderStrongBrush}" />
-    <Setter Property="Foreground" Value="{StaticResource DsTextBrush}" />
+  <Style Selector=".ds Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DsSurfaceSubtleBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DsBorderStrongBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DsTextBrush}" />
   </Style>
-  <Style Selector="Button:pressed /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{StaticResource DsSurfaceMutedBrush}" />
-    <Setter Property="Foreground" Value="{StaticResource DsTextBrush}" />
+  <Style Selector=".ds Button:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DsSurfaceMutedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DsTextBrush}" />
   </Style>
-  <Style Selector="Button:disabled /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{StaticResource DsSurfaceSubtleBrush}" />
-    <Setter Property="BorderBrush" Value="{StaticResource DsBorderBrush}" />
-    <Setter Property="Foreground" Value="{StaticResource DsTextMutedBrush}" />
-  </Style>
-
-  <Style Selector="Button.dsPrimary">
-    <Setter Property="Background" Value="{StaticResource DsAccentBrush}" />
-    <Setter Property="BorderBrush" Value="{StaticResource DsAccentBrush}" />
-  </Style>
-  <Style Selector="Button.dsPrimary /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Foreground" Value="{StaticResource DsOnAccentBrush}" />
-  </Style>
-  <Style Selector="Button.dsPrimary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{StaticResource DsAccentHoverBrush}" />
-    <Setter Property="BorderBrush" Value="{StaticResource DsAccentHoverBrush}" />
-    <Setter Property="Foreground" Value="{StaticResource DsOnAccentBrush}" />
-  </Style>
-  <Style Selector="Button.dsPrimary:pressed /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{StaticResource DsAccentPressedBrush}" />
-    <Setter Property="Foreground" Value="{StaticResource DsOnAccentBrush}" />
+  <Style Selector=".ds Button:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DsSurfaceSubtleBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DsBorderBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DsTextMutedBrush}" />
   </Style>
 
-  <Style Selector="Button.dsDanger">
-    <Setter Property="BorderBrush" Value="{StaticResource DsAccentSoftBorderBrush}" />
+  <Style Selector=".ds Button.dsPrimary">
+    <Setter Property="Background" Value="{DynamicResource DsAccentBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DsAccentBrush}" />
   </Style>
-  <Style Selector="Button.dsDanger /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Foreground" Value="{StaticResource DsAccentPressedBrush}" />
+  <Style Selector=".ds Button.dsPrimary /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource DsOnAccentBrush}" />
   </Style>
-  <Style Selector="Button.dsDanger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{StaticResource DsAccentSoftBrush}" />
-    <Setter Property="BorderBrush" Value="{StaticResource DsAccentSoftBorderBrush}" />
-    <Setter Property="Foreground" Value="{StaticResource DsAccentPressedBrush}" />
+  <Style Selector=".ds Button.dsPrimary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DsAccentHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DsAccentHoverBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DsOnAccentBrush}" />
   </Style>
-  <Style Selector="Button.dsDanger Path.dsIcon">
-    <Setter Property="Stroke" Value="{StaticResource DsAccentPressedBrush}" />
+  <Style Selector=".ds Button.dsPrimary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DsAccentPressedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DsOnAccentBrush}" />
   </Style>
 
-  <Style Selector="Button.dsGhost">
+  <Style Selector=".ds Button.dsDanger">
+    <Setter Property="BorderBrush" Value="{DynamicResource DsAccentSoftBorderBrush}" />
+  </Style>
+  <Style Selector=".ds Button.dsDanger /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource DsAccentPressedBrush}" />
+  </Style>
+  <Style Selector=".ds Button.dsDanger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DsAccentSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DsAccentSoftBorderBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DsAccentPressedBrush}" />
+  </Style>
+  <Style Selector=".ds Button.dsDanger Path.dsIcon">
+    <Setter Property="Stroke" Value="{DynamicResource DsAccentPressedBrush}" />
+  </Style>
+
+  <Style Selector=".ds Button.dsGhost">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
   </Style>
-  <Style Selector="Button.dsGhost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{StaticResource DsSurfaceMutedBrush}" />
+  <Style Selector=".ds Button.dsGhost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DsSurfaceMutedBrush}" />
     <Setter Property="BorderBrush" Value="Transparent" />
   </Style>
 
-  <Style Selector="Button.dsIcon">
+  <Style Selector=".ds Button.dsIcon">
     <Setter Property="Width" Value="34" />
     <Setter Property="Height" Value="34" />
     <Setter Property="MinHeight" Value="34" />
@@ -184,107 +185,151 @@
     <Setter Property="HorizontalContentAlignment" Value="Center" />
   </Style>
 
-  <Style Selector="Button.dsChip">
-    <Setter Property="CornerRadius" Value="{StaticResource DsRadiusPill}" />
+  <Style Selector=".ds Button.dsChip">
+    <Setter Property="CornerRadius" Value="{DynamicResource DsRadiusPill}" />
     <Setter Property="Padding" Value="9,4" />
     <Setter Property="MinHeight" Value="30" />
-    <Setter Property="BorderBrush" Value="{StaticResource DsBorderBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DsBorderBrush}" />
   </Style>
-  <Style Selector="Button.dsChip.selected">
-    <Setter Property="Background" Value="{StaticResource DsAccentSoftBrush}" />
-    <Setter Property="BorderBrush" Value="{StaticResource DsAccentBrush}" />
+  <Style Selector=".ds Button.dsChip.selected">
+    <Setter Property="Background" Value="{DynamicResource DsAccentSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DsAccentBrush}" />
   </Style>
-  <Style Selector="Button.dsChip.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{StaticResource DsAccentSoftBrush}" />
-    <Setter Property="BorderBrush" Value="{StaticResource DsAccentHoverBrush}" />
+  <Style Selector=".ds Button.dsChip.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DsAccentSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DsAccentHoverBrush}" />
   </Style>
 
   <!-- Text input -->
-  <Style Selector="TextBox">
-    <Setter Property="Background" Value="{StaticResource DsSurfaceBrush}" />
-    <Setter Property="Foreground" Value="{StaticResource DsTextBrush}" />
-    <Setter Property="BorderBrush" Value="{StaticResource DsBorderStrongBrush}" />
+  <Style Selector=".ds TextBox">
+    <Setter Property="Background" Value="{DynamicResource DsSurfaceBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DsTextBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DsBorderStrongBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="{StaticResource DsRadius}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource DsRadius}" />
     <Setter Property="MinHeight" Value="36" />
-    <Setter Property="FontSize" Value="{StaticResource DsFontBody}" />
+    <Setter Property="FontSize" Value="{DynamicResource DsFontBody}" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
-  <Style Selector="TextBox /template/ Border#PART_BorderElement">
-    <Setter Property="Background" Value="{StaticResource DsSurfaceBrush}" />
+  <Style Selector=".ds TextBox /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource DsSurfaceBrush}" />
   </Style>
-  <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement">
-    <Setter Property="Background" Value="{StaticResource DsSurfaceBrush}" />
-    <Setter Property="BorderBrush" Value="{StaticResource DsTextMutedBrush}" />
+  <Style Selector=".ds TextBox:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource DsSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DsTextMutedBrush}" />
   </Style>
-  <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
-    <Setter Property="Background" Value="{StaticResource DsSurfaceBrush}" />
-    <Setter Property="BorderBrush" Value="{StaticResource DsAccentBrush}" />
+  <Style Selector=".ds TextBox:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource DsSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DsAccentBrush}" />
     <Setter Property="BorderThickness" Value="1.5" />
   </Style>
-  <Style Selector="TextBox /template/ TextBlock#PART_Watermark">
-    <Setter Property="Foreground" Value="{StaticResource DsTextMutedBrush}" />
+  <Style Selector=".ds TextBox /template/ TextBlock#PART_Watermark">
+    <Setter Property="Foreground" Value="{DynamicResource DsTextMutedBrush}" />
   </Style>
-  <Style Selector="TextBox:focus /template/ TextBlock#PART_Watermark">
-    <Setter Property="Foreground" Value="{StaticResource DsTextMutedBrush}" />
+  <Style Selector=".ds TextBox:focus /template/ TextBlock#PART_Watermark">
+    <Setter Property="Foreground" Value="{DynamicResource DsTextMutedBrush}" />
   </Style>
 
   <!-- ComboBox -->
-  <Style Selector="ComboBox">
-    <Setter Property="Background" Value="{StaticResource DsSurfaceBrush}" />
-    <Setter Property="Foreground" Value="{StaticResource DsTextBrush}" />
-    <Setter Property="BorderBrush" Value="{StaticResource DsBorderStrongBrush}" />
+  <Style Selector=".ds ComboBox">
+    <Setter Property="Background" Value="{DynamicResource DsSurfaceBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DsTextBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DsBorderStrongBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="{StaticResource DsRadius}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource DsRadius}" />
     <Setter Property="MinHeight" Value="34" />
     <Setter Property="Margin" Value="0" />
-    <Setter Property="FontSize" Value="{StaticResource DsFontBody}" />
+    <Setter Property="FontSize" Value="{DynamicResource DsFontBody}" />
     <Setter Property="FontWeight" Value="Medium" />
   </Style>
-  <Style Selector="ComboBox:pointerover /template/ Border#Background">
-    <Setter Property="Background" Value="{StaticResource DsSurfaceSubtleBrush}" />
-    <Setter Property="BorderBrush" Value="{StaticResource DsBorderStrongBrush}" />
+  <Style Selector=".ds ComboBox:pointerover /template/ Border#Background">
+    <Setter Property="Background" Value="{DynamicResource DsSurfaceSubtleBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DsBorderStrongBrush}" />
   </Style>
-  <Style Selector="ComboBox /template/ ContentControl#ContentPresenter">
-    <Setter Property="Foreground" Value="{StaticResource DsTextBrush}" />
+  <Style Selector=".ds ComboBox /template/ ContentControl#ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource DsTextBrush}" />
+  </Style>
+  <Style Selector=".ds ComboBox /template/ ContentControl#ContentPresenter TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource DsTextBrush}" />
   </Style>
 
   <!-- CheckBox -->
-  <Style Selector="CheckBox">
+  <Style Selector=".ds CheckBox">
     <Setter Property="Margin" Value="0" />
-    <Setter Property="Foreground" Value="{StaticResource DsTextBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DsTextBrush}" />
   </Style>
 
   <!-- Lists -->
-  <Style Selector="TreeView">
+  <Style Selector=".ds TreeView">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Padding" Value="0" />
   </Style>
-  <Style Selector="TreeViewItem">
-    <Setter Property="Foreground" Value="{StaticResource DsTextBrush}" />
+  <Style Selector=".ds TreeViewItem">
+    <Setter Property="Foreground" Value="{DynamicResource DsTextBrush}" />
     <Setter Property="Padding" Value="2" />
   </Style>
-  <Style Selector="TreeViewItem /template/ Border#PART_LayoutRoot">
-    <Setter Property="CornerRadius" Value="{StaticResource DsRadius}" />
+  <Style Selector=".ds TreeViewItem /template/ Border#PART_LayoutRoot">
+    <Setter Property="CornerRadius" Value="{DynamicResource DsRadius}" />
     <Setter Property="Margin" Value="0,1" />
   </Style>
-  <Style Selector="TreeViewItem /template/ Border#PART_LayoutRoot:pointerover">
-    <Setter Property="Background" Value="{StaticResource DsSurfaceSubtleBrush}" />
+  <Style Selector=".ds TreeViewItem /template/ Border#PART_LayoutRoot:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DsSurfaceSubtleBrush}" />
   </Style>
-  <Style Selector="TreeViewItem:selected /template/ Border#PART_LayoutRoot">
-    <Setter Property="Background" Value="{StaticResource DsAccentSoftBrush}" />
+  <Style Selector=".ds TreeViewItem:selected /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{DynamicResource DsAccentSoftBrush}" />
   </Style>
-  <Style Selector="TreeViewItem:selected /template/ Border#PART_LayoutRoot:pointerover">
-    <Setter Property="Background" Value="{StaticResource DsAccentSoftBrush}" />
+  <Style Selector=".ds TreeViewItem:selected /template/ Border#PART_LayoutRoot:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DsAccentSoftBrush}" />
   </Style>
-  <Style Selector="TreeViewItem:selected TextBlock">
-    <Setter Property="Foreground" Value="{StaticResource DsTextBrush}" />
+  <Style Selector=".ds TreeViewItem:selected TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource DsTextBrush}" />
   </Style>
-  <Style Selector="TreeViewItem:selected TextBlock.dsCaption">
-    <Setter Property="Foreground" Value="{StaticResource DsTextSecondaryBrush}" />
+  <Style Selector=".ds TreeViewItem:selected TextBlock.dsCaption">
+    <Setter Property="Foreground" Value="{DynamicResource DsTextSecondaryBrush}" />
   </Style>
-  <Style Selector="TreeViewItem TextBlock.dsCaption">
-    <Setter Property="Foreground" Value="{StaticResource DsTextMutedBrush}" />
+  <Style Selector=".ds TreeViewItem TextBlock.dsCaption">
+    <Setter Property="Foreground" Value="{DynamicResource DsTextMutedBrush}" />
+  </Style>
+
+  <!-- Dropdowns -->
+  <Style Selector=".ds ComboBox /template/ Border#PopupBorder">
+    <Setter Property="Background" Value="{DynamicResource DsSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DsBorderBrush}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource DsRadius}" />
+  </Style>
+  <Style Selector=".ds ComboBoxItem">
+    <Setter Property="Background" Value="{DynamicResource DsSurfaceBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DsTextBrush}" />
+  </Style>
+  <Style Selector=".ds ComboBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource DsTextBrush}" />
+  </Style>
+  <Style Selector=".ds ComboBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DsSurfaceMutedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DsTextBrush}" />
+  </Style>
+  <Style Selector=".ds ComboBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DsAccentSoftBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DsTextBrush}" />
+  </Style>
+  <Style Selector=".ds ComboBox:pointerover /template/ ContentControl#ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource DsTextBrush}" />
+  </Style>
+  <Style Selector=".ds ComboBox /template/ PathIcon#DropDownGlyph">
+    <Setter Property="Foreground" Value="{DynamicResource DsTextSecondaryBrush}" />
+  </Style>
+  <Style Selector=".ds TextBox">
+    <Setter Property="CaretBrush" Value="{DynamicResource DsTextBrush}" />
+    <Setter Property="SelectionBrush" Value="{DynamicResource DsAccentSoftBorderBrush}" />
+  </Style>
+  <Style Selector=".ds TextBox:pointerover, .ds TextBox:focus">
+    <Setter Property="Foreground" Value="{DynamicResource DsTextBrush}" />
+  </Style>
+  <Style Selector=".ds CheckBox /template/ ContentPresenter#ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource DsTextBrush}" />
+  </Style>
+  <Style Selector=".ds Border.dsPage">
+    <Setter Property="Background" Value="{DynamicResource DsPageBrush}" />
   </Style>
 </Styles>

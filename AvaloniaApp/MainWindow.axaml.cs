@@ -28,6 +28,7 @@ public sealed partial class MainWindow : Window
     private const string SavedMovePlaceholderTag = "__move_placeholder";
 
     private readonly ProjectPaths _paths = new();
+    private readonly AppThemeService _themeService = new();
     private readonly JsonStore _store;
     private readonly DataMigrationService _dataMigrationService;
     private readonly LevelApiClient _apiClient = new();
@@ -105,11 +106,13 @@ public sealed partial class MainWindow : Window
         ProfileLevelsListBox.ItemsSource = _profileLevels;
         SavedLevelsTreeView.ItemsSource = _savedNodes;
         SavedStyleFilterBar.FilterChanged += (_, _) => ApplySavedFilter();
+        _themeService.Register(SavedThemeScope);
+        _themeService.Register(OverlayThemeScope);
         CemuLevelsItemsControl.ItemsSource = _cemuNodes;
         CemuReplaceResultsListBox.ItemsSource = _cemuReplaceResults;
         NotificationHistoryListBox.ItemsSource = _notifications;
-        ChangeNotesItemsControl.ItemsSource = _changeNotes;
-    }
+        ChangeNotesItemsControl.ItemsSource = _changeNotes;    }
+
 
     protected override async void OnOpened(EventArgs e)
     {
@@ -1622,7 +1625,7 @@ public sealed partial class MainWindow : Window
 
     private void SavedSourceComboBox_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (_suppressSavedSourceChange)
+        if (_suppressComboEvents)
         {
             return;
         }
@@ -1630,25 +1633,96 @@ public sealed partial class MainWindow : Window
         LoadSavedLevels();
     }
 
-    private bool _suppressSavedSourceChange;
+    private bool _suppressComboEvents;
 
     /// <summary>
     /// A ComboBox does not redraw its closed box when the selected item's text changes,
     /// so after a language switch the box stayed empty. Reselecting refreshes it.
     /// </summary>
-    private void RefreshSavedSourceSelectionBox()
+    private void RefreshComboBoxSelectionBox(ComboBox comboBox)
     {
-        var index = SavedSourceComboBox.SelectedIndex;
-        _suppressSavedSourceChange = true;
+        var index = comboBox.SelectedIndex;
+        _suppressComboEvents = true;
         try
         {
-            SavedSourceComboBox.SelectedIndex = -1;
-            SavedSourceComboBox.SelectedIndex = index < 0 ? 0 : index;
+            comboBox.SelectedIndex = -1;
+            comboBox.SelectedIndex = index < 0 ? 0 : index;
         }
         finally
         {
-            _suppressSavedSourceChange = false;
+            _suppressComboEvents = false;
         }
+    }
+
+    private void SavedPreviewFrame_OnTapped(object? sender, TappedEventArgs e)
+    {
+        if (e.Source is Control source &&
+            (source.FindAncestorOfType<Button>(includeSelf: true) != null ||
+             source.FindAncestorOfType<global::Avalonia.Controls.Primitives.ScrollBar>(includeSelf: true) != null))
+        {
+            return;
+        }
+
+        OpenSavedCourseViewer();
+        e.Handled = true;
+    }
+
+    private void ExpandSavedPreviewButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        OpenSavedCourseViewer();
+    }
+
+    private void OpenSavedCourseViewer()
+    {
+        if (_selectedPreviewLevel is not { } level || CourseViewerOverlay.IsOpen)
+        {
+            return;
+        }
+
+        OpenCourseViewerOverlay(level, SavedPreviewFrame, ResolveCourseFolder, _selectedPreviewFile, CoursePreviewCanvas.ShowHiddenBlocks);
+    }
+
+    /// <summary>Opens the zooming course viewer overlay for any tab; origin is the preview it grows out of.</summary>
+    private void OpenCourseViewerOverlay(
+        LevelInfo level,
+        Control origin,
+        Func<LevelInfo, string?> resolveFolder,
+        string startArea,
+        bool showHiddenBlocks)
+    {
+        var title = string.IsNullOrWhiteSpace(level.Name) ? level.LevelId.ToString() : level.Name;
+        if (level.LevelId > 0)
+        {
+            title = $"{title}  ·  {level.DisplayCode}";
+        }
+
+        CourseViewerOverlay.Open(
+            origin,
+            title,
+            HasUnderworld(level, resolveFolder),
+            startArea,
+            showHiddenBlocks,
+            areaFile =>
+            {
+                var folder = resolveFolder(level);
+                var courseData = folder == null ? "" : Path.Combine(folder, areaFile);
+                if (string.IsNullOrWhiteSpace(courseData) || !File.Exists(courseData))
+                {
+                    return (null, $"No {areaFile} found for this entry.");
+                }
+
+                try
+                {
+                    var preview = _courseParser.Read(courseData);
+                    var areaName = areaFile == CourseViewerOverlay.SubArea ? "Underworld" : "Overworld";
+                    return (preview, $"{areaName} - {preview.Summary}");
+                }
+                catch (Exception ex)
+                {
+                    return (null, $"Preview could not be loaded: {ex.Message}");
+                }
+            },
+            GetAreaSwitchText);
     }
 
     private async void SavedMovePackComboBox_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -2079,6 +2153,18 @@ public sealed partial class MainWindow : Window
         _store.SaveSettings(_settings);
     }
 
+    private void ThemeComboBox_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!IsInitialized || _isLoadingSettings || _suppressComboEvents)
+        {
+            return;
+        }
+
+        SaveSettingsFromUi();
+        _themeService.SetMode(_settings.Theme);
+        _store.SaveSettings(_settings);
+    }
+
     private void ReleaseChannelComboBox_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (!IsInitialized || _isLoadingSettings)
@@ -2470,11 +2556,14 @@ public sealed partial class MainWindow : Window
             ApiLinkTextBox.Text = _settings.ApiLink;
             SelectComboBoxItemByTag(LanguageComboBox, _settings.Language);
             SelectComboBoxItemByTag(ReleaseChannelComboBox, ReleaseChannel.Normalize(_settings.ReleaseChannel));
+            SelectComboBoxItemByTag(ThemeComboBox, AppThemeService.Normalize(_settings.Theme));
         }
         finally
         {
             _isLoadingSettings = false;
         }
+
+        _themeService.SetMode(_settings.Theme);
 
         LoadProfiles(cemuDirectory);
         ApplyDebugSettings();
@@ -2498,6 +2587,7 @@ public sealed partial class MainWindow : Window
         _settings.Language = (LanguageComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "en";
         _settings.ReleaseChannel =
             ReleaseChannel.Normalize((ReleaseChannelComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString());
+        _settings.Theme = AppThemeService.Normalize((ThemeComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString());
     }
 
     private void SaveDebugSettingsFromUi()
@@ -2561,7 +2651,23 @@ public sealed partial class MainWindow : Window
             };
         }
 
-        RefreshSavedSourceSelectionBox();
+        RefreshComboBoxSelectionBox(SavedSourceComboBox);
+        ThemeLabel.Text = T("Appearance");
+        foreach (var item in ThemeComboBox.Items.OfType<ComboBoxItem>())
+        {
+            item.Content = item.Tag?.ToString() switch
+            {
+                AppThemeService.Light => T("ThemeLight"),
+                AppThemeService.Dark => T("ThemeDark"),
+                _ => T("ThemeSystem")
+            };
+        }
+
+        RefreshComboBoxSelectionBox(ThemeComboBox);
+        CourseViewerOverlay.RevealHiddenBlocksText = T("RevealHiddenBlocks");
+        CourseViewerOverlay.HideHiddenBlocksText = T("HideHiddenBlocks");
+        CourseViewerOverlay.CloseText = T("Close");
+        ToolTip.SetTip(ExpandSavedPreviewButton, T("OpenLargeViewer"));
         CourseStyleNames.UseGerman =string.Equals(_settings.Language, "de", StringComparison.OrdinalIgnoreCase);
         SavedSearchTextBox.Watermark = T("FilterSavedCourses");
         SavedStyleFilterLabel.Text = T("StyleFilter");
@@ -4556,6 +4662,11 @@ public sealed partial class MainWindow : Window
         ["StyleFilter"] = "Style",
         ["ClearStyleFilter"] = "Show all styles",
         ["Clears"] = "Clears",
+        ["Appearance"] = "Appearance",
+        ["ThemeSystem"] = "Like Windows",
+        ["ThemeLight"] = "Light",
+        ["ThemeDark"] = "Dark",
+        ["OpenLargeViewer"] = "Open large viewer",
         ["Attempts"] = "Attempts",
         ["Stars"] = "Stars",
         ["Downloads"] = "Downloads",
@@ -4711,6 +4822,11 @@ public sealed partial class MainWindow : Window
         ["StyleFilter"] = "Stil",
         ["ClearStyleFilter"] = "Alle Stile anzeigen",
         ["Clears"] = "Geschafft",
+        ["Appearance"] = "Darstellung",
+        ["ThemeSystem"] = "Wie Windows",
+        ["ThemeLight"] = "Hell",
+        ["ThemeDark"] = "Dunkel",
+        ["OpenLargeViewer"] = "Grosse Ansicht oeffnen",
         ["Attempts"] = "Versuche",
         ["Stars"] = "Sterne",
         ["Downloads"] = "Downloads",

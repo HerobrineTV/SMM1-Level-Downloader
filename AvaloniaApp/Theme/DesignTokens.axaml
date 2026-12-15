@@ -1,51 +1,64 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <!--
-    Design tokens of the new app look: colors, radii, spacing, type sizes and icons.
-    Change a value here and every screen that uses the design system follows.
+    Design tokens of the new app look: colors (light + dark), radii, spacing, type sizes and icons.
+    Colors live in ThemeDictionaries, so a ThemeVariantScope (or the Application) set to Light or Dark
+    switches every element that uses the design system. Always reference them with DynamicResource.
   -->
-
-  <!-- Colors -->
-  <Color x:Key="DsSurfaceColor">#FFFFFF</Color>
-  <Color x:Key="DsSurfaceSubtleColor">#F7F8FA</Color>
-  <Color x:Key="DsSurfaceMutedColor">#EFF1F4</Color>
-  <Color x:Key="DsBorderColor">#E4E7EC</Color>
-  <Color x:Key="DsBorderStrongColor">#CFD4DC</Color>
-  <Color x:Key="DsTextColor">#101828</Color>
-  <Color x:Key="DsTextSecondaryColor">#475467</Color>
-  <Color x:Key="DsTextMutedColor">#7A8494</Color>
-  <Color x:Key="DsAccentColor">#E5483B</Color>
-  <Color x:Key="DsAccentHoverColor">#D33B2F</Color>
-  <Color x:Key="DsAccentPressedColor">#B93126</Color>
-  <Color x:Key="DsAccentSoftColor">#FDEEEC</Color>
-  <Color x:Key="DsAccentSoftBorderColor">#F5BDB6</Color>
-  <Color x:Key="DsFolderColor">#F4A51C</Color>
-  <Color x:Key="DsFolderSoftColor">#FEF4DF</Color>
-
-  <SolidColorBrush x:Key="DsSurfaceBrush" Color="{StaticResource DsSurfaceColor}" />
-  <SolidColorBrush x:Key="DsCardBrush" Color="#F7FFFFFF" />
-  <SolidColorBrush x:Key="DsSurfaceSubtleBrush" Color="{StaticResource DsSurfaceSubtleColor}" />
-  <SolidColorBrush x:Key="DsSurfaceMutedBrush" Color="{StaticResource DsSurfaceMutedColor}" />
-  <SolidColorBrush x:Key="DsBorderBrush" Color="{StaticResource DsBorderColor}" />
-  <SolidColorBrush x:Key="DsBorderStrongBrush" Color="{StaticResource DsBorderStrongColor}" />
-  <SolidColorBrush x:Key="DsTextBrush" Color="{StaticResource DsTextColor}" />
-  <SolidColorBrush x:Key="DsTextSecondaryBrush" Color="{StaticResource DsTextSecondaryColor}" />
-  <SolidColorBrush x:Key="DsTextMutedBrush" Color="{StaticResource DsTextMutedColor}" />
-  <SolidColorBrush x:Key="DsAccentBrush" Color="{StaticResource DsAccentColor}" />
-  <SolidColorBrush x:Key="DsAccentHoverBrush" Color="{StaticResource DsAccentHoverColor}" />
-  <SolidColorBrush x:Key="DsAccentPressedBrush" Color="{StaticResource DsAccentPressedColor}" />
-  <SolidColorBrush x:Key="DsAccentSoftBrush" Color="{StaticResource DsAccentSoftColor}" />
-  <SolidColorBrush x:Key="DsAccentSoftBorderBrush" Color="{StaticResource DsAccentSoftBorderColor}" />
-  <SolidColorBrush x:Key="DsFolderBrush" Color="{StaticResource DsFolderColor}" />
-  <SolidColorBrush x:Key="DsFolderSoftBrush" Color="{StaticResource DsFolderSoftColor}" />
-  <SolidColorBrush x:Key="DsOnAccentBrush" Color="#FFFFFF" />
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="DsPageBrush" Color="Transparent" />
+      <SolidColorBrush x:Key="DsSurfaceBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="DsCardBrush" Color="#F7FFFFFF" />
+      <SolidColorBrush x:Key="DsSurfaceSubtleBrush" Color="#F7F8FA" />
+      <SolidColorBrush x:Key="DsSurfaceMutedBrush" Color="#EFF1F4" />
+      <SolidColorBrush x:Key="DsBorderBrush" Color="#E4E7EC" />
+      <SolidColorBrush x:Key="DsBorderStrongBrush" Color="#CFD4DC" />
+      <SolidColorBrush x:Key="DsTextBrush" Color="#101828" />
+      <SolidColorBrush x:Key="DsTextSecondaryBrush" Color="#475467" />
+      <SolidColorBrush x:Key="DsTextMutedBrush" Color="#7A8494" />
+      <SolidColorBrush x:Key="DsAccentBrush" Color="#E5483B" />
+      <SolidColorBrush x:Key="DsAccentHoverBrush" Color="#D33B2F" />
+      <SolidColorBrush x:Key="DsAccentPressedBrush" Color="#B93126" />
+      <SolidColorBrush x:Key="DsAccentSoftBrush" Color="#FDEEEC" />
+      <SolidColorBrush x:Key="DsAccentSoftBorderBrush" Color="#F5BDB6" />
+      <SolidColorBrush x:Key="DsFolderBrush" Color="#F4A51C" />
+      <SolidColorBrush x:Key="DsFolderSoftBrush" Color="#FEF4DF" />
+      <SolidColorBrush x:Key="DsOnAccentBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="DsScrimBrush" Color="#8C101828" />
+      <BoxShadows x:Key="DsShadow">0 1 2 0 #14101828, 0 6 18 0 #12101828</BoxShadows>
+      <BoxShadows x:Key="DsShadowLarge">0 24 64 0 #40101828</BoxShadows>
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="DsPageBrush" Color="#C80E1015" />
+      <SolidColorBrush x:Key="DsSurfaceBrush" Color="#1C1F26" />
+      <SolidColorBrush x:Key="DsCardBrush" Color="#F51A1D24" />
+      <SolidColorBrush x:Key="DsSurfaceSubtleBrush" Color="#232731" />
+      <SolidColorBrush x:Key="DsSurfaceMutedBrush" Color="#2C313C" />
+      <SolidColorBrush x:Key="DsBorderBrush" Color="#323844" />
+      <SolidColorBrush x:Key="DsBorderStrongBrush" Color="#444B59" />
+      <SolidColorBrush x:Key="DsTextBrush" Color="#F2F4F7" />
+      <SolidColorBrush x:Key="DsTextSecondaryBrush" Color="#C3C9D3" />
+      <SolidColorBrush x:Key="DsTextMutedBrush" Color="#8C95A4" />
+      <SolidColorBrush x:Key="DsAccentBrush" Color="#F0594B" />
+      <SolidColorBrush x:Key="DsAccentHoverBrush" Color="#F46E62" />
+      <SolidColorBrush x:Key="DsAccentPressedBrush" Color="#FF8A7F" />
+      <SolidColorBrush x:Key="DsAccentSoftBrush" Color="#3B2423" />
+      <SolidColorBrush x:Key="DsAccentSoftBorderBrush" Color="#6E352F" />
+      <SolidColorBrush x:Key="DsFolderBrush" Color="#F5B13D" />
+      <SolidColorBrush x:Key="DsFolderSoftBrush" Color="#3A3122" />
+      <SolidColorBrush x:Key="DsOnAccentBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="DsScrimBrush" Color="#B3000000" />
+      <BoxShadows x:Key="DsShadow">0 1 2 0 #40000000, 0 8 24 0 #33000000</BoxShadows>
+      <BoxShadows x:Key="DsShadowLarge">0 24 64 0 #80000000</BoxShadows>
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
 
   <!-- Shape -->
   <CornerRadius x:Key="DsRadiusSmall">6</CornerRadius>
   <CornerRadius x:Key="DsRadius">8</CornerRadius>
   <CornerRadius x:Key="DsRadiusLarge">14</CornerRadius>
   <CornerRadius x:Key="DsRadiusPill">999</CornerRadius>
-  <BoxShadows x:Key="DsShadow">0 1 2 0 #14101828, 0 6 18 0 #12101828</BoxShadows>
 
   <!-- Spacing -->
   <Thickness x:Key="DsCardPadding">20,18</Thickness>
@@ -64,7 +77,8 @@
   <StreamGeometry x:Key="DsIconFolder">M3 7 A2 2 0 0 1 5 5 L9.5 5 L11.5 7 L19 7 A2 2 0 0 1 21 9 L21 17 A2 2 0 0 1 19 19 L5 19 A2 2 0 0 1 3 17 Z</StreamGeometry>
   <StreamGeometry x:Key="DsIconSearch">M10.5 4 A6.5 6.5 0 1 1 10.49 4 Z M15.5 15.5 L20 20</StreamGeometry>
   <StreamGeometry x:Key="DsIconTrash">M4 7 L20 7 M9 7 L9 4.5 L15 4.5 L15 7 M6.5 7 L7.5 20 L16.5 20 L17.5 7 M10 11 L10 16 M14 11 L14 16</StreamGeometry>
-  <StreamGeometry x:Key="DsIconChecklist">M4 6 L6 8 L9.5 4.5 M4 15 L6 17 L9.5 13.5 M12.5 6.5 L20 6.5 M12.5 15.5 L20 15.5</StreamGeometry>
+  <StreamGeometry x:Key="DsIconClose">M6 6 L18 18 M18 6 L6 18</StreamGeometry>
+  <StreamGeometry x:Key="DsIconExpand">M14 4 L20 4 L20 10 M20 4 L13 11 M10 20 L4 20 L4 14 M4 20 L11 13</StreamGeometry>
   <StreamGeometry x:Key="DsIconStar">M12 3.5 L14.6 9 L20.5 9.6 L16 13.6 L17.3 19.5 L12 16.5 L6.7 19.5 L8 13.6 L3.5 9.6 L9.4 9 Z</StreamGeometry>
   <StreamGeometry x:Key="DsIconPlay">M7 4.5 L19 12 L7 19.5 Z</StreamGeometry>
   <StreamGeometry x:Key="DsIconFlag">M6 21 L6 4 M6 4.5 L18 4.5 L15 8.5 L18 12.5 L6 12.5</StreamGeometry>

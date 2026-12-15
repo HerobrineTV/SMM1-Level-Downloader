@@ -40,6 +40,9 @@ public sealed class AppSettings
     [JsonPropertyName("hidePrereleaseWarning")]
     public bool HidePrereleaseWarning { get; set; }
 
+    [JsonPropertyName("theme")]
+    public string Theme { get; set; } = "system";
+
     [JsonPropertyName("releaseChannel")]
     public string ReleaseChannel { get; set; } = "stable";
 

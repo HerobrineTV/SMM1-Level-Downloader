@@ -3,19 +3,19 @@
              x:Class="SMMDownloader.Avalonia.Controls.CourseStatChips">
   <!--
     Compact course stats for list rows: course ID pill, then clear rate, attempts, stars, downloads
-    as small icon + number pairs. DataContext: a LevelInfo.
+    as small icon + number pairs. DataContext: a LevelInfo. Colors come from the design system tokens (Theme/DesignTokens.axaml).
   -->
   <UserControl.Styles>
     <Style Selector="TextBlock.stat">
       <Setter Property="FontSize" Value="12" />
-      <Setter Property="Foreground" Value="#475467" />
+      <Setter Property="Foreground" Value="{DynamicResource DsTextSecondaryBrush}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="Path.statIcon">
       <Setter Property="Width" Value="12" />
       <Setter Property="Height" Value="12" />
       <Setter Property="Stretch" Value="Uniform" />
-      <Setter Property="Stroke" Value="#7A8494" />
+      <Setter Property="Stroke" Value="{DynamicResource DsTextMutedBrush}" />
       <Setter Property="StrokeThickness" Value="2" />
       <Setter Property="StrokeLineCap" Value="Round" />
       <Setter Property="StrokeJoin" Value="Round" />
@@ -28,8 +28,8 @@
     </Style>
   </UserControl.Styles>
   <StackPanel Spacing="5" HorizontalAlignment="Right">
-    <Border Background="#EFF1F4" CornerRadius="999" Padding="8,2" HorizontalAlignment="Right" ToolTip.Tip="Course ID">
-      <TextBlock Text="{Binding DisplayCode}" FontSize="11" FontFamily="Consolas, Menlo, monospace" Foreground="#475467" />
+    <Border Background="{DynamicResource DsSurfaceMutedBrush}" CornerRadius="999" Padding="8,2" HorizontalAlignment="Right" ToolTip.Tip="Course ID">
+      <TextBlock Text="{Binding DisplayCode}" FontSize="11" FontFamily="Consolas, Menlo, monospace" Foreground="{DynamicResource DsTextSecondaryBrush}" />
     </Border>
     <WrapPanel HorizontalAlignment="Right">
       <StackPanel Classes="statItem" ToolTip.Tip="Clear rate">

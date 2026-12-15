@@ -1,0 +1,53 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:SMMDownloader.Avalonia.Controls"
+             x:Class="SMMDownloader.Avalonia.Controls.CourseViewerOverlay"
+             IsVisible="False"
+             Focusable="True">
+  <!--
+    Full-window course viewer. Open() zooms it out of the clicked preview; click outside,
+    the close button or Esc zooms it back. Reusable from any tab (Saved, Download, CEMU).
+  -->
+  <UserControl.Styles>
+    <StyleInclude Source="avares://SMMDownloader.Avalonia/Theme/DesignSystem.axaml" />
+  </UserControl.Styles>
+  <Grid>
+    <Border x:Name="Scrim"
+            Background="{DynamicResource DsScrimBrush}"
+            Opacity="0"
+            PointerPressed="Scrim_OnPointerPressed" />
+    <Border x:Name="Card"
+            Classes="dsCard"
+            Margin="40,32"
+            Padding="18,16"
+            Background="{DynamicResource DsSurfaceBrush}"
+            BoxShadow="{DynamicResource DsShadowLarge}"
+            RenderTransformOrigin="0,0">
+      <Grid RowDefinitions="Auto,*" RowSpacing="14">
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+          <StackPanel VerticalAlignment="Center" Spacing="2">
+            <TextBlock x:Name="TitleText" Classes="dsHeading" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="InfoText" Classes="dsCaption" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <Button x:Name="AreaButton" Grid.Column="1" VerticalAlignment="Center" Click="AreaButton_OnClick" />
+          <Button x:Name="HiddenBlocksButton" Grid.Column="2" VerticalAlignment="Center" Click="HiddenBlocksButton_OnClick" />
+          <Button x:Name="CloseButton" Grid.Column="3" Classes="dsIcon dsGhost" VerticalAlignment="Center" Click="CloseButton_OnClick">
+            <Path Classes="dsIcon" Data="{DynamicResource DsIconClose}" />
+          </Button>
+        </Grid>
+        <Border Grid.Row="1"
+                Background="{DynamicResource DsSurfaceSubtleBrush}"
+                BorderBrush="{DynamicResource DsBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="10"
+                ClipToBounds="True">
+          <ScrollViewer x:Name="ViewerScroll"
+                        HorizontalScrollBarVisibility="Auto"
+                        VerticalScrollBarVisibility="Auto">
+            <controls:CoursePreviewControl x:Name="Viewer" VerticalAlignment="Center" />
+          </ScrollViewer>
+        </Border>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>
