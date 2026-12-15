@@ -78,6 +78,18 @@ public sealed class LevelApiClient
         return await response.Content.ReadFromJsonAsync<List<LevelInfo>>(cancellationToken) ?? [];
     }
 
+    /// <summary>Looks a level up in the full level index by its id (works for levels nobody downloaded yet).</summary>
+    public async Task<LevelInfo?> FindLevelByIdAsync(AppSettings settings, long levelId, CancellationToken cancellationToken)
+    {
+        var lookupSettings = new AppSettings
+        {
+            ApiLink = settings.ApiLink,
+            SearchParams = new SearchParams { LevelID = true, SearchExact = true }
+        };
+        var results = await SearchAsync(lookupSettings, levelId.ToString(System.Globalization.CultureInfo.InvariantCulture), 1, cancellationToken);
+        return results.FirstOrDefault(level => level.LevelId == levelId);
+    }
+
     public async Task<LevelInfo?> GetLevelAsync(
         AppSettings settings,
         long levelId,

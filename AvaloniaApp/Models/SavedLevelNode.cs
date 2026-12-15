@@ -21,6 +21,7 @@ public sealed class SavedLevelNode : INotifyPropertyChanged
     public string ShortInfo { get; init; } = "";
     public string SlotText { get; init; } = "";
     public bool HasCode => Level?.LevelId > 0;
+    public bool IsOwnCourse => !HasCode && !HasCreator;
     public Bitmap? Thumbnail { get; init; }
     public bool HasThumbnail => Thumbnail != null;
     public bool NoThumbnail => Thumbnail == null;
@@ -34,6 +35,39 @@ public sealed class SavedLevelNode : INotifyPropertyChanged
     public string? PackName { get; init; }
     public string? PackFolder { get; init; }
     public CourseStyleInfo StyleInfo { get; init; } = CourseStyleInfo.Unknown;
+
+    private string _creatorText = "";
+    private IImage? _creatorMiiImage;
+
+    /// <summary>Creator shown on CEMU cards: NNID from the API/saved data, else the Mii name from the course file.</summary>
+    public string CreatorText
+    {
+        get => _creatorText;
+        set
+        {
+            if (_creatorText == value)
+            {
+                return;
+            }
+
+            _creatorText = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasCreator));
+            OnPropertyChanged(nameof(IsOwnCourse));
+        }
+    }
+
+    public bool HasCreator => !string.IsNullOrWhiteSpace(_creatorText);
+
+    public IImage? CreatorMiiImage
+    {
+        get => _creatorMiiImage;
+        set
+        {
+            _creatorMiiImage = value;
+            OnPropertyChanged();
+        }
+    }
 
     public bool IsSelected
     {

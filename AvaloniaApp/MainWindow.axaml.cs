@@ -44,6 +44,8 @@ public sealed partial class MainWindow : Window
     private readonly LoadMoreSearchResultsItem _loadMoreSearchResultsItem = new();
     private readonly ObservableCollection<LevelInfo> _profileLevels = [];
     private readonly ObservableCollection<LevelInfo> _profileWorldRecordLevels = [];
+    private readonly Dictionary<long, LevelInfo?> _cemuApiLevelCache = [];
+    private CancellationTokenSource? _cemuDetailsCts;
     private string? _profileWorldRecordsLoadedFor;
     private bool _profileShowingWorldRecords;
     private readonly ObservableCollection<SavedLevelNode> _savedNodes = [];
@@ -2838,6 +2840,7 @@ public sealed partial class MainWindow : Window
 
         UpdateCemuTabEmptyState(cemuDirectory);
         ResetCemuSelectedLevelDetails();
+        _ = LoadCemuCardDetailsAsync(_cemuNodes.ToList());
         Dispatcher.UIThread.Post(UpdateCemuCardWidth, DispatcherPriority.Background);
         SetStatus(_cemuNodes.Count == 0 ? T("CemuSaveNotFound") : $"Loaded {_cemuNodes.Count} CEMU level(s).");
     }
@@ -2875,11 +2878,100 @@ public sealed partial class MainWindow : Window
             Summary = level.Folder,
             ShortInfo = Path.GetFileName(level.Folder) ?? level.Folder,
             SlotText = FormatCemuSlot(level.Folder),
+            CreatorText = level.Creator,
             Thumbnail = _thumbnailLoader.LoadMainCourseThumbnail(level.Folder),
             StyleInfo = CourseStyleReader.ReadFromFolder(level.Folder),
             RowMargin = new Thickness(0, 5, 0, 5),
             Level = level
         };
+    }
+
+    /// <summary>
+    /// Fills the CEMU cards in the background: the creator Mii face from the course file, and for
+    /// downloaded courses that aren't in the saved data yet, creator NNID and stats from the API by level id.
+    /// </summary>
+    private async Task LoadCemuCardDetailsAsync(IReadOnlyList<SavedLevelNode> nodes)
+    {
+        _cemuDetailsCts?.Cancel();
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeCts.Token);
+        _cemuDetailsCts = cts;
+        var token = cts.Token;
+        try
+        {
+            foreach (var node in nodes)
+            {
+                if (node.Level is not { } level)
+                {
+                    continue;
+                }
+
+                if (!string.IsNullOrWhiteSpace(level.CreatorMiiData))
+                {
+                    node.CreatorMiiImage = await _miiImageLoader.LoadAsync(level.CreatorMiiData, token);
+                }
+
+                // Url is only set when the level came from saved metadata or the API already.
+                if (level.LevelId <= 0 || !string.IsNullOrWhiteSpace(level.Url) || level.Creator == "Nintendo")
+                {
+                    continue;
+                }
+
+                if (!_cemuApiLevelCache.TryGetValue(level.LevelId, out var apiLevel))
+                {
+                    try
+                    {
+                        apiLevel = await _apiClient.FindLevelByIdAsync(_settings, level.LevelId, token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch
+                    {
+                        apiLevel = null;
+                    }
+
+                    _cemuApiLevelCache[level.LevelId] = apiLevel;
+                }
+
+                if (apiLevel == null)
+                {
+                    continue;
+                }
+
+                ApplyApiMetadata(level, apiLevel);
+                if (!string.IsNullOrWhiteSpace(apiLevel.Creator))
+                {
+                    node.CreatorText = apiLevel.Creator;
+                }
+
+                if (node.CreatorMiiImage == null && !string.IsNullOrWhiteSpace(apiLevel.CreatorMiiData))
+                {
+                    node.CreatorMiiImage = await _miiImageLoader.LoadAsync(apiLevel.CreatorMiiData, token);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private static void ApplyApiMetadata(LevelInfo target, LevelInfo source)
+    {
+        target.Url = source.Url;
+        target.Creator = string.IsNullOrWhiteSpace(source.Creator) ? target.Creator : source.Creator;
+        target.CreatorMiiData ??= source.CreatorMiiData;
+        target.CreatorId = source.CreatorId;
+        target.Clears = source.Clears;
+        target.Failures = source.Failures;
+        target.TotalAttempts = source.TotalAttempts;
+        target.ClearRate = source.ClearRate;
+        target.UploadTime = source.UploadTime;
+        target.WorldRecordMs = source.WorldRecordMs;
+        target.WorldRecordHolderNnid = source.WorldRecordHolderNnid;
+        target.WorldRecordBestTimePlayerMiiData = source.WorldRecordBestTimePlayerMiiData;
+        target.Stars = source.Stars;
+        target.Downloads = source.Downloads;
     }
 
     /// <summary>"course007" becomes "#08" (slots are shown 1-based, like in the game).</summary>

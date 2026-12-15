@@ -116,11 +116,14 @@ public sealed class CemuSaveService(ProjectPaths paths, SmmCourseParser coursePa
         {
         }
 
+        // Downloaded courses keep their level id and the creator's Mii in the file header.
+        var header = CourseHeaderReader.ReadFromFolder(directory);
         return new LevelInfo
         {
-            LevelId = TryReadLevelIdFromFolder(directory),
+            LevelId = header.LevelId > 0 ? header.LevelId : TryReadLevelIdFromFolder(directory),
             Name = levelName,
-            Creator = "CEMU",
+            Creator = header.IsOfficialCourse ? "Nintendo" : header.CreatorMiiName,
+            CreatorMiiData = header.CreatorMiiData,
             Folder = directory
         };
     }

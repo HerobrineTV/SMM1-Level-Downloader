@@ -708,9 +708,26 @@
                                        Classes="dsCaption"
                                        FontFamily="Consolas,Menlo,monospace"
                                        IsVisible="{Binding HasCode}" />
+                            <StackPanel Orientation="Horizontal"
+                                        Spacing="6"
+                                        Margin="0,4,0,0"
+                                        IsVisible="{Binding HasCreator}">
+                              <Border Width="20"
+                                      Height="20"
+                                      CornerRadius="10"
+                                      ClipToBounds="True"
+                                      Background="{DynamicResource DsSurfaceMutedBrush}">
+                                <Image Source="{Binding CreatorMiiImage}" Stretch="UniformToFill" />
+                              </Border>
+                              <TextBlock Text="{Binding CreatorText}"
+                                         Classes="dsCaption"
+                                         Foreground="{DynamicResource DsTextSecondaryBrush}"
+                                         VerticalAlignment="Center"
+                                         TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
                             <TextBlock Text="Own course"
                                        Classes="dsCaption"
-                                       IsVisible="{Binding !HasCode}" />
+                                       IsVisible="{Binding IsOwnCourse}" />
                           </StackPanel>
                         </StackPanel>
                       </Border>
