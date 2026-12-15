@@ -13,7 +13,8 @@ public sealed class LevelApiClient
         AppSettings settings,
         string phrase,
         int page,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        SearchFilters? filters = null)
     {
         var search = phrase.Trim();
         if (settings.SearchParams.LevelID &&
@@ -31,7 +32,13 @@ public sealed class LevelApiClient
                   $"&courseid={(settings.SearchParams.LevelID ? 1 : 0)}" +
                   $"&creatorname={(settings.SearchParams.CreatorName ? 1 : 0)}" +
                   $"&creatorid={(settings.SearchParams.CreatorID ? 1 : 0)}" +
-                  $"&searchexact={(settings.SearchParams.SearchExact ? 1 : 0)}";
+                  // Every search is exact now; the new API ignores this, the old one still needs it.
+                  "&searchexact=1";
+        var filterQuery = filters?.ToQueryString();
+        if (!string.IsNullOrEmpty(filterQuery))
+        {
+            url += "&" + filterQuery;
+        }
 
         return await _httpClient.GetFromJsonAsync<List<LevelInfo>>(url, cancellationToken) ?? [];
     }
@@ -47,8 +54,7 @@ public sealed class LevelApiClient
             ApiLink = settings.ApiLink,
             SearchParams = new SearchParams
             {
-                CreatorName = true,
-                SearchExact = true
+                CreatorName = true
             }
         };
 
@@ -84,7 +90,7 @@ public sealed class LevelApiClient
         var lookupSettings = new AppSettings
         {
             ApiLink = settings.ApiLink,
-            SearchParams = new SearchParams { LevelID = true, SearchExact = true }
+            SearchParams = new SearchParams { LevelID = true }
         };
         var results = await SearchAsync(lookupSettings, levelId.ToString(System.Globalization.CultureInfo.InvariantCulture), 1, cancellationToken);
         return results.FirstOrDefault(level => level.LevelId == levelId);
@@ -108,12 +114,29 @@ public sealed class LevelApiClient
         };
     }
 
-    public async Task<IReadOnlyList<LevelInfo>> RandomAsync(AppSettings settings, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<LevelInfo>> RandomAsync(
+        AppSettings settings,
+        CancellationToken cancellationToken,
+        SearchFilters? filters = null)
     {
         var random = Random.Shared.Next(18118278);
         var api = settings.ApiLink.TrimEnd('/');
         var url = $"{api}/searchRandomLevels/{random}";
-        return await _httpClient.GetFromJsonAsync<List<LevelInfo>>(url, cancellationToken) ?? [];
+        if (filters?.HasRangeFilter == true)
+        {
+            // Sorting does not matter for a single random level, only the stars / clear rate filters are sent.
+            var rangeOnly = filters.Clone();
+            rangeOnly.OrderBy = "entry";
+            rangeOnly.OrderDirection = "desc";
+            url += "?" + rangeOnly.ToQueryString();
+        }
+
+        await using var stream = await _httpClient.GetStreamAsync(url, cancellationToken);
+        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+        // The API answers {"error":"No Random Level Found!"} when nothing matches.
+        return document.RootElement.ValueKind == JsonValueKind.Array
+            ? document.RootElement.Deserialize<List<LevelInfo>>(JsonStore.JsonOptions) ?? []
+            : [];
     }
 
     public Task RegisterFirstStartAsync(AppSettings settings, CancellationToken cancellationToken)

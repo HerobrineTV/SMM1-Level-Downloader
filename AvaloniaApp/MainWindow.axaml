@@ -96,7 +96,22 @@
                 <CheckBox x:Name="SearchLevelIdCheckBox" Content="Level ID" />
                 <CheckBox x:Name="SearchCreatorNameCheckBox" Content="Creator Name" />
                 <CheckBox x:Name="SearchCreatorIdCheckBox" Content="Creator ID" />
-                <CheckBox x:Name="SearchExactCheckBox" Content="Exact" />
+              </WrapPanel>
+              <WrapPanel ItemSpacing="8" LineSpacing="6">
+                <TextBox x:Name="FilterMinStarsTextBox" Width="120" Watermark="Min Stars" />
+                <TextBox x:Name="FilterMinClearRateTextBox" Width="140" Watermark="Min Clear Rate %" />
+                <TextBox x:Name="FilterMaxClearRateTextBox" Width="140" Watermark="Max Clear Rate %" />
+                <ComboBox x:Name="SearchOrderByComboBox" MinWidth="170">
+                  <ComboBoxItem x:Name="OrderByNewestItem" Content="Newest in database" Tag="entry" />
+                  <ComboBoxItem x:Name="OrderByUploadDateItem" Content="Upload date" Tag="uploaddate" />
+                  <ComboBoxItem x:Name="OrderByClearRateItem" Content="Clear rate" Tag="clearrate" />
+                  <ComboBoxItem x:Name="OrderByStarsItem" Content="Stars" Tag="stars" />
+                  <ComboBoxItem x:Name="OrderByAttemptsItem" Content="Total attempts" Tag="attempts" />
+                </ComboBox>
+                <ComboBox x:Name="SearchOrderDirectionComboBox" MinWidth="130">
+                  <ComboBoxItem x:Name="OrderDescendingItem" Content="Descending" Tag="desc" />
+                  <ComboBoxItem x:Name="OrderAscendingItem" Content="Ascending" Tag="asc" />
+                </ComboBox>
               </WrapPanel>
               <WrapPanel>
                 <CheckBox x:Name="DownloadToPackCheckBox" Content="Save in Level Pack" />

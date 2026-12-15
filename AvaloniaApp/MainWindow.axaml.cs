@@ -64,6 +64,7 @@ public sealed partial class MainWindow : Window
     private AppSettings _settings = new();
     private CancellationTokenSource? _workCts;
     private string _currentSearchPhrase = "";
+    private SearchFilters? _currentSearchFilters;
     private int _currentSearchPage = 1;
     private bool _isLoadingSearchPage;
     private bool _hasMoreSearchPages;
@@ -397,7 +398,8 @@ public sealed partial class MainWindow : Window
             }
 
             SetBusy("Searching courses...");
-            var results = await _apiClient.SearchAsync(_settings, phrase, 1, token);
+            var filters = _settings.SearchParams.Filters.Clone();
+            var results = await _apiClient.SearchAsync(_settings, phrase, 1, token, filters);
             _isDownloadMultiSelectMode = false;
             _lastMultiSelectedSearchResult = null;
             SelectAllDownloadButton.IsVisible = false;
@@ -408,6 +410,7 @@ public sealed partial class MainWindow : Window
             }
 
             _currentSearchPhrase = phrase;
+            _currentSearchFilters = filters;
             _currentSearchPage = 1;
             _hasMoreSearchPages = results.Count > 0;
             UpdateLoadMoreSearchResultsButton();
@@ -425,7 +428,7 @@ public sealed partial class MainWindow : Window
         {
             SaveSettingsFromUi();
             SetBusy("Loading random course...");
-            var results = await _apiClient.RandomAsync(_settings, token);
+            var results = await _apiClient.RandomAsync(_settings, token, _settings.SearchParams.Filters);
             _isDownloadMultiSelectMode = false;
             _lastMultiSelectedSearchResult = null;
             SelectAllDownloadButton.IsVisible = false;
@@ -492,7 +495,7 @@ public sealed partial class MainWindow : Window
             SaveSettingsFromUi();
             var nextPage = _currentSearchPage + 1;
             SetStatus($"Loading search page {nextPage}...");
-            var results = await _apiClient.SearchAsync(_settings, _currentSearchPhrase, nextPage, CancellationToken.None);
+            var results = await _apiClient.SearchAsync(_settings, _currentSearchPhrase, nextPage, CancellationToken.None, _currentSearchFilters);
             if (results.Count == 0)
             {
                 _hasMoreSearchPages = false;
@@ -2556,7 +2559,7 @@ public sealed partial class MainWindow : Window
             SearchLevelIdCheckBox.IsChecked = _settings.SearchParams.LevelID;
             SearchCreatorNameCheckBox.IsChecked = _settings.SearchParams.CreatorName;
             SearchCreatorIdCheckBox.IsChecked = _settings.SearchParams.CreatorID;
-            SearchExactCheckBox.IsChecked = _settings.SearchParams.SearchExact;
+            LoadSearchFiltersIntoUi(_settings.SearchParams.Filters);
             HideViewerInfoCheckBox.IsChecked = _settings.HideViewerInfo;
             DebugLevelViewerCheckBox.IsChecked = _settings.Debug.LevelViewer;
             DebugTileRegionsCheckBox.IsChecked = _settings.Debug.TileRegions;
@@ -2586,7 +2589,7 @@ public sealed partial class MainWindow : Window
         _settings.SearchParams.LevelID = SearchLevelIdCheckBox.IsChecked == true;
         _settings.SearchParams.CreatorName = SearchCreatorNameCheckBox.IsChecked == true;
         _settings.SearchParams.CreatorID = SearchCreatorIdCheckBox.IsChecked == true;
-        _settings.SearchParams.SearchExact = SearchExactCheckBox.IsChecked == true;
+        _settings.SearchParams.Filters = ReadSearchFiltersFromUi();
         _settings.HideViewerInfo = HideViewerInfoCheckBox.IsChecked == true;
         SaveDebugSettingsFromUi();
         _settings.UseProxy = UseProxyCheckBox.IsChecked == true;
@@ -2603,6 +2606,42 @@ public sealed partial class MainWindow : Window
         _settings.ReleaseChannel =
             ReleaseChannel.Normalize((ReleaseChannelComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString());
         _settings.Theme = AppThemeService.Normalize((ThemeComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString());
+    }
+
+    private void LoadSearchFiltersIntoUi(SearchFilters filters)
+    {
+        FilterMinStarsTextBox.Text = filters.MinStars?.ToString(CultureInfo.InvariantCulture) ?? "";
+        FilterMinClearRateTextBox.Text = filters.MinClearRate?.ToString("0.##", CultureInfo.InvariantCulture) ?? "";
+        FilterMaxClearRateTextBox.Text = filters.MaxClearRate?.ToString("0.##", CultureInfo.InvariantCulture) ?? "";
+        SelectComboBoxItemByTag(SearchOrderByComboBox, filters.OrderBy);
+        SelectComboBoxItemByTag(SearchOrderDirectionComboBox, filters.OrderDirection);
+    }
+
+    private SearchFilters ReadSearchFiltersFromUi()
+    {
+        var minStars = ParseFilterNumber(FilterMinStarsTextBox.Text, 0, int.MaxValue);
+        return new SearchFilters
+        {
+            MinStars = minStars.HasValue ? (int)Math.Floor(minStars.Value) : null,
+            MinClearRate = ParseFilterNumber(FilterMinClearRateTextBox.Text, 0, 100),
+            MaxClearRate = ParseFilterNumber(FilterMaxClearRateTextBox.Text, 0, 100),
+            OrderBy = (SearchOrderByComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "entry",
+            OrderDirection = (SearchOrderDirectionComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "desc"
+        };
+    }
+
+    // Empty or invalid input means "no filter"; accepts "2.5", "2,5" and "2.5%".
+    private static double? ParseFilterNumber(string? text, double min, double max)
+    {
+        var trimmed = text?.Trim().TrimEnd('%').Trim().Replace(',', '.');
+        if (string.IsNullOrEmpty(trimmed) ||
+            !double.TryParse(trimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ||
+            double.IsNaN(value))
+        {
+            return null;
+        }
+
+        return Math.Clamp(value, min, max);
     }
 
     private void SaveDebugSettingsFromUi()
@@ -2634,7 +2673,16 @@ public sealed partial class MainWindow : Window
         SearchLevelIdCheckBox.Content = T("LevelId");
         SearchCreatorNameCheckBox.Content = T("CreatorName");
         SearchCreatorIdCheckBox.Content = T("CreatorId");
-        SearchExactCheckBox.Content = T("Exact");
+        FilterMinStarsTextBox.Watermark = T("FilterMinStars");
+        FilterMinClearRateTextBox.Watermark = T("FilterMinClearRate");
+        FilterMaxClearRateTextBox.Watermark = T("FilterMaxClearRate");
+        OrderByNewestItem.Content = T("OrderByNewest");
+        OrderByUploadDateItem.Content = T("OrderByUploadDate");
+        OrderByClearRateItem.Content = T("OrderByClearRate");
+        OrderByStarsItem.Content = T("OrderByStars");
+        OrderByAttemptsItem.Content = T("OrderByAttempts");
+        OrderDescendingItem.Content = T("OrderDescending");
+        OrderAscendingItem.Content = T("OrderAscending");
         DownloadToPackCheckBox.Content = T("SaveInLevelPack");
         PackNameTextBox.Watermark = T("LevelPackName");
         MultiSelectDownloadButton.Content = _isDownloadMultiSelectMode ? T("ExitMultiSelect") : T("MultiSelect");
@@ -4730,7 +4778,16 @@ public sealed partial class MainWindow : Window
         ["LevelId"] = "Level ID",
         ["CreatorName"] = "Creator Name",
         ["CreatorId"] = "Creator ID",
-        ["Exact"] = "Exact",
+        ["FilterMinStars"] = "Min Stars",
+        ["FilterMinClearRate"] = "Min Clear Rate %",
+        ["FilterMaxClearRate"] = "Max Clear Rate %",
+        ["OrderByNewest"] = "Newest in database",
+        ["OrderByUploadDate"] = "Upload date",
+        ["OrderByClearRate"] = "Clear rate",
+        ["OrderByStars"] = "Stars",
+        ["OrderByAttempts"] = "Total attempts",
+        ["OrderDescending"] = "Descending",
+        ["OrderAscending"] = "Ascending",
         ["SaveInLevelPack"] = "Save in Level Pack",
         ["LevelPackName"] = "Level Pack Name",
         ["DownloadAllResults"] = "Download All Results",
@@ -4950,7 +5007,16 @@ public sealed partial class MainWindow : Window
         ["LevelId"] = "Level-ID",
         ["CreatorName"] = "Erstellername",
         ["CreatorId"] = "Ersteller-ID",
-        ["Exact"] = "Exakt",
+        ["FilterMinStars"] = "Min. Sterne",
+        ["FilterMinClearRate"] = "Min. Clear-Rate %",
+        ["FilterMaxClearRate"] = "Max. Clear-Rate %",
+        ["OrderByNewest"] = "Neueste in der Datenbank",
+        ["OrderByUploadDate"] = "Upload-Datum",
+        ["OrderByClearRate"] = "Clear-Rate",
+        ["OrderByStars"] = "Sterne",
+        ["OrderByAttempts"] = "Versuche gesamt",
+        ["OrderDescending"] = "Absteigend",
+        ["OrderAscending"] = "Aufsteigend",
         ["SaveInLevelPack"] = "In Level-Pack speichern",
         ["LevelPackName"] = "Level-Pack-Name",
         ["DownloadAllResults"] = "Alle Ergebnisse laden",
