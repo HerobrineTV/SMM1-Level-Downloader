@@ -279,9 +279,36 @@ public sealed class CoursePreviewControl : Control
             }
         }
 
+        DrawCastleLava(context, course, width, height);
+
         if (debugTileRegions)
         {
             DrawDebugTileRegions(context, course, height);
+        }
+    }
+
+    /// <summary>
+    /// Castle courses have the game style's lava along the bottom row, drawn in front of every object.
+    /// The lava surface tile sits in each monster sheet at tile (15, 9).
+    /// </summary>
+    private static void DrawCastleLava(DrawingContext context, CoursePreview course, double width, double courseHeight)
+    {
+        if (course.ThemeName != "castle")
+        {
+            return;
+        }
+
+        var sheet = SpriteAssets.GetSheet(course, block: false);
+        if (sheet == null)
+        {
+            return;
+        }
+
+        var ts = SpriteAssets.GetSourceTileSize(course.Mode, block: false);
+        var y = courseHeight - Tile;
+        for (var x = 0.0; x < width; x += Tile)
+        {
+            DrawSheetTiles(context, sheet, ts, 15, 9, 1, 1, new Rect(x, y, Tile, Tile));
         }
     }
 
