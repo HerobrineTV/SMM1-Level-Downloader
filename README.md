@@ -84,6 +84,7 @@ All Copyright of the Used Images goes to Nintendo
 - [LeoMauro](https://github.com/leomaurodesenv) - Course Viewer for the Curse Display
 - [ThePalmetto](https://github.com/ThePalmetto) - Improvements to the LevelViewer and Ideas
 - [NobleD4](https://github.com/NobleD4) ([MARIO-MAKER-D4TA-EDITOR](https://github.com/NobleD4/MARIO-MAKER-D4TA-EDITOR)) - Improved Level Informations; thumbnail previews and the temporary course cache follow the D4TA Editor's validated preview design (independent reimplementation)
+- [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) by Xintao Wang et al. (BSD-3-Clause) - model used to upscale course thumbnails locally, run with [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT)
 
 ### Sprite rips
 Sprite sheets from [The Spriters Resource](https://www.spriters-resource.com/wii_u/supermariomaker/), used for the Course Viewer and the course style display:

@@ -17,6 +17,7 @@
     <PackageReference Include="Avalonia" Version="11.3.18" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.18" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.18" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -26,9 +27,17 @@
     <AvaloniaResource Include="Assets\CourseViewer\**\*.png" />
     <AvaloniaResource Include="Assets\CourseStyles\**\*.png" />
     <AvaloniaResource Include="Assets\Backgrounds\*.jpg" />
+    <None Include="Assets\Upscale\*.onnx;Assets\Upscale\*.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
     <Folder Include="Assets\CourseViewer\" />
   </ItemGroup>
+
+  <!-- ONNX Runtime ships static .lib files (about 22 MB) that are only needed for native linking. -->
+  <Target Name="SkipOnnxRuntimeImportLibraries" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.lib'" />
+    </ItemGroup>
+  </Target>
 </Project>

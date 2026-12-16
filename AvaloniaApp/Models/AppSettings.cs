@@ -36,6 +36,10 @@ public sealed class AppSettings
     [JsonPropertyName("thumbnailCacheLimitMb")]
     public int ThumbnailCacheLimitMb { get; set; } = 100;
 
+    /// <summary>Sharpen large course thumbnails with the local Real-ESRGAN model. On by default.</summary>
+    [JsonPropertyName("upscaleThumbnails")]
+    public bool UpscaleThumbnails { get; set; } = true;
+
     [JsonPropertyName("hideViewerInfo")]
     public bool HideViewerInfo { get; set; }
 

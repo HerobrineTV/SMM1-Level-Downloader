@@ -2605,6 +2605,7 @@ public sealed partial class MainWindow : Window
             UseProxyCheckBox.IsChecked = _settings.UseProxy;
             DownloadThumbnailsOnSearchCheckBox.IsChecked = _settings.DownloadThumbnailsOnSearch;
             ThumbnailCacheLimitUpDown.Value = _settings.ThumbnailCacheLimitMb;
+            UpscaleThumbnailsCheckBox.IsChecked = _settings.UpscaleThumbnails;
             ApiLinkTextBox.Text = _settings.ApiLink;
             SelectComboBoxItemByTag(LanguageComboBox, _settings.Language);
             SelectComboBoxItemByTag(ReleaseChannelComboBox, ReleaseChannel.Normalize(_settings.ReleaseChannel));
@@ -2635,6 +2636,7 @@ public sealed partial class MainWindow : Window
         _settings.UseProxy = UseProxyCheckBox.IsChecked == true;
         _settings.DownloadThumbnailsOnSearch = DownloadThumbnailsOnSearchCheckBox.IsChecked == true;
         _settings.ThumbnailCacheLimitMb = ReadThumbnailCacheLimitFromUi();
+        _settings.UpscaleThumbnails = UpscaleThumbnailsCheckBox.IsChecked == true;
         _settings.ApiLink = string.IsNullOrWhiteSpace(ApiLinkTextBox.Text)
             ? "https://api.bobac-analytics.com/smm1"
             : ApiLinkTextBox.Text.Trim();
@@ -3672,7 +3674,7 @@ public sealed partial class MainWindow : Window
     {
         var folder = ResolveCourseFolder(level);
         var thumbnail = _thumbnailLoader.LoadEntireCourseThumbnail(folder);
-        SavedLongThumbnail.Source = thumbnail;
+        ShowThumbnailUpscaled(SavedLongThumbnail, thumbnail, thumbnail == null ? null : ReadThumbnailFile(folder, "thumbnail0.tnl"));
         SavedLongThumbnailEmpty.IsVisible = thumbnail == null;
         try
         {

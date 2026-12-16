@@ -4,12 +4,14 @@ namespace SMMDownloader.Avalonia.Services.Thumbnails;
 
 /// <summary>
 /// Size-limited disk cache of the two original TNL thumbnails per course, keyed by retrieval ID. Only TNL members that passed validation are stored, and every read is validated
-/// again. Least recently used entries are evicted first. Course data is never stored here.
+/// again. Upscaled copies (hd-*) live alongside and share the limit. Least recently used entries are evicted
+/// first. Course data is never stored here.
 /// </summary>
 public sealed class ThumbnailDiskCache
 {
     private const string ThumbnailFile = "thumbnail1.tnl";
     private const string StripFile = "thumbnail0.tnl";
+    private const string UpscaledFile = "x4.webp";
     private readonly object _gate = new();
     private readonly Func<long> _limitBytes;
 
@@ -101,6 +103,60 @@ public sealed class ThumbnailDiskCache
         }
     }
 
+    /// <summary>A previously upscaled image (see <see cref="ThumbnailUpscaler"/>), or null.</summary>
+    public byte[]? TryLoadUpscaled(string key)
+    {
+        lock (_gate)
+        {
+            var path = UpscaledPath(key);
+            var file = Path.Combine(path, UpscaledFile);
+            try
+            {
+                if (!File.Exists(file))
+                {
+                    return null;
+                }
+
+                var bytes = File.ReadAllBytes(file);
+                System.IO.Directory.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+                return bytes;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+    }
+
+    /// <summary>Upscaled images share the size limit and the least-recently-used order with the thumbnails.</summary>
+    public void StoreUpscaled(string key, byte[] encoded)
+    {
+        if (_limitBytes() <= 0)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            var path = UpscaledPath(key);
+            try
+            {
+                System.IO.Directory.CreateDirectory(path);
+                var file = Path.Combine(path, UpscaledFile);
+                File.WriteAllBytes(file + ".tmp", encoded);
+                File.Move(file + ".tmp", file, overwrite: true);
+                System.IO.Directory.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                TryDelete(path);
+                return;
+            }
+
+            EnforceLimitLocked();
+        }
+    }
+
     public long SizeBytes()
     {
         lock (_gate)
@@ -178,6 +234,16 @@ public sealed class ThumbnailDiskCache
     // results, so the entry is keyed by the retrieval ID alone.
     private string EntryPath(ArchiveTarget target) =>
         Path.Combine(Directory, target.LevelId.ToString("D11", CultureInfo.InvariantCulture));
+
+    private string UpscaledPath(string key)
+    {
+        if (key.Length != 32 || !key.All(Uri.IsHexDigit))
+        {
+            throw new ArgumentException("Upscale keys are 32 hex digits.", nameof(key));
+        }
+
+        return Path.Combine(Directory, "hd-" + key);
+    }
 
     private static byte[]? ReadValid(string path, CourseRole role)
     {

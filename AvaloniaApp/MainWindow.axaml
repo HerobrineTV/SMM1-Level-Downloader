@@ -1057,6 +1057,14 @@
                 <TextBlock x:Name="ThumbnailCacheSizeText"
                            Classes="dsCaption"
                            Text="" />
+                <CheckBox x:Name="UpscaleThumbnailsCheckBox"
+                          Content="Upscale thumbnails (AI, runs locally)"
+                          Checked="UpscaleThumbnailsCheckBox_OnChanged"
+                          Unchecked="UpscaleThumbnailsCheckBox_OnChanged" />
+                <TextBlock x:Name="UpscaleThumbnailsHint"
+                           Classes="dsCaption"
+                           TextWrapping="Wrap"
+                           Text="Sharpens large course images 4x with Real-ESRGAN on this PC." />
               </StackPanel>
             </Border>
 

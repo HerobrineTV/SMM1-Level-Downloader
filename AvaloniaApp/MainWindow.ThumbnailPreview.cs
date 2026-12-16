@@ -46,6 +46,7 @@ public partial class MainWindow
         _previewCoordinator.Updated += OnPreviewUpdated;
         _previewCoordinator.PackageAcquired += OnPreviewPackageAcquired;
         _thumbnailDiskCache = new ThumbnailDiskCache(Path.Combine(_paths.DataDirectory, "ThumbnailCache"), () => ThumbnailCacheLimitBytes);
+        InitializeThumbnailUpscale();
         MainTabs.PropertyChanged += (_, e) =>
         {
             if (e.Property == SelectingItemsControl.SelectedItemProperty)
@@ -62,6 +63,7 @@ public partial class MainWindow
 
     private void DisposeThumbnailPreview()
     {
+        DisposeThumbnailUpscale();
         _previewCoordinator?.Dispose();
         _previewCoordinator = null;
         _previewIdentity = null;
@@ -372,13 +374,17 @@ public partial class MainWindow
         }
     }
 
-    private sealed record DecodedImages(Bitmap? Thumbnail, Bitmap? Strip, bool AnyInvalid);
+    /// <summary>Decoded images plus their TNL bytes, which the upscaler works from.</summary>
+    private sealed record DecodedImages(Bitmap? Thumbnail, Bitmap? Strip, bool AnyInvalid,
+        byte[]? ThumbnailTnl = null, byte[]? StripTnl = null);
 
     private static DecodedImages DecodePackage(Smm1CoursePackage package)
     {
         var thumbnail = TnlThumbnail.Decode(CourseRole.Thumbnail, package[CourseRole.Thumbnail].Span, out var thumbnailStatus);
         var strip = TnlThumbnail.Decode(CourseRole.Strip, package[CourseRole.Strip].Span, out var stripStatus);
-        return new DecodedImages(thumbnail, strip, thumbnailStatus != TnlStatus.Valid || stripStatus != TnlStatus.Valid);
+        return new DecodedImages(thumbnail, strip, thumbnailStatus != TnlStatus.Valid || stripStatus != TnlStatus.Valid,
+            thumbnail == null ? null : package[CourseRole.Thumbnail].CopyBytes(),
+            strip == null ? null : package[CourseRole.Strip].CopyBytes());
     }
 
     private static DecodedImages DecodeCached(ThumbnailDiskCache cache, ArchiveTarget target)
@@ -391,14 +397,16 @@ public partial class MainWindow
 
         var thumbnail = entry.Thumbnail == null ? null : TnlThumbnail.Decode(CourseRole.Thumbnail, entry.Thumbnail, out _);
         var strip = entry.Strip == null ? null : TnlThumbnail.Decode(CourseRole.Strip, entry.Strip, out _);
-        return new DecodedImages(thumbnail, strip, false);
+        return new DecodedImages(thumbnail, strip, false,
+            thumbnail == null ? null : entry.Thumbnail, strip == null ? null : entry.Strip);
     }
 
     private static DecodedImages DecodeLocal(string folder)
     {
-        Bitmap? Read(CourseRole role, out bool invalid)
+        Bitmap? Read(CourseRole role, out bool invalid, out byte[]? bytes)
         {
             invalid = true;
+            bytes = null;
             var path = Path.Combine(folder, CourseRoles.FileName(role));
             try
             {
@@ -408,8 +416,10 @@ public partial class MainWindow
                     return null;
                 }
 
-                var bitmap = TnlThumbnail.Decode(role, File.ReadAllBytes(path), out var status);
+                var data = File.ReadAllBytes(path);
+                var bitmap = TnlThumbnail.Decode(role, data, out var status);
                 invalid = status != TnlStatus.Valid;
+                bytes = bitmap == null ? null : data;
                 return bitmap;
             }
             catch (IOException)
@@ -422,9 +432,9 @@ public partial class MainWindow
             }
         }
 
-        var thumbnail = Read(CourseRole.Thumbnail, out var thumbnailInvalid);
-        var strip = Read(CourseRole.Strip, out var stripInvalid);
-        return new DecodedImages(thumbnail, strip, thumbnailInvalid || stripInvalid);
+        var thumbnail = Read(CourseRole.Thumbnail, out var thumbnailInvalid, out var thumbnailBytes);
+        var strip = Read(CourseRole.Strip, out var stripInvalid, out var stripBytes);
+        return new DecodedImages(thumbnail, strip, thumbnailInvalid || stripInvalid, thumbnailBytes, stripBytes);
     }
 
     /// <summary>Decodes off the UI thread; a stale result (newer selection) is disposed, never shown.</summary>
@@ -456,8 +466,8 @@ public partial class MainWindow
         ClearPreviewImages();
         _previewThumbnailBitmap = images.Thumbnail;
         _previewStripBitmap = images.Strip;
-        SearchThumbnailImage.Source = images.Thumbnail;
-        SearchStripImage.Source = images.Strip;
+        ShowThumbnailUpscaled(SearchThumbnailImage, images.Thumbnail, images.ThumbnailTnl);
+        ShowThumbnailUpscaled(SearchStripImage, images.Strip, images.StripTnl);
         SearchStripBorder.IsVisible = images.Strip != null;
         SetPreviewStatus(images.Thumbnail != null
             ? ""
@@ -605,6 +615,8 @@ public partial class MainWindow
         DownloadThumbnailsOnSearchHint.Text = TP("DownloadThumbnailsOnSearchHint");
         ThumbnailCacheLimitLabel.Text = TP("ThumbnailCacheLimit");
         ClearThumbnailCacheButton.Content = TP("ClearThumbnailCache");
+        UpscaleThumbnailsCheckBox.Content = TP("UpscaleThumbnails");
+        UpscaleThumbnailsHint.Text = TP("UpscaleThumbnailsHint");
         UpdateThumbnailCacheSizeText();
     }
 
@@ -622,6 +634,8 @@ public partial class MainWindow
         ["ClearThumbnailCache"] = "Clear thumbnail cache",
         ["ThumbnailCacheUsage"] = "Thumbnail cache in use: {0:0.0} MB",
         ["ThumbnailCacheCleared"] = "Thumbnail cache cleared.",
+        ["UpscaleThumbnails"] = "Upscale thumbnails (AI, runs locally)",
+        ["UpscaleThumbnailsHint"] = "Sharpens large course images 4x with Real-ESRGAN on this PC. Each image is computed once (about a quarter second) and kept in the thumbnail cache.",
         ["PreviewLoading"] = "Loading thumbnail...",
         ["PreviewDisabled"] = "Enable \"Download Thumbnails on search\" in Settings to see a thumbnail.",
         ["PreviewRateLimited"] = "Preview paused to protect downloads. Select the course again later.",
@@ -641,6 +655,8 @@ public partial class MainWindow
         ["ClearThumbnailCache"] = "Thumbnail-Cache leeren",
         ["ThumbnailCacheUsage"] = "Belegter Thumbnail-Cache: {0:0.0} MB",
         ["ThumbnailCacheCleared"] = "Thumbnail-Cache geleert.",
+        ["UpscaleThumbnails"] = "Thumbnails hochskalieren (KI, läuft lokal)",
+        ["UpscaleThumbnailsHint"] = "Schärft große Levelbilder mit Real-ESRGAN auf diesem PC auf das Vierfache. Jedes Bild wird einmal berechnet (etwa eine Viertelsekunde) und im Thumbnail-Cache gespeichert.",
         ["PreviewLoading"] = "Thumbnail wird geladen...",
         ["PreviewDisabled"] = "Aktiviere \"Thumbnails bei der Suche laden\" in den Einstellungen, um ein Thumbnail zu sehen.",
         ["PreviewRateLimited"] = "Vorschau pausiert, damit Downloads nicht gebremst werden. Wähle das Level später erneut aus.",
