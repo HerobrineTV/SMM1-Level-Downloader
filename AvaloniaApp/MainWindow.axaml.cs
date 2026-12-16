@@ -55,7 +55,7 @@ public sealed partial class MainWindow : Window
     private readonly ObservableCollection<SavedLevelNode> _savedNodes = [];
     private readonly ObservableCollection<SavedLevelNode> _cemuNodes = [];
     private readonly ObservableCollection<LevelInfo> _cemuReplaceResults = [];
-    private readonly ObservableCollection<NotificationEntry> _notifications = [];
+    private readonly ObservableCollection<FeedEntry> _notifications = [];
     private readonly ObservableCollection<ReleaseNoteEntry> _changeNotes = [];
     private readonly Dictionary<long, DownloadState> _downloadStates = [];
     private IReadOnlyList<LevelInfo> _allSavedLevels = [];
@@ -106,6 +106,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        AppLog.Initialize(Path.Combine(_paths.DataDirectory, "Logs"));
 
         _store = new JsonStore(_paths);
         _dataMigrationService = new DataMigrationService(_paths);
@@ -122,7 +123,7 @@ public sealed partial class MainWindow : Window
         _themeService.Register(OverlayThemeScope);
 
         CemuReplaceResultsListBox.ItemsSource = _cemuReplaceResults;
-        NotificationHistoryListBox.ItemsSource = _notifications;
+        InitializeFeedOverlays();
         ChangeNotesItemsControl.ItemsSource = _changeNotes;
         CourseViewerOverlay.DebugOptionsChanged += (tiles, regions, grid) =>
         {
@@ -222,7 +223,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            SetStatus($"Could not prepare standard sound file: {ex.Message}");
+            ReportError($"Could not prepare standard sound file: {ex.Message}", ex);
         }
     }
 
@@ -282,7 +283,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            SetStatus($"Startup metadata refresh failed: {ex.Message}");
+            ReportError($"Startup metadata refresh failed: {ex.Message}", ex);
         }
     }
 
@@ -303,7 +304,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            SetStatus($"Legacy data migration failed: {ex.Message}");
+            ReportError($"Legacy data migration failed: {ex.Message}", ex);
         }
     }
 
@@ -388,6 +389,25 @@ public sealed partial class MainWindow : Window
     }
 
     private async void SearchButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        SetSearchRunning(true);
+        try
+        {
+            await SearchAsync();
+        }
+        finally
+        {
+            SetSearchRunning(false);
+        }
+    }
+
+    private void SetSearchRunning(bool running)
+    {
+        SearchSpinner.IsVisible = running;
+        SearchButton.IsEnabled = !running;
+    }
+
+    private async Task SearchAsync()
     {
         await RunSafeAsync(async token =>
         {
@@ -528,7 +548,7 @@ public sealed partial class MainWindow : Window
         catch (Exception ex)
         {
             _hasMoreSearchPages = false;
-            SetStatus(ex.Message);
+            ReportError(ex.Message, ex);
         }
         finally
         {
@@ -2352,33 +2372,6 @@ public sealed partial class MainWindow : Window
         DesktopIntegration.OpenUrl("https://github.com/leomaurodesenv");
     }
 
-    private void NotificationButton_OnClick(object? sender, RoutedEventArgs e)
-    {
-        NotificationToast.IsVisible = false;
-        NotificationHistoryPanel.IsVisible = !NotificationHistoryPanel.IsVisible;
-    }
-
-    private void CloseNotificationHistoryButton_OnClick(object? sender, RoutedEventArgs e)
-    {
-        NotificationHistoryPanel.IsVisible = false;
-    }
-
-    private void ClearNotificationHistoryButton_OnClick(object? sender, RoutedEventArgs e)
-    {
-        _notifications.Clear();
-        NotificationToast.IsVisible = false;
-        UpdateNotificationButtonText();
-    }
-
-    private void DeleteNotificationButton_OnClick(object? sender, RoutedEventArgs e)
-    {
-        if ((sender as Control)?.DataContext is NotificationEntry notification)
-        {
-            _notifications.Remove(notification);
-            UpdateNotificationButtonText();
-        }
-    }
-
     private void RefreshPackNameSuggestions()
     {
         PackNameTextBox.ItemsSource = _store.LoadLevelPacks()
@@ -2530,7 +2523,7 @@ public sealed partial class MainWindow : Window
             ApplyDownloadStateToSearchResults(level.LevelId);
             LoadSavedLevels();
             state.ProgressText = ex.Message;
-            SetStatus(ex.Message);
+            ReportError(ex.Message, ex);
             DownloadStatusText.Text = ex.Message;
         }
         finally
@@ -2559,7 +2552,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
         {
-            SetStatus($"Could not load creator Mii for {level.LevelId}: {ex.Message}");
+            ReportWarning($"Could not load creator Mii for {level.LevelId}: {ex.Message}", ex);
         }
     }
 
@@ -2710,9 +2703,7 @@ public sealed partial class MainWindow : Window
     {
         VersionText.Text = $"{T("Version")}: {CurrentReleaseTag}";
         UpdateNotificationButtonText();
-        NotificationHistoryTitle.Text = T("Notifications");
-        ClearNotificationHistoryButton.Content = T("Clear");
-        CloseNotificationHistoryButton.Content = T("Close");
+        ApplyFeedTexts();
         DownloadTab.Header = T("DownloadTab");
         SavedCoursesTab.Header = T("SavedCoursesTab");
         CemuTab.Header = T("CemuTab");
@@ -2722,7 +2713,7 @@ public sealed partial class MainWindow : Window
 
         SearchCoursesTitle.Text = T("SearchCourses");
         SearchTextBox.Watermark = T("SearchWatermark");
-        SearchButton.Content = T("Search");
+        SearchButtonText.Text = T("Search");
         RandomButton.Content = T("Random");
         SearchLevelNameCheckBox.Content = T("LevelName");
         SearchLevelIdCheckBox.Content = T("LevelId");
@@ -2812,7 +2803,6 @@ public sealed partial class MainWindow : Window
         SaveEditorTab.Header = T("SaveEditorTab");
         SaveEditorHint.Text = T("SaveEditorHint");
         SaveEditorRemoveButton.Content = T("SaveEditorRemove");
-        SaveEditorRegisterButton.Content = T("SaveEditorRegister");
         SaveEditorSaveButton.Content = T("SaveEditorSave");
         SaveEditorDiscardButton.Content = T("SaveEditorDiscard");
         SaveEditorSearchTextBox.Watermark = T("SaveEditorSearch");
@@ -3783,7 +3773,7 @@ public sealed partial class MainWindow : Window
         {
             previewControl.Course = null;
             panel.IsVisible = false;
-            SetStatus($"Preview could not be loaded: {ex.Message}");
+            ReportError($"Preview could not be loaded: {ex.Message}", ex);
         }
     }
 
@@ -4243,9 +4233,14 @@ public sealed partial class MainWindow : Window
             _workCts = new CancellationTokenSource();
             await action(_workCts.Token);
         }
-        catch (Exception ex)
+        catch (OperationCanceledException ex)
         {
             SetStatus(ex.Message);
+            DownloadStatusText.Text = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            ReportError(ex.Message, ex);
             DownloadStatusText.Text = ex.Message;
         }
     }
@@ -4254,53 +4249,6 @@ public sealed partial class MainWindow : Window
     {
         SetStatus(message);
         DownloadStatusText.Text = message;
-    }
-
-    private void SetStatus(string message)
-    {
-        if (!Dispatcher.UIThread.CheckAccess())
-        {
-            Dispatcher.UIThread.Post(() => SetStatus(message));
-            return;
-        }
-
-        var timestamp = DateTime.Now.ToString("HH:mm:ss", CultureInfo.CurrentCulture);
-        _notifications.Insert(0, new NotificationEntry
-        {
-            Timestamp = timestamp,
-            Message = message
-        });
-        NotificationToastText.Text = message;
-        NotificationToast.IsVisible = !NotificationHistoryPanel.IsVisible;
-        UpdateNotificationButtonText();
-
-        var sequence = ++_notificationSequence;
-        _ = HideNotificationToastLaterAsync(sequence);
-    }
-
-    private async Task HideNotificationToastLaterAsync(int sequence)
-    {
-        try
-        {
-            await Task.Delay(TimeSpan.FromSeconds(4), _lifetimeCts.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (sequence == _notificationSequence)
-            {
-                NotificationToast.IsVisible = false;
-            }
-        });
-    }
-
-    private void UpdateNotificationButtonText()
-    {
-        NotificationButton.Content = $"{T("Notifications")} ({_notifications.Count})";
     }
 
     private void ApplyViewerInfoVisibility()
@@ -4889,6 +4837,22 @@ public sealed partial class MainWindow : Window
         ["Clear"] = "Clear",
         ["Ok"] = "OK",
         ["Notifications"] = "Notifications",
+        ["LogTitle"] = "Log",
+        ["OpenLog"] = "Open Log",
+        ["OpenLogFolder"] = "Open Log Folder",
+        ["LogSettingsHint"] = "Everything the downloader does, with error details. Log files of the last 14 days are kept.",
+        ["FeedSearch"] = "Search...",
+        ["FeedAll"] = "All",
+        ["FeedInfo"] = "Info",
+        ["FeedWarnings"] = "Warnings",
+        ["FeedErrors"] = "Errors",
+        ["FeedErrorsShort"] = "errors",
+        ["FeedCopy"] = "Copy",
+        ["FeedEmpty"] = "Nothing here.",
+        ["FeedCount"] = "{0} of {1} shown",
+        ["CourseFileMigrationRunning"] = "Updating previously downloaded courses (Mii, downloaded flag, course ID)...",
+        ["CourseFileMigrationDone"] = "Updated {0} downloaded course(s) and {1} Cemu course(s): Mii, downloaded flag and course ID.",
+        ["CourseFileMigrationCemuRunning"] = "Cemu is running, so courses in the Cemu save are updated on the next start.",
         ["RemoveCoursePackFolder"] = "Remove Course Pack Folder",
         ["RemovePackTitle"] = "Delete Level Pack",
         ["RemovePackWarning"] = "Delete the level pack '{0}'?\n\nAll courses from this level pack will continue to exist without a level pack and will be moved back to the main saved courses folder if they are not already there.",
@@ -4944,7 +4908,6 @@ public sealed partial class MainWindow : Window
         ["SaveEditorTab"] = "Save Editor",
         ["SaveEditorHint"] = "Click a course, then click the position it should move to. Occupied positions swap.",
         ["SaveEditorRemove"] = "Remove from Coursebot",
-        ["SaveEditorRegister"] = "Add missing courses",
         ["SaveEditorReload"] = "Reload",
         ["SaveEditorCostumes"] = "Mystery Mushroom costumes",
         ["SaveEditorUnlockAll"] = "Unlock all",
@@ -4956,7 +4919,6 @@ public sealed partial class MainWindow : Window
         ["SaveEditorMissingFolder"] = "(folder missing)",
         ["SaveEditorMoved"] = "Moved \"{0}\" to position {1}.",
         ["SaveEditorRemoved"] = "Removed \"{0}\" from the Coursebot (files kept).",
-        ["SaveEditorRegistered"] = "Added {0} course(s) to the Coursebot.",
         ["SaveEditorUnlocked"] = "All Mystery Mushroom costumes unlocked.",
         ["SaveEditorLocked"] = "All Mystery Mushroom costumes locked.",
         ["SaveEditorCemuRunning"] = "Cemu is still running ({0} process(es), PID {1}). Close every Cemu window first, it would overwrite the change. Checked on every change.",
@@ -5123,6 +5085,22 @@ public sealed partial class MainWindow : Window
         ["Clear"] = "Leeren",
         ["Ok"] = "OK",
         ["Notifications"] = "Meldungen",
+        ["LogTitle"] = "Log",
+        ["OpenLog"] = "Log oeffnen",
+        ["OpenLogFolder"] = "Log-Ordner oeffnen",
+        ["LogSettingsHint"] = "Alles, was der Downloader macht, mit Fehlerdetails. Log-Dateien der letzten 14 Tage bleiben erhalten.",
+        ["FeedSearch"] = "Suchen...",
+        ["FeedAll"] = "Alle",
+        ["FeedInfo"] = "Info",
+        ["FeedWarnings"] = "Warnungen",
+        ["FeedErrors"] = "Fehler",
+        ["FeedErrorsShort"] = "Fehler",
+        ["FeedCopy"] = "Kopieren",
+        ["FeedEmpty"] = "Keine Eintraege.",
+        ["FeedCount"] = "{0} von {1} angezeigt",
+        ["CourseFileMigrationRunning"] = "Frueher heruntergeladene Level werden aktualisiert (Mii, Downloaded-Flag, Course-ID)...",
+        ["CourseFileMigrationDone"] = "{0} heruntergeladene und {1} Cemu-Level aktualisiert: Mii, Downloaded-Flag und Course-ID.",
+        ["CourseFileMigrationCemuRunning"] = "Cemu laeuft, daher werden die Level im Cemu-Spielstand beim naechsten Start aktualisiert.",
         ["RemoveCoursePackFolder"] = "Level-Pack-Ordner entfernen",
         ["RemovePackTitle"] = "Level-Pack loeschen",
         ["RemovePackWarning"] = "Level-Pack '{0}' loeschen?\n\nAlle Level aus diesem Level-Pack bleiben weiterhin ohne Level-Pack erhalten und werden in den normalen gespeicherten Level-Ordner verschoben, falls sie dort noch nicht vorhanden sind.",
@@ -5178,7 +5156,6 @@ public sealed partial class MainWindow : Window
         ["SaveEditorTab"] = "Save Editor",
         ["SaveEditorHint"] = "Klick ein Level an und dann die Position, auf die es soll. Belegte Positionen werden getauscht.",
         ["SaveEditorRemove"] = "Aus dem Coursebot entfernen",
-        ["SaveEditorRegister"] = "Fehlende Level eintragen",
         ["SaveEditorReload"] = "Neu laden",
         ["SaveEditorCostumes"] = "Pilzkostüme",
         ["SaveEditorUnlockAll"] = "Alle freischalten",
@@ -5190,7 +5167,6 @@ public sealed partial class MainWindow : Window
         ["SaveEditorMissingFolder"] = "(Ordner fehlt)",
         ["SaveEditorMoved"] = "\"{0}\" auf Platz {1} verschoben.",
         ["SaveEditorRemoved"] = "\"{0}\" aus dem Coursebot entfernt (Dateien bleiben).",
-        ["SaveEditorRegistered"] = "{0} Level in den Coursebot eingetragen.",
         ["SaveEditorUnlocked"] = "Alle Pilzkostüme freigeschaltet.",
         ["SaveEditorLocked"] = "Alle Pilzkostüme gesperrt.",
         ["SaveEditorCemuRunning"] = "Cemu läuft noch ({0} Prozess(e), PID {1}). Bitte alle Cemu-Fenster schließen, sonst überschreibt Cemu die Änderung. Wird bei jeder Änderung neu geprüft.",

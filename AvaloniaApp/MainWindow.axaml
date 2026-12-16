@@ -105,7 +105,27 @@
               <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                 <TextBox x:Name="SearchTextBox"
                          Watermark="Level name, level ID, creator name or creator ID" />
-                <Button x:Name="SearchButton" Grid.Column="1" Classes="dsPrimary" Content="Search" Click="SearchButton_OnClick" />
+                <Button x:Name="SearchButton" Grid.Column="1" Classes="dsPrimary" Click="SearchButton_OnClick">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <!-- Spinning ring while a search runs -->
+                    <Path x:Name="SearchSpinner"
+                          Classes="searchSpinner"
+                          Width="14"
+                          Height="14"
+                          Stretch="Uniform"
+                          VerticalAlignment="Center"
+                          Stroke="{Binding $parent[Button].Foreground}"
+                          StrokeThickness="2.2"
+                          StrokeLineCap="Round"
+                          Data="M8,1 A7,7 0 1 1 1,8"
+                          IsVisible="False">
+                      <Path.RenderTransform>
+                        <RotateTransform />
+                      </Path.RenderTransform>
+                    </Path>
+                    <TextBlock x:Name="SearchButtonText" Text="Search" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
                 <Button x:Name="RandomButton" Grid.Column="2" Content="Random" Click="RandomButton_OnClick" />
               </Grid>
 
@@ -711,7 +731,6 @@
               </StackPanel>
               <StackPanel x:Name="CoursebotActionsPanel" Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8">
                 <Button x:Name="SaveEditorRemoveButton" Content="Remove from Coursebot" IsEnabled="False" Click="SaveEditorRemoveButton_OnClick" />
-                <Button x:Name="SaveEditorRegisterButton" Content="Add missing courses" Click="SaveEditorRegisterButton_OnClick" />
               </StackPanel>
             </Grid>
           </Border>
@@ -1042,6 +1061,18 @@
                             IsChecked="True"
                             Checked="DebugSettingsCheckBox_OnChanged"
                             Unchecked="DebugSettingsCheckBox_OnChanged" />
+                </WrapPanel>
+                <TextBlock x:Name="LogSettingsTitle"
+                           Text="Log"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource DsTextBrush}" />
+                <TextBlock x:Name="LogSettingsHint"
+                           Classes="dsCaption"
+                           TextWrapping="Wrap"
+                           Text="Everything the downloader does, with error details. Log files of the last 14 days are kept." />
+                <WrapPanel>
+                  <Button x:Name="OpenLogButton" Content="Open Log" Click="OpenLogButton_OnClick" />
+                  <Button x:Name="OpenLogFolderButton" Content="Open Log Folder" Click="OpenLogFolderButton_OnClick" />
                 </WrapPanel>
               </StackPanel>
             </Border>
@@ -1818,68 +1849,34 @@
             Padding="12,9"
             Classes="dsPopover"
             IsVisible="False">
-      <TextBlock x:Name="NotificationToastText"
-                 Text="Ready"
-                 Foreground="{DynamicResource DsTextBrush}"
-                 FontWeight="SemiBold"
-                 TextWrapping="Wrap" />
-    </Border>
-    <Border x:Name="NotificationHistoryPanel"
-            ZIndex="21"
-            HorizontalAlignment="Right"
-            VerticalAlignment="Top"
-            Margin="0,78,24,0"
-            Width="430"
-            MaxHeight="420"
-            Padding="12"
-            Classes="dsPopover"
-            IsVisible="False">
-      <Grid RowDefinitions="Auto,*" RowSpacing="8">
-        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-          <TextBlock x:Name="NotificationHistoryTitle"
-                     Text="Notifications"
-                     Classes="sectionTitle"
-                     VerticalAlignment="Center" />
-          <Button x:Name="ClearNotificationHistoryButton"
-                  Grid.Column="1"
-                  Content="Clear"
-                  Click="ClearNotificationHistoryButton_OnClick" />
-          <Button x:Name="CloseNotificationHistoryButton"
-                  Grid.Column="2"
-                  Content="Close"
-                  Click="CloseNotificationHistoryButton_OnClick" />
-        </Grid>
-        <ListBox x:Name="NotificationHistoryListBox"
-                 Grid.Row="1">
-          <ListBox.ItemTemplate>
-            <DataTemplate>
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,4">
-                <TextBlock Text="{Binding DisplayText}"
-                           Foreground="{DynamicResource DsTextBrush}"
-                           TextWrapping="Wrap"
-                           VerticalAlignment="Center" />
-                <Button Grid.Column="1"
-                        Width="28"
-                        Height="28"
-                        Padding="0"
-                        ToolTip.Tip="Delete"
-                        Click="DeleteNotificationButton_OnClick">
-                  <Path Width="13"
-                        Height="15"
-                        Stretch="Uniform"
-                        Data="M6 2 L14 2 M8 2 L8 4 M12 2 L12 4 M4 5 L16 5 M6 5 L7 17 L13 17 L14 5 M9 8 L9 14 M11 8 L11 14"
-                        Stroke="{DynamicResource DsTextSecondaryBrush}"
-                        StrokeThickness="1.7"
-                        StrokeLineCap="Round" />
-                </Button>
-              </Grid>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+        <Ellipse x:Name="NotificationToastErrorDot"
+                 Width="9"
+                 Height="9"
+                 Fill="#D64545"
+                 VerticalAlignment="Center"
+                 IsVisible="False" />
+        <TextBlock x:Name="NotificationToastText"
+                   Grid.Column="1"
+                   Text="Ready"
+                   Foreground="{DynamicResource DsTextBrush}"
+                   FontWeight="SemiBold"
+                   TextWrapping="Wrap"
+                   VerticalAlignment="Center" />
+        <Button x:Name="NotificationToastOpenLogButton"
+                Grid.Column="2"
+                Content="Open Log"
+                VerticalAlignment="Center"
+                IsVisible="False"
+                Click="NotificationToastOpenLogButton_OnClick" />
       </Grid>
     </Border>
     <ThemeVariantScope x:Name="OverlayThemeScope" Classes="ds" ZIndex="40" RequestedThemeVariant="Light">
-      <controls:CourseViewerOverlay x:Name="CourseViewerOverlay" />
+      <Panel>
+        <controls:CourseViewerOverlay x:Name="CourseViewerOverlay" />
+        <controls:FeedOverlay x:Name="NotificationsOverlay" />
+        <controls:FeedOverlay x:Name="LogOverlay" />
+      </Panel>
     </ThemeVariantScope>
   </Grid>
   </ThemeVariantScope>

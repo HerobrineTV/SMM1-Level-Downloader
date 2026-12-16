@@ -258,7 +258,7 @@ public partial class MainWindow
         catch (Exception ex)
         {
             ShowCoursebotFolder("", null);
-            SetStatus(string.Format(CultureInfo.InvariantCulture, T("WiiUFtpFailed"), ex.Message));
+            ReportError(string.Format(CultureInfo.InvariantCulture, T("WiiUFtpFailed"), ex.Message), ex);
         }
         finally
         {
@@ -326,7 +326,6 @@ public partial class MainWindow
 
     private void SetSaveEditorEnabled(bool enabled)
     {
-        SaveEditorRegisterButton.IsEnabled = enabled;
         SaveEditorUnlockButton.IsEnabled = enabled;
         SaveEditorLockButton.IsEnabled = enabled;
         SaveEditorRemoveButton.IsEnabled = false;
@@ -488,7 +487,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            SetStatus(ex.Message);
+            ReportError(ex.Message, ex);
         }
     }
 
@@ -500,14 +499,6 @@ public partial class MainWindow
                 save => save.RemoveFromCoursebot(folder),
                 () => string.Format(CultureInfo.InvariantCulture, T("SaveEditorRemoved"), cell.Name));
         }
-    }
-
-    private void SaveEditorRegisterButton_OnClick(object? sender, RoutedEventArgs e)
-    {
-        var added = 0;
-        _ = ApplySaveEditAsync(
-            save => added = save.RegisterFolders(GetCourseFolderIndexes(save.ProfilePath)),
-            () => string.Format(CultureInfo.InvariantCulture, T("SaveEditorRegistered"), added));
     }
 
     // ---- Costume unlocks ------------------------------------------------------------------------
@@ -662,7 +653,7 @@ public partial class MainWindow
             }
 
             LoadSaveEditor($"save.dat: {ex.Message}");
-            SetStatus($"save.dat: {ex.Message}");
+            ReportError($"save.dat: {ex.Message}", ex);
         }
     }
 

@@ -1,0 +1,142 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="SMMDownloader.Avalonia.Controls.FeedOverlay"
+             IsVisible="False"
+             Focusable="True">
+  <!--
+    Full-window list of entries (notifications or log lines) in the style of the course viewer overlay:
+    search on top, level filter chips, newest entries first. Click outside, the close button or Esc closes it.
+  -->
+  <UserControl.Styles>
+    <StyleInclude Source="avares://SMMDownloader.Avalonia/Theme/DesignSystem.axaml" />
+    <Style Selector="Ellipse.levelDot">
+      <Setter Property="Width" Value="9" />
+      <Setter Property="Height" Value="9" />
+      <Setter Property="Margin" Value="0,6,0,0" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="Fill" Value="{DynamicResource DsAccentBrush}" />
+    </Style>
+    <Style Selector="Ellipse.levelDot.warning">
+      <Setter Property="Fill" Value="#E0A100" />
+    </Style>
+    <Style Selector="Ellipse.levelDot.error">
+      <Setter Property="Fill" Value="#D64545" />
+    </Style>
+    <Style Selector="TextBlock.levelText">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Foreground" Value="{DynamicResource DsAccentBrush}" />
+    </Style>
+    <Style Selector="TextBlock.levelText.warning">
+      <Setter Property="Foreground" Value="#B88400" />
+    </Style>
+    <Style Selector="TextBlock.levelText.error">
+      <Setter Property="Foreground" Value="#D64545" />
+    </Style>
+  </UserControl.Styles>
+  <Grid>
+    <Border x:Name="Scrim"
+            Background="{DynamicResource DsScrimBrush}"
+            Opacity="0"
+            PointerPressed="Scrim_OnPointerPressed" />
+    <Border x:Name="Card"
+            Classes="dsCard"
+            Margin="40,32"
+            MaxWidth="980"
+            Padding="18,16"
+            Background="{DynamicResource DsSurfaceBrush}"
+            BoxShadow="{DynamicResource DsShadowLarge}">
+      <Grid RowDefinitions="Auto,Auto,*" RowSpacing="12">
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+          <StackPanel VerticalAlignment="Center" Spacing="2">
+            <TextBlock x:Name="TitleText" Classes="dsHeading" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="InfoText" Classes="dsCaption" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <Button x:Name="CopyButton" Grid.Column="1" VerticalAlignment="Center" IsVisible="False" Click="CopyButton_OnClick" />
+          <Button x:Name="OpenFolderButton" Grid.Column="2" VerticalAlignment="Center" IsVisible="False" Click="OpenFolderButton_OnClick" />
+          <Button x:Name="ClearButton" Grid.Column="3" VerticalAlignment="Center" Click="ClearButton_OnClick" />
+          <Button x:Name="CloseButton" Grid.Column="5" Classes="dsIcon dsGhost" VerticalAlignment="Center" Click="CloseButton_OnClick">
+            <Path Classes="dsIcon" Data="{DynamicResource DsIconClose}" />
+          </Button>
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <TextBox x:Name="SearchTextBox" TextChanged="SearchTextBox_OnTextChanged">
+            <TextBox.InnerLeftContent>
+              <Path Classes="dsIcon" Data="{DynamicResource DsIconSearch}" Margin="10,0,0,0" Width="14" Height="14" />
+            </TextBox.InnerLeftContent>
+          </TextBox>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Button x:Name="FilterAllButton" Classes="dsChip selected" Tag="all" Click="FilterButton_OnClick" />
+            <Button x:Name="FilterInfoButton" Classes="dsChip" Tag="info" Click="FilterButton_OnClick" />
+            <Button x:Name="FilterWarningButton" Classes="dsChip" Tag="warning" Click="FilterButton_OnClick" />
+            <Button x:Name="FilterErrorButton" Classes="dsChip" Tag="error" Click="FilterButton_OnClick" />
+          </StackPanel>
+        </Grid>
+        <Border Grid.Row="2"
+                Background="{DynamicResource DsSurfaceSubtleBrush}"
+                BorderBrush="{DynamicResource DsBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="10"
+                ClipToBounds="True">
+          <Panel>
+            <TextBlock x:Name="EmptyText"
+                       Classes="dsCaption"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       IsVisible="False" />
+            <ListBox x:Name="EntriesListBox" Background="Transparent">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="2,4">
+                    <Ellipse Classes="levelDot"
+                             Classes.warning="{Binding IsWarning}"
+                             Classes.error="{Binding IsError}" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="{Binding TimeText}" Classes="dsCaption" FontFamily="Consolas,Menlo,monospace" />
+                        <TextBlock Text="{Binding LevelText}"
+                                   Classes="levelText"
+                                   Classes.warning="{Binding IsWarning}"
+                                   Classes.error="{Binding IsError}" />
+                        <TextBlock Text="{Binding Source}" Classes="dsCaption" IsVisible="{Binding HasSource}" />
+                      </StackPanel>
+                      <SelectableTextBlock Text="{Binding Message}"
+                                           Foreground="{DynamicResource DsTextBrush}"
+                                           TextWrapping="Wrap" />
+                      <SelectableTextBlock Text="{Binding Details}"
+                                           IsVisible="{Binding HasDetails}"
+                                           FontSize="11"
+                                           FontFamily="Consolas,Menlo,monospace"
+                                           Foreground="{DynamicResource DsTextSecondaryBrush}"
+                                           TextWrapping="Wrap"
+                                           MaxLines="14" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
+                      <Button Content="{Binding $parent[UserControl].OpenLogText}"
+                              IsVisible="{Binding ShowOpenLog}"
+                              Click="OpenLogButton_OnClick" />
+                      <Button Width="28"
+                              Height="28"
+                              Padding="0"
+                              IsVisible="{Binding CanDelete}"
+                              ToolTip.Tip="{Binding $parent[UserControl].DeleteText}"
+                              Click="DeleteButton_OnClick">
+                        <Path Width="13"
+                              Height="15"
+                              Stretch="Uniform"
+                              Data="M6 2 L14 2 M8 2 L8 4 M12 2 L12 4 M4 5 L16 5 M6 5 L7 17 L13 17 L14 5 M9 8 L9 14 M11 8 L11 14"
+                              Stroke="{DynamicResource DsTextSecondaryBrush}"
+                              StrokeThickness="1.7"
+                              StrokeLineCap="Round" />
+                      </Button>
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Panel>
+        </Border>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>
