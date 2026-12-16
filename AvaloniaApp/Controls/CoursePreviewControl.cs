@@ -385,6 +385,25 @@ public sealed class CoursePreviewControl : Control
             var imageWidth = background.Size.Width * scale;
             var imageHeight = background.Size.Height * scale;
             var imageTop = height - imageHeight;
+            if (background.Size.Height <= 64)
+            {
+                // Small swatches from the sprite sheets (solid colours, the SMB3
+                // speck pattern) are a single tile: repeat them in both directions,
+                // anchored at the course bottom like the game tiles.
+                for (var y = imageTop; y > -imageHeight; y -= imageHeight)
+                {
+                    for (var x = 0.0; x < width; x += imageWidth)
+                    {
+                        context.DrawImage(
+                            background,
+                            new Rect(0, 0, background.Size.Width, background.Size.Height),
+                            new Rect(x, y, imageWidth, imageHeight));
+                    }
+                }
+
+                return;
+            }
+
             for (var x = 0.0; x < width; x += imageWidth)
             {
                 if (imageTop > 0)
