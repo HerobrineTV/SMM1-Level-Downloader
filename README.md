@@ -9,7 +9,7 @@ If u want to support this Project,
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/Q0H726HIOB)
 
-<img width="1177" height="789" alt="grafik" src="https://github.com/user-attachments/assets/cd2c1e91-e9e9-4da3-83a6-20e7968f05b2" />
+<img width="1180" height="790" alt="Download tab: search by creator name" src="docs/screenshots/download.png" />
 
 
 # Features:
@@ -22,9 +22,9 @@ If u want to support this Project,
 - Import Levels from other Archives as long as they are saved the same Way!
 - Search by the Official Level IDs through the Database, but make sure u disabled all other searches (except fast search) else it wont work
 
-<img width="1180" height="787" alt="grafik" src="https://github.com/user-attachments/assets/4716d0cc-d9e4-4a3c-a9dd-2e15f7a56915" />
+<img width="1180" height="790" alt="Saved Courses with course details" src="docs/screenshots/saved-courses.png" />
 
-<img width="1179" height="789" alt="grafik" src="https://github.com/user-attachments/assets/442c0f02-96ea-4d3c-99b6-c5dc41c49ba5" />
+<img width="1180" height="790" alt="User profile" src="docs/screenshots/user-profile.png" />
 
 # Statistics
 Now I added some Statistics the Total Searches are tracked since my very First Release.
