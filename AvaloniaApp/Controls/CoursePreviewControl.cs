@@ -89,6 +89,28 @@ public sealed class CoursePreviewControl : Control
         set => SetValue(ShowGridProperty, value);
     }
 
+    /// <summary>
+    /// Renders the course start (bottom left, one 16:9 screen) to a bitmap, used as a stand-in thumbnail
+    /// when no real thumbnail is available. SMM1 does not store where its thumbnail was taken.
+    /// </summary>
+    public static RenderTargetBitmap RenderStartSection(CoursePreview course, int widthBlocks = 24, int heightBlocks = 14)
+    {
+        heightBlocks = Math.Min(heightBlocks, course.HeightBlocks);
+        var pixelSize = new PixelSize((int)(widthBlocks * Tile), (int)(heightBlocks * Tile));
+        var bitmap = new RenderTargetBitmap(pixelSize);
+        using (var context = bitmap.CreateDrawingContext())
+        using (context.PushRenderOptions(PixelArtRenderOptions))
+        using (context.PushClip(new Rect(0, 0, pixelSize.Width, pixelSize.Height)))
+        using (context.PushTransform(Matrix.CreateTranslation(0, -(course.HeightBlocks - heightBlocks) * Tile)))
+        {
+            var width = Math.Max(widthBlocks, course.WidthBlocks) * Tile;
+            DrawCourseContent(context, course, width, course.HeightBlocks * Tile,
+                showGrid: false, showHiddenBlocks: false, debugTileRegions: false);
+        }
+
+        return bitmap;
+    }
+
     protected override Size MeasureOverride(Size availableSize)
     {
         var width = Math.Max(520, Course?.WidthBlocks * Tile ?? 520);
@@ -178,11 +200,15 @@ public sealed class CoursePreviewControl : Control
         _debugHitCacheCourse = null;
     }
 
-    private void DrawCourseContent(DrawingContext context, CoursePreview course, double width, double height)
+    private void DrawCourseContent(DrawingContext context, CoursePreview course, double width, double height) =>
+        DrawCourseContent(context, course, width, height, ShowGrid, ShowHiddenBlocks, DebugTileRegions);
+
+    private static void DrawCourseContent(DrawingContext context, CoursePreview course, double width, double height,
+        bool showGrid, bool showHiddenBlocks, bool debugTileRegions)
     {
         DrawCourseBackground(context, course, width, height);
         DrawGoalScenery(context, course, height);
-        if (ShowGrid)
+        if (showGrid)
         {
             using (context.PushOpacity(0.45))
             {
@@ -200,7 +226,7 @@ public sealed class CoursePreviewControl : Control
         }
 
         var visibleObjects = course.Objects
-            .Where(obj => ShowHiddenBlocks || !IsHiddenQuestionBlock(obj))
+            .Where(obj => showHiddenBlocks || !IsHiddenQuestionBlock(obj))
             // Arrow signs and checkpoint flags sit in the background.
             .OrderBy(item => item.Type == 66 ? 0 : 1)
             .ThenBy(item => item.Z)
@@ -253,7 +279,10 @@ public sealed class CoursePreviewControl : Control
             }
         }
 
-        DrawDebugTileRegions(context, course, height);
+        if (debugTileRegions)
+        {
+            DrawDebugTileRegions(context, course, height);
+        }
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
@@ -398,9 +427,9 @@ public sealed class CoursePreviewControl : Control
         }
     }
 
-    private void DrawDebugTileRegions(DrawingContext context, CoursePreview course, double courseHeight)
+    private static void DrawDebugTileRegions(DrawingContext context, CoursePreview course, double courseHeight)
     {
-        if (!DebugTileRegions || !course.Objects.Any())
+        if (!course.Objects.Any())
         {
             return;
         }

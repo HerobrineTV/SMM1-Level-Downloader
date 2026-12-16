@@ -2743,6 +2743,15 @@ public sealed partial class MainWindow : Window
         OrderByClearRateItem.Content = T("OrderByClearRate");
         OrderByStarsItem.Content = T("OrderByStars");
         OrderByAttemptsItem.Content = T("OrderByAttempts");
+        OrderByClearsItem.Content = T("OrderByClears");
+        OrderByDownloadsItem.Content = T("OrderByDownloads");
+        OrderByWorldRecordItem.Content = T("OrderByWorldRecord");
+        OrderByObjectCountItem.Content = T("OrderByObjectCount");
+        OrderByCourseLengthItem.Content = T("OrderByCourseLength");
+        OrderByTimeLimitItem.Content = T("OrderByTimeLimit");
+        OrderByGameStyleItem.Content = T("OrderByGameStyle");
+        OrderByThemeItem.Content = T("OrderByTheme");
+        OrderByEditTimeItem.Content = T("OrderByEditTime");
         OrderDescendingItem.Content = T("OrderDescending");
         OrderAscendingItem.Content = T("OrderAscending");
         DownloadToPackCheckBox.Content = T("SaveInLevelPack");
@@ -3236,6 +3245,7 @@ public sealed partial class MainWindow : Window
         }
 
         _ = LoadSearchResultMiiImagesAsync(level);
+        _ = RenderSearchRowCourseStartAsync(level);
         QueueSearchRowThumbnail(level);
     }
 
@@ -4820,6 +4830,15 @@ public sealed partial class MainWindow : Window
         ["OrderByClearRate"] = "Clear rate",
         ["OrderByStars"] = "Stars",
         ["OrderByAttempts"] = "Total attempts",
+        ["OrderByClears"] = "Clears",
+        ["OrderByDownloads"] = "Downloads",
+        ["OrderByWorldRecord"] = "World record time",
+        ["OrderByObjectCount"] = "Object count",
+        ["OrderByCourseLength"] = "Course length",
+        ["OrderByTimeLimit"] = "Time limit",
+        ["OrderByGameStyle"] = "Game style",
+        ["OrderByTheme"] = "Theme",
+        ["OrderByEditTime"] = "Last edited",
         ["OrderDescending"] = "Descending",
         ["OrderAscending"] = "Ascending",
         ["SaveInLevelPack"] = "Save in Level Pack",
@@ -5077,6 +5096,15 @@ public sealed partial class MainWindow : Window
         ["OrderByClearRate"] = "Clear-Rate",
         ["OrderByStars"] = "Sterne",
         ["OrderByAttempts"] = "Versuche gesamt",
+        ["OrderByClears"] = "Clears",
+        ["OrderByDownloads"] = "Downloads",
+        ["OrderByWorldRecord"] = "Weltrekordzeit",
+        ["OrderByObjectCount"] = "Objektanzahl",
+        ["OrderByCourseLength"] = "Levellänge",
+        ["OrderByTimeLimit"] = "Zeitlimit",
+        ["OrderByGameStyle"] = "Spielstil",
+        ["OrderByTheme"] = "Thema",
+        ["OrderByEditTime"] = "Zuletzt bearbeitet",
         ["OrderDescending"] = "Absteigend",
         ["OrderAscending"] = "Aufsteigend",
         ["SaveInLevelPack"] = "In Level-Pack speichern",

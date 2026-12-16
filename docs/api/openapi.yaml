@@ -1,0 +1,422 @@
+openapi: 3.0.3
+info:
+  title: SMM1 Level API
+  version: "2.0"
+  description: |
+    Public API behind the SMM1 Level Downloader. It searches the archived Super Mario Maker (Wii U)
+    course database (about 10.6 million courses) and returns course statistics, Mii data, archive
+    links and, where the archive crawl already reached a course, its details and course file.
+
+    **Course details.** Fields such as `gamestyle`, `theme`, `objcount` or `course_data_ash` come from
+    an ongoing archive crawl. Until a course was crawled they are `null` (and `has_course_file` is
+    `false`). `GET /crawlprogress` shows how far the crawl is.
+
+    **Rate limits** (per IP and minute): searches and `/level` 100, `/searchRandomLevels` 600,
+    `/levelLinks`, `/coursefile`, `/totallevels` and `/crawlprogress` 60, `/ping` 3.
+    Exceeding a limit returns HTTP 429.
+
+    **Compatibility.** Existing field names never change; new fields may be added at any time,
+    so clients should ignore fields they do not know.
+servers:
+  - url: https://api.bobac-analytics.com/smm1
+tags:
+  - name: Search
+  - name: Courses
+  - name: Status
+paths:
+  /searchLevels/{searchParam}/{site}:
+    get:
+      tags: [Search]
+      summary: Search courses
+      description: |
+        Searches by course name, course id (numeric or `XXXX-0000-XXXX-XXXX`), creator name and/or
+        creator id. Select at least one search type with `=1`; several selected types are OR'ed, the
+        range filters are AND'ed on top. Name searches match the exact phrase. 20 results per page.
+      parameters:
+        - $ref: '#/components/parameters/searchParam'
+        - name: site
+          in: path
+          required: true
+          description: Page number, starting at 1.
+          schema: { type: integer, minimum: 1, default: 1 }
+        - { name: coursename, in: query, schema: { type: integer, enum: [0, 1] }, description: 'Search the course name.' }
+        - { name: courseid, in: query, schema: { type: integer, enum: [0, 1] }, description: 'Search the course id.' }
+        - { name: creatorname, in: query, schema: { type: integer, enum: [0, 1] }, description: 'Search the creator NNID.' }
+        - { name: creatorid, in: query, schema: { type: integer, enum: [0, 1] }, description: 'Search the creator PID.' }
+        - $ref: '#/components/parameters/minstars'
+        - $ref: '#/components/parameters/maxstars'
+        - $ref: '#/components/parameters/minclearrate'
+        - $ref: '#/components/parameters/maxclearrate'
+        - $ref: '#/components/parameters/minattempts'
+        - $ref: '#/components/parameters/maxattempts'
+        - $ref: '#/components/parameters/minclears'
+        - $ref: '#/components/parameters/maxclears'
+        - $ref: '#/components/parameters/orderby'
+        - $ref: '#/components/parameters/order'
+      responses:
+        '200':
+          description: Matching courses (empty array if none).
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Level' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500':
+          description: No search type selected or database error.
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+
+  /searchRandomLevels/{entry}:
+    get:
+      tags: [Search]
+      summary: Random course
+      description: |
+        Returns the course with the given database entry number. Pick a random number between 1 and
+        `TotalLevels` (see `/totallevels`). With any range filter, the first matching course at or after
+        that entry is returned (wrapping around to the start).
+      parameters:
+        - name: entry
+          in: path
+          required: true
+          description: Database entry number (random start point).
+          schema: { type: integer, minimum: 1 }
+        - $ref: '#/components/parameters/minstars'
+        - $ref: '#/components/parameters/maxstars'
+        - $ref: '#/components/parameters/minclearrate'
+        - $ref: '#/components/parameters/maxclearrate'
+        - $ref: '#/components/parameters/minattempts'
+        - $ref: '#/components/parameters/maxattempts'
+        - $ref: '#/components/parameters/minclears'
+        - $ref: '#/components/parameters/maxclears'
+      responses:
+        '200':
+          description: An array with one course, or `{"error":"No Random Level Found!"}`.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { type: array, items: { $ref: '#/components/schemas/Level' } }
+                  - $ref: '#/components/schemas/Error'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /worldRecords/{nnid}/{site}:
+    get:
+      tags: [Search]
+      summary: Courses where a player holds the world record
+      parameters:
+        - name: nnid
+          in: path
+          required: true
+          description: NNID of the world record holder (max 32 characters).
+          schema: { type: string, maxLength: 32 }
+        - name: site
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1, default: 1 }
+      responses:
+        '200':
+          description: Up to 20 courses, newest first.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Level' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /level/{levelid}:
+    get:
+      tags: [Courses]
+      summary: One course with all stored data
+      description: |
+        Returns every stored column of the course (including the raw column names such as
+        `course_name` or `upload_time`) plus the same fields as a search result.
+      parameters:
+        - name: levelid
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: files
+          in: query
+          description: '`1` adds `course_data_sub_ash` (sub area course file, Base64).'
+          schema: { type: integer, enum: [0, 1] }
+      responses:
+        '200':
+          description: The course.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Level'
+                  - type: object
+                    properties:
+                      course_data_sub_ash:
+                        type: string
+                        format: byte
+                        nullable: true
+                        description: Only with `files=1`. ASH0 compressed `course_data_sub.cdt`, Base64.
+                    additionalProperties: true
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /coursefile/{levelid}:
+    get:
+      tags: [Courses]
+      summary: Archived course files
+      description: |
+        The course files of a crawled course: `course_data.cdt` (main area) and `course_data_sub.cdt`
+        (sub area), each ASH0 compressed. As JSON with Base64, or with `raw=main|sub` as a binary download.
+      parameters:
+        - name: levelid
+          in: path
+          required: true
+          description: Numeric level id or course id (`XXXX-0000-XXXX-XXXX`).
+          schema: { type: string }
+        - name: raw
+          in: query
+          schema: { type: string, enum: [main, sub] }
+      responses:
+        '200':
+          description: The course files.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseFile' }
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404':
+          description: Course not crawled yet, or the requested file is not available.
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /levelLinks:
+    get:
+      tags: [Courses]
+      summary: Archive links for many courses
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          description: Up to 500 level ids or course ids, separated by comma, semicolon or space.
+          schema: { type: string }
+          example: 1008512,ABCD-0000-0123-4567
+      responses:
+        '200':
+          description: One entry per requested id, in request order.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/LevelLink' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      tags: [Courses]
+      summary: Archive links for many courses (JSON body)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  maxItems: 500
+                  items: { oneOf: [ { type: integer }, { type: string } ] }
+      responses:
+        '200':
+          description: One entry per requested id, in request order.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/LevelLink' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /totallevels:
+    get:
+      tags: [Status]
+      summary: Number of courses in the database
+      description: Cached for 15 minutes.
+      responses:
+        '200':
+          description: Total.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  TotalLevels: { type: integer, example: 10610412 }
+
+  /crawlprogress:
+    get:
+      tags: [Status]
+      summary: Progress of the archive crawl that fills the course details
+      description: Cached for one minute.
+      responses:
+        '200':
+          description: Progress.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CrawlProgress' }
+
+  /ping:
+    get:
+      tags: [Status]
+      summary: Health check
+      responses:
+        '200':
+          description: The API is up.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: pong }
+
+components:
+  parameters:
+    searchParam:
+      name: searchParam
+      in: path
+      required: true
+      description: Search term (name, NNID, level id, course id or creator PID).
+      schema: { type: string }
+    minstars: { name: minstars, in: query, schema: { type: integer, minimum: 0 } }
+    maxstars: { name: maxstars, in: query, schema: { type: integer, minimum: 0 } }
+    minclearrate: { name: minclearrate, in: query, description: 'Percent (0-100).', schema: { type: number, minimum: 0, maximum: 100 } }
+    maxclearrate: { name: maxclearrate, in: query, description: 'Percent (0-100).', schema: { type: number, minimum: 0, maximum: 100 } }
+    minattempts: { name: minattempts, in: query, schema: { type: integer, minimum: 0 } }
+    maxattempts: { name: maxattempts, in: query, schema: { type: integer, minimum: 0 } }
+    minclears: { name: minclears, in: query, schema: { type: integer, minimum: 0 } }
+    maxclears: { name: maxclears, in: query, schema: { type: integer, minimum: 0 } }
+    orderby:
+      name: orderby
+      in: query
+      description: |
+        Sort column. Detail based sorts (`objcount`, `timelimit`, `gamestyle`, `theme`, `coursewidth`,
+        `firstclear`, `edittime`, `clearcheckdeaths`) and `downloads` put courses without that value last.
+        `creationdate` and `date` are aliases of `uploaddate`, `objects` of `objcount`, `totalruns` of `attempts`.
+      schema:
+        type: string
+        default: entry
+        enum: [entry, default, uploaddate, creationdate, date, clearrate, stars, attempts, totalruns, clears,
+               failures, downloads, worldrecord, objcount, objects, timelimit, gamestyle, theme, coursewidth,
+               firstclear, edittime, clearcheckdeaths]
+    order:
+      name: order
+      in: query
+      schema: { type: string, enum: [asc, desc], default: desc }
+
+  responses:
+    BadRequest:
+      description: Invalid parameter.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: Not found.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    RateLimited:
+      description: Too many requests.
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+
+    Level:
+      type: object
+      description: A course. Detail fields are `null` until the archive crawl reached the course.
+      properties:
+        levelid: { type: integer, example: 1008512 }
+        name: { type: string, description: 'Course name.' }
+        creator: { type: string, description: 'Creator NNID.' }
+        creatorid: { type: integer, description: 'Creator PID.' }
+        url: { type: string, description: 'Archived course package URL.' }
+        clears: { type: integer }
+        failures: { type: integer }
+        total_attempts: { type: integer }
+        clearrate: { type: number, description: '0-1.' }
+        stars: { type: integer }
+        uploadTime: { type: string, format: date-time }
+        world_record_ms: { type: integer, nullable: true }
+        world_record_holder_nnid: { type: string, nullable: true }
+        world_record_holder_pid: { type: integer, nullable: true }
+        world_record_created_time: { type: string, format: date-time, nullable: true }
+        world_record_updated_time: { type: string, format: date-time, nullable: true }
+        world_record_best_time_player_mii_data: { type: string, nullable: true, description: 'Mii data, Base64.' }
+        creator_mii_data: { type: string, nullable: true, description: 'Mii data, Base64.' }
+        first_clear_nnid: { type: string, nullable: true }
+        first_clear_pid: { type: integer, nullable: true }
+        first_clear_ms: { type: integer, nullable: true }
+        first_clear_player_mii_data: { type: string, nullable: true, description: 'Mii data, Base64.' }
+        downloads: { type: integer, nullable: true, description: 'Downloads through the SMM1 Level Downloader.' }
+        user_plays: { type: integer, nullable: true }
+        retrieval_date: { type: string, format: date-time, nullable: true, description: 'When the statistics were scraped.' }
+        archive_status: { type: integer, nullable: true, description: '1 ok, 2 not archived, 3 broken file, 4 fetch failed.' }
+        archive_status_name: { type: string, nullable: true, enum: [ok, not_archived, broken_file, fetch_failed, null] }
+        creation_time: { type: string, format: date-time, nullable: true, description: 'Last edit time stored in the course file.' }
+        gamestyle: { type: string, nullable: true, enum: [M1, M3, MW, WU, null], description: 'SMB1, SMB3, SMW, NSMBU.' }
+        theme: { type: integer, nullable: true, description: '0 overworld, 1 underground, 2 castle, 3 airship, 4 underwater, 5 ghost house.' }
+        sub_theme: { type: integer, nullable: true }
+        timelimit: { type: integer, nullable: true }
+        autoscroll: { type: integer, nullable: true, description: '0 none, 1 slow, 2 medium, 3 fast.' }
+        sub_autoscroll: { type: integer, nullable: true }
+        objcount: { type: integer, nullable: true }
+        sub_objcount: { type: integer, nullable: true }
+        course_width: { type: integer, nullable: true, description: 'Main area width in blocks x 16.' }
+        sub_course_width: { type: integer, nullable: true }
+        original_levelid: { type: integer, nullable: true, description: 'Original level id if the course is a re-upload.' }
+        clearcheck_deaths: { type: integer, nullable: true }
+        official_maker: { type: integer, nullable: true }
+        physics_version: { type: integer, nullable: true }
+        unk_16: { type: integer, nullable: true, description: 'Course file byte 0x16, meaning unknown.' }
+        unk_73: { type: integer, nullable: true, description: 'Course file byte 0x73, meaning unknown.' }
+        sub_unk_73: { type: integer, nullable: true }
+        header_raw:
+          type: string
+          nullable: true
+          description: Hex. Raw header bytes 0x10-0x27, 0x68-0x77 and 0xD8-0xEF of the main (bytes 0-63) and sub (64-127) course file.
+        details_crawled_at: { type: string, format: date-time, nullable: true }
+        has_course_file: { type: boolean }
+        course_data_ash:
+          type: string
+          format: byte
+          nullable: true
+          description: Main area course file (`course_data.cdt`), ASH0 compressed, Base64 (about 1-2 KB).
+
+    LevelLink:
+      type: object
+      properties:
+        input: { type: string }
+        levelid: { type: string, nullable: true, description: 'Numeric id, `null` if the input is not a valid id.' }
+        found: { type: boolean }
+        url: { type: string, nullable: true }
+        name: { type: string, nullable: true }
+        creator: { type: string, nullable: true }
+      additionalProperties: true
+      description: Also carries the detail fields of `Level` (without `course_data_ash`).
+
+    CourseFile:
+      type: object
+      properties:
+        levelid: { type: string }
+        found: { type: boolean }
+        archive_status: { type: integer }
+        archive_status_name: { type: string }
+        format: { type: string, example: ash0 }
+        course_data_ash: { type: string, format: byte, nullable: true }
+        course_data_sub_ash: { type: string, format: byte, nullable: true }
+
+    CrawlProgress:
+      type: object
+      properties:
+        TotalLevels: { type: integer }
+        Processed: { type: integer }
+        Remaining: { type: integer }
+        PercentDone: { type: number }
+        ByStatus: { type: object, additionalProperties: { type: integer } }
+        PercentArchived: { type: number }
+        LevelsPerMinute: { type: number, nullable: true }
+        EtaSeconds: { type: integer, nullable: true }
+        EtaDate: { type: string, format: date-time, nullable: true }
+        LastCrawledAt: { type: string, format: date-time, nullable: true }
+        UpdatedAt: { type: string, format: date-time }

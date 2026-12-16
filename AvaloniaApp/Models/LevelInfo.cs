@@ -17,6 +17,7 @@ public sealed class LevelInfo : INotifyPropertyChanged
     private IImage? _creatorMiiImage;
     private IImage? _worldRecordMiiImage;
     private IImage? _thumbnail;
+    private IImage? _courseStartImage;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -76,6 +77,47 @@ public sealed class LevelInfo : INotifyPropertyChanged
     [JsonPropertyName("downloads")]
     [JsonConverter(typeof(FlexibleIntConverter))]
     public int Downloads { get; set; }
+
+    // Course details from the archive crawl (LevelDetails). Null until the crawler reached the level.
+    [JsonPropertyName("archive_status")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? ArchiveStatus { get; set; }
+
+    [JsonPropertyName("gamestyle")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GameStyle { get; set; }
+
+    [JsonPropertyName("theme")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Theme { get; set; }
+
+    [JsonPropertyName("timelimit")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? TimeLimit { get; set; }
+
+    [JsonPropertyName("objcount")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? ObjectCount { get; set; }
+
+    [JsonPropertyName("course_width")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? CourseWidth { get; set; }
+
+    [JsonPropertyName("creation_time")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CreationTime { get; set; }
+
+    [JsonPropertyName("has_course_file")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? HasCourseFile { get; set; }
+
+    /// <summary>
+    /// Main area course file (ASH0, Base64) sent with search results. Only used to render the course
+    /// start as a stand-in thumbnail, then cleared so it never ends up in the saved level lists.
+    /// </summary>
+    [JsonPropertyName("course_data_ash")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CourseDataAsh { get; set; }
 
     [JsonPropertyName("pack")]
     public string? Pack { get; set; }
@@ -207,12 +249,45 @@ public sealed class LevelInfo : INotifyPropertyChanged
             if (SetField(ref _thumbnail, value))
             {
                 OnPropertyChanged(nameof(HasThumbnail));
+                OnDisplayThumbnailChanged();
             }
         }
     }
 
     [JsonIgnore]
     public bool HasThumbnail => Thumbnail != null;
+
+    /// <summary>The course start rendered from the course file, shown while there is no real thumbnail.</summary>
+    [JsonIgnore]
+    public IImage? CourseStartImage
+    {
+        get => _courseStartImage;
+        set
+        {
+            if (SetField(ref _courseStartImage, value))
+            {
+                OnDisplayThumbnailChanged();
+            }
+        }
+    }
+
+    /// <summary>Real thumbnail first, then the rendered course start.</summary>
+    [JsonIgnore]
+    public IImage? DisplayThumbnail => Thumbnail ?? CourseStartImage;
+
+    [JsonIgnore]
+    public bool HasDisplayThumbnail => DisplayThumbnail != null;
+
+    /// <summary>Neither a thumbnail nor a course file: the row shows "?" / Data Not Available.</summary>
+    [JsonIgnore]
+    public bool ShowNoDataPlaceholder => DisplayThumbnail == null;
+
+    private void OnDisplayThumbnailChanged()
+    {
+        OnPropertyChanged(nameof(DisplayThumbnail));
+        OnPropertyChanged(nameof(HasDisplayThumbnail));
+        OnPropertyChanged(nameof(ShowNoDataPlaceholder));
+    }
 
     [JsonIgnore]
     public string ClearRateText => $"{ClearRate * 100:0.##}%";

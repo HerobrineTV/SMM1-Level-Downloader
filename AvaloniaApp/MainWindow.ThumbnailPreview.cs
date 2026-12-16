@@ -4,7 +4,9 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using SMMDownloader.Avalonia.Controls;
 using SMMDownloader.Avalonia.Models;
+using SMMDownloader.Avalonia.Services;
 using SMMDownloader.Avalonia.Services.Thumbnails;
 
 namespace SMMDownloader.Avalonia;
@@ -25,6 +27,7 @@ public partial class MainWindow
     private Bitmap? _previewStripBitmap;
     private ThumbnailDiskCache? _thumbnailDiskCache;
     private readonly List<(LevelInfo Level, Bitmap Bitmap)> _rowThumbnailBitmaps = new();
+    private readonly List<(LevelInfo Level, Bitmap Bitmap)> _rowCourseStartBitmaps = new();
 
     private const int DefaultThumbnailCacheLimitMb = 100;
     private const int MaxThumbnailCacheLimitMb = 10000;
@@ -163,6 +166,74 @@ public partial class MainWindow
         }
 
         _rowThumbnailBitmaps.Clear();
+
+        foreach (var (level, bitmap) in _rowCourseStartBitmaps)
+        {
+            if (ReferenceEquals(level.CourseStartImage, bitmap))
+            {
+                level.CourseStartImage = null;
+            }
+
+            bitmap.Dispose();
+        }
+
+        _rowCourseStartBitmaps.Clear();
+    }
+
+    /// <summary>
+    /// The API sends the main course file with every search result: render the course start as a
+    /// stand-in until (or instead of) a real thumbnail. The file is dropped afterwards.
+    /// </summary>
+    private async Task RenderSearchRowCourseStartAsync(LevelInfo level)
+    {
+        var encoded = level.CourseDataAsh;
+        level.CourseDataAsh = null;
+        if (string.IsNullOrWhiteSpace(encoded))
+        {
+            return;
+        }
+
+        var generation = _searchGeneration;
+        CoursePreview? course;
+        try
+        {
+            course = await Task.Run(() => _courseParser.Parse(AshExtractor.Decompress(Convert.FromBase64String(encoded))));
+        }
+        catch
+        {
+            return;
+        }
+
+        if (generation != _searchGeneration || level.CourseStartImage != null)
+        {
+            return;
+        }
+
+        try
+        {
+            var bitmap = CoursePreviewControl.RenderStartSection(course);
+            level.CourseStartImage = bitmap;
+            _rowCourseStartBitmaps.Add((level, bitmap));
+            if (ReferenceEquals(SearchResultsListBox.SelectedItem, level) && SearchThumbnailImage.Source == null)
+            {
+                ShowCourseStartFallback(level);
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    /// <summary>The big preview of the selected course falls back to the rendered course start.</summary>
+    private void ShowCourseStartFallback(LevelInfo level)
+    {
+        if (level.CourseStartImage == null || _previewThumbnailBitmap != null)
+        {
+            return;
+        }
+
+        SearchThumbnailImage.Source = level.CourseStartImage;
+        SetPreviewStatus(TP("PreviewCourseStart"));
     }
 
     /// <summary>Every validated preview package: keep its thumbnails on disk and fill the row.</summary>
@@ -205,6 +276,7 @@ public partial class MainWindow
         _previewImageGeneration++;
         ClearPreviewImages();
         SearchThumbnailPanel.IsVisible = true;
+        SearchThumbnailImage.Source = level.CourseStartImage;
 
         var folder = ResolveDownloadedCourseFolder(level);
         if (folder != null)
@@ -390,6 +462,10 @@ public partial class MainWindow
         SetPreviewStatus(images.Thumbnail != null
             ? ""
             : TP(images.AnyInvalid && images.Strip == null ? "PreviewInvalid" : "PreviewUnavailable"));
+        if (images.Thumbnail == null && SearchResultsListBox.SelectedItem is LevelInfo selected)
+        {
+            ShowCourseStartFallback(selected);
+        }
     }
 
     private void ClearPreviewImages()
@@ -553,7 +629,8 @@ public partial class MainWindow
         ["PreviewInvalid"] = "Thumbnail is damaged.",
         ["PreviewUnavailable"] = "Thumbnail unavailable.",
         ["PreviewFailed"] = "Thumbnail could not be loaded.",
-        ["PreviewCacheFallback"] = "Previewed course could not be reused, downloading from the archive..."
+        ["PreviewCacheFallback"] = "Previewed course could not be reused, downloading from the archive...",
+        ["PreviewCourseStart"] = "Course start (rendered, no thumbnail yet)."
     };
 
     private static readonly Dictionary<string, string> PreviewGermanText = new()
@@ -571,6 +648,7 @@ public partial class MainWindow
         ["PreviewInvalid"] = "Thumbnail ist beschädigt.",
         ["PreviewUnavailable"] = "Kein Thumbnail vorhanden.",
         ["PreviewFailed"] = "Thumbnail konnte nicht geladen werden.",
-        ["PreviewCacheFallback"] = "Vorschau-Level nicht wiederverwendbar, lade aus dem Archiv..."
+        ["PreviewCacheFallback"] = "Vorschau-Level nicht wiederverwendbar, lade aus dem Archiv...",
+        ["PreviewCourseStart"] = "Levelanfang (gerendert, noch kein Thumbnail)."
     };
 }
