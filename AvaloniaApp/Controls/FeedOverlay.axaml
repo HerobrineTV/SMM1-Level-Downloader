@@ -14,7 +14,7 @@
       <Setter Property="Height" Value="9" />
       <Setter Property="Margin" Value="0,6,0,0" />
       <Setter Property="VerticalAlignment" Value="Top" />
-      <Setter Property="Fill" Value="{DynamicResource DsAccentBrush}" />
+      <Setter Property="Fill" Value="{DynamicResource DsTextMutedBrush}" />
     </Style>
     <Style Selector="Ellipse.levelDot.warning">
       <Setter Property="Fill" Value="#E0A100" />
@@ -25,7 +25,7 @@
     <Style Selector="TextBlock.levelText">
       <Setter Property="FontSize" Value="11" />
       <Setter Property="FontWeight" Value="Bold" />
-      <Setter Property="Foreground" Value="{DynamicResource DsAccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource DsTextSecondaryBrush}" />
     </Style>
     <Style Selector="TextBlock.levelText.warning">
       <Setter Property="Foreground" Value="#B88400" />

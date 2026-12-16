@@ -81,7 +81,16 @@ All Copyright of the Used Images goes to Nintendo
 - [HerobrineTV](https://github.com/HerobrineTV) - Creator of the App
 - [Snoozbuster](https://github.com/snoozbuster) - Course Viewer for the Curse Display
 - [LeoMauro](https://github.com/leomaurodesenv) - Course Viewer for the Curse Display
+- [ThePalmetto](https://github.com/ThePalmetto) - Improvements to the LevelViewer and Ideas
 - [NobleD4](https://github.com/NobleD4) ([MARIO-MAKER-D4TA-EDITOR](https://github.com/NobleD4/MARIO-MAKER-D4TA-EDITOR)) - Improved Level Informations; thumbnail previews and the temporary course cache follow the D4TA Editor's validated preview design (independent reimplementation)
+
+### Sprite rips
+Sprite sheets from [The Spriters Resource](https://www.spriters-resource.com/wii_u/supermariomaker/), used for the Course Viewer and the course style display:
+- [Backgrounds (SMB1)](https://www.spriters-resource.com/wii_u/supermariomaker/asset/69716/) - ripped by Random Talking Bush
+- [Backgrounds (SMB3)](https://www.spriters-resource.com/wii_u/supermariomaker/asset/69717/) - ripped by Random Talking Bush
+- [Backgrounds (SMW)](https://www.spriters-resource.com/wii_u/supermariomaker/asset/69736/) - ripped by Random Talking Bush
+- [Course Style Icons](https://www.spriters-resource.com/wii_u/supermariomaker/asset/70841/) - ripped by Hiccup, with NWPlayer123
+- [Gamestyle Icons](https://www.spriters-resource.com/wii_u/supermariomaker/asset/608753/) - ripped by tixchris486
 
 ### Repo Views:
 ![Visitor Count](https://profile-counter.glitch.me/HerobrineTV_SMM1/count.svg)

@@ -2372,6 +2372,21 @@ public sealed partial class MainWindow : Window
         DesktopIntegration.OpenUrl("https://github.com/leomaurodesenv");
     }
 
+    private void PalmettoGithubButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        DesktopIntegration.OpenUrl("https://github.com/ThePalmetto");
+    }
+
+    private void NobleD4GithubButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        DesktopIntegration.OpenUrl("https://github.com/NobleD4/MARIO-MAKER-D4TA-EDITOR");
+    }
+
+    private void SpritersResourceButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        DesktopIntegration.OpenUrl("https://www.spriters-resource.com/wii_u/supermariomaker/");
+    }
+
     private void RefreshPackNameSuggestions()
     {
         PackNameTextBox.ItemsSource = _store.LoadLevelPacks()
@@ -2909,6 +2924,14 @@ public sealed partial class MainWindow : Window
         ToolTip.SetTip(FloatingKofiButton, T("OpenKofi"));
         SnoozbusterCreditText.Text = T("CourseViewerCredit");
         LeoMauroCreditText.Text = T("CourseViewerCredit");
+        PalmettoCreditText.Text = T("PalmettoCredit");
+        NobleD4CreditText.Text = T("NobleD4Credit");
+        CreditsContributorsTitle.Text = T("CreditsContributors");
+        SpriteRipsTitle.Text = T("SpriteRipsTitle");
+        SpriteRipsDescriptionText.Text = T("SpriteRipsDescription");
+        SpriteRipsBackgroundsText.Text = string.Format(CultureInfo.InvariantCulture, T("SpriteRipLine"), T("SpriteRipBackgrounds"), "Random Talking Bush");
+        SpriteRipsCourseStyleText.Text = string.Format(CultureInfo.InvariantCulture, T("SpriteRipLine"), T("SpriteRipCourseStyles"), "Hiccup, NWPlayer123");
+        SpriteRipsGameStyleText.Text = string.Format(CultureInfo.InvariantCulture, T("SpriteRipLine"), T("SpriteRipGameStyles"), "tixchris486");
         SpecialThanksTitle.Text = T("SpecialThanksTitle");
         SpecialThanksText.Text = T("SpecialThanks");
         CreditsFeedbackText.Text = T("CreditsFeedback");
@@ -3258,6 +3281,8 @@ public sealed partial class MainWindow : Window
         await LoadCreditImageAsync(HerobrineAvatarImage, "https://github.com/HerobrineTV.png?size=128", cancellationToken);
         await LoadCreditImageAsync(SnoozbusterAvatarImage, "https://github.com/snoozbuster.png?size=128", cancellationToken);
         await LoadCreditImageAsync(LeoMauroAvatarImage, "https://github.com/leomaurodesenv.png?size=128", cancellationToken);
+        await LoadCreditImageAsync(PalmettoAvatarImage, "https://github.com/ThePalmetto.png?size=128", cancellationToken);
+        await LoadCreditImageAsync(NobleD4AvatarImage, "https://github.com/NobleD4.png?size=128", cancellationToken);
     }
 
     private async Task LoadCreditImageAsync(Image image, string url, CancellationToken cancellationToken)
@@ -5005,6 +5030,15 @@ public sealed partial class MainWindow : Window
         ["SupportNoBenefits"] = "Support is completely optional and does not unlock extra benefits.",
         ["OpenKofi"] = "Open Ko-fi",
         ["CourseViewerCredit"] = "Course Viewer for the Course Display",
+        ["PalmettoCredit"] = "Improvements to the Level Viewer and ideas",
+        ["NobleD4Credit"] = "Improved level information (MARIO-MAKER-D4TA-EDITOR)",
+        ["CreditsContributors"] = "Contributors",
+        ["SpriteRipsTitle"] = "Sprite rips",
+        ["SpriteRipsDescription"] = "Sprite sheets from The Spriters Resource, used for the Course Viewer and the course style display:",
+        ["SpriteRipLine"] = "{0}: ripped by {1}",
+        ["SpriteRipBackgrounds"] = "Backgrounds (SMB1, SMB3, SMW)",
+        ["SpriteRipCourseStyles"] = "Course style icons",
+        ["SpriteRipGameStyles"] = "Game style icons",
         ["SpecialThanksTitle"] = "Special Thanks",
         ["SpecialThanks"] = "Special thanks to James M***, who brought the project back into focus and made this rework finally get started.",
         ["CreditsFeedback"] = "Leave feedback or requests for help at any time.",
@@ -5253,6 +5287,15 @@ public sealed partial class MainWindow : Window
         ["SupportNoBenefits"] = "Support ist komplett freiwillig und schaltet keine Extra-Benefits frei.",
         ["OpenKofi"] = "Ko-fi oeffnen",
         ["CourseViewerCredit"] = "Course Viewer fuer die Level-Anzeige",
+        ["PalmettoCredit"] = "Verbesserungen am Level Viewer und Ideen",
+        ["NobleD4Credit"] = "Verbesserte Level-Informationen (MARIO-MAKER-D4TA-EDITOR)",
+        ["CreditsContributors"] = "Mitwirkende",
+        ["SpriteRipsTitle"] = "Sprite-Rips",
+        ["SpriteRipsDescription"] = "Sprite-Sheets von The Spriters Resource, genutzt fuer den Course Viewer und die Level-Stil-Anzeige:",
+        ["SpriteRipLine"] = "{0}: gerippt von {1}",
+        ["SpriteRipBackgrounds"] = "Hintergruende (SMB1, SMB3, SMW)",
+        ["SpriteRipCourseStyles"] = "Level-Stil-Icons",
+        ["SpriteRipGameStyles"] = "Spielstil-Icons",
         ["SpecialThanksTitle"] = "Special Thanks",
         ["SpecialThanks"] = "Special Thanks an James M***, der das Projekt wieder in den Fokus gerueckt hat und wodurch dieser Rework endlich losging.",
         ["CreditsFeedback"] = "Feedback oder Hilfeanfragen sind jederzeit willkommen.",
