@@ -2655,8 +2655,13 @@ public sealed partial class MainWindow : Window
     private void LoadSearchFiltersIntoUi(SearchFilters filters)
     {
         FilterMinStarsTextBox.Text = filters.MinStars?.ToString(CultureInfo.InvariantCulture) ?? "";
+        FilterMaxStarsTextBox.Text = filters.MaxStars?.ToString(CultureInfo.InvariantCulture) ?? "";
         FilterMinClearRateTextBox.Text = filters.MinClearRate?.ToString("0.##", CultureInfo.InvariantCulture) ?? "";
         FilterMaxClearRateTextBox.Text = filters.MaxClearRate?.ToString("0.##", CultureInfo.InvariantCulture) ?? "";
+        FilterMinAttemptsTextBox.Text = filters.MinAttempts?.ToString(CultureInfo.InvariantCulture) ?? "";
+        FilterMaxAttemptsTextBox.Text = filters.MaxAttempts?.ToString(CultureInfo.InvariantCulture) ?? "";
+        FilterMinClearsTextBox.Text = filters.MinClears?.ToString(CultureInfo.InvariantCulture) ?? "";
+        FilterMaxClearsTextBox.Text = filters.MaxClears?.ToString(CultureInfo.InvariantCulture) ?? "";
         SelectComboBoxItemByTag(SearchOrderByComboBox, filters.OrderBy);
         SelectComboBoxItemByTag(SearchOrderDirectionComboBox, filters.OrderDirection);
         UpdateSearchFilterButton();
@@ -2673,26 +2678,36 @@ public sealed partial class MainWindow : Window
     private void UpdateSearchFilterButton()
     {
         var filters = ReadSearchFiltersFromUi();
-        var active = (filters.MinStars.HasValue ? 1 : 0) +
-                     (filters.MinClearRate.HasValue ? 1 : 0) +
-                     (filters.MaxClearRate.HasValue ? 1 : 0) +
+        var active = filters.ActiveRangeFilterCount +
                      (filters.OrderBy != "entry" || filters.OrderDirection != "desc" ? 1 : 0);
         SearchFilterButtonText.Text = active > 0 ? $"{T("Filter")} ({active})" : T("Filter");
         SearchFilterButton.Classes.Set("active", active > 0);
         SearchInLabel.Text = T("SearchIn");
-        FilterAndSortLabel.Text = T("FilterAndSort");
+        FilterAndSortLabel.Text = T("Filter");
+        SortByLabel.Text = T("SortBy");
     }
     private SearchFilters ReadSearchFiltersFromUi()
     {
-        var minStars = ParseFilterNumber(FilterMinStarsTextBox.Text, 0, int.MaxValue);
         return new SearchFilters
         {
-            MinStars = minStars.HasValue ? (int)Math.Floor(minStars.Value) : null,
+            MinStars = ParseFilterInteger(FilterMinStarsTextBox.Text),
+            MaxStars = ParseFilterInteger(FilterMaxStarsTextBox.Text),
             MinClearRate = ParseFilterNumber(FilterMinClearRateTextBox.Text, 0, 100),
             MaxClearRate = ParseFilterNumber(FilterMaxClearRateTextBox.Text, 0, 100),
+            MinAttempts = ParseFilterInteger(FilterMinAttemptsTextBox.Text),
+            MaxAttempts = ParseFilterInteger(FilterMaxAttemptsTextBox.Text),
+            MinClears = ParseFilterInteger(FilterMinClearsTextBox.Text),
+            MaxClears = ParseFilterInteger(FilterMaxClearsTextBox.Text),
             OrderBy = (SearchOrderByComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "entry",
             OrderDirection = (SearchOrderDirectionComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "desc"
         };
+    }
+
+    // Whole-number filters (stars, attempts, clears); "1,000" and "1.000" are not accepted as thousands.
+    private static int? ParseFilterInteger(string? text)
+    {
+        var value = ParseFilterNumber(text, 0, int.MaxValue);
+        return value.HasValue ? (int)Math.Floor(value.Value) : null;
     }
 
     // Empty or invalid input means "no filter"; accepts "2.5", "2,5" and "2.5%".
@@ -2738,14 +2753,22 @@ public sealed partial class MainWindow : Window
         SearchCreatorIdCheckBox.Content = T("CreatorId");
         FilterMinStarsTextBox.Watermark = T("FilterMinStars");
         UpdateSearchFilterButton();
+        FilterMaxStarsTextBox.Watermark = T("FilterMaxStars");
         FilterMinClearRateTextBox.Watermark = T("FilterMinClearRate");
         FilterMaxClearRateTextBox.Watermark = T("FilterMaxClearRate");
+        FilterMinAttemptsTextBox.Watermark = T("FilterMinAttempts");
+        FilterMaxAttemptsTextBox.Watermark = T("FilterMaxAttempts");
+        FilterMinClearsTextBox.Watermark = T("FilterMinClears");
+        FilterMaxClearsTextBox.Watermark = T("FilterMaxClears");
         OrderByNewestItem.Content = T("OrderByNewest");
         OrderByUploadDateItem.Content = T("OrderByUploadDate");
         OrderByClearRateItem.Content = T("OrderByClearRate");
         OrderByStarsItem.Content = T("OrderByStars");
         OrderByAttemptsItem.Content = T("OrderByAttempts");
         OrderByClearsItem.Content = T("OrderByClears");
+        OrderByFailuresItem.Content = T("OrderByFailures");
+        OrderByFirstClearItem.Content = T("OrderByFirstClear");
+        OrderByClearCheckDeathsItem.Content = T("OrderByClearCheckDeaths");
         OrderByDownloadsItem.Content = T("OrderByDownloads");
         OrderByWorldRecordItem.Content = T("OrderByWorldRecord");
         OrderByObjectCountItem.Content = T("OrderByObjectCount");
@@ -4827,6 +4850,15 @@ public sealed partial class MainWindow : Window
         ["FilterMinStars"] = "Min Stars",
         ["FilterMinClearRate"] = "Min Clear Rate %",
         ["FilterMaxClearRate"] = "Max Clear Rate %",
+        ["FilterMaxStars"] = "Max Stars",
+        ["FilterMinAttempts"] = "Min Attempts",
+        ["FilterMaxAttempts"] = "Max Attempts",
+        ["FilterMinClears"] = "Min Clears",
+        ["FilterMaxClears"] = "Max Clears",
+        ["SortBy"] = "Sort by",
+        ["OrderByFailures"] = "Failures",
+        ["OrderByFirstClear"] = "First clear time",
+        ["OrderByClearCheckDeaths"] = "Deaths during clear check",
         ["OrderByNewest"] = "Newest in database",
         ["OrderByUploadDate"] = "Upload date",
         ["OrderByClearRate"] = "Clear rate",
@@ -5093,6 +5125,15 @@ public sealed partial class MainWindow : Window
         ["FilterMinStars"] = "Min. Sterne",
         ["FilterMinClearRate"] = "Min. Clear-Rate %",
         ["FilterMaxClearRate"] = "Max. Clear-Rate %",
+        ["FilterMaxStars"] = "Max. Sterne",
+        ["FilterMinAttempts"] = "Min. Versuche",
+        ["FilterMaxAttempts"] = "Max. Versuche",
+        ["FilterMinClears"] = "Min. Clears",
+        ["FilterMaxClears"] = "Max. Clears",
+        ["SortBy"] = "Sortieren nach",
+        ["OrderByFailures"] = "Fehlversuche",
+        ["OrderByFirstClear"] = "Erstclear-Zeit",
+        ["OrderByClearCheckDeaths"] = "Tode beim Clear-Check",
         ["OrderByNewest"] = "Neueste in der Datenbank",
         ["OrderByUploadDate"] = "Upload-Datum",
         ["OrderByClearRate"] = "Clear-Rate",
