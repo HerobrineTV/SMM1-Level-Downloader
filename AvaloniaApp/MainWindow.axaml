@@ -105,7 +105,27 @@
               <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                 <TextBox x:Name="SearchTextBox"
                          Watermark="Level name, level ID, creator name or creator ID" />
-                <Button x:Name="SearchButton" Grid.Column="1" Classes="dsPrimary" Content="Search" Click="SearchButton_OnClick" />
+                <Button x:Name="SearchButton" Grid.Column="1" Classes="dsPrimary" Click="SearchButton_OnClick">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <!-- Spinning ring while a search runs -->
+                    <Path x:Name="SearchSpinner"
+                          Classes="searchSpinner"
+                          Width="14"
+                          Height="14"
+                          Stretch="Uniform"
+                          VerticalAlignment="Center"
+                          Stroke="{Binding $parent[Button].Foreground}"
+                          StrokeThickness="2.2"
+                          StrokeLineCap="Round"
+                          Data="M8,1 A7,7 0 1 1 1,8"
+                          IsVisible="False">
+                      <Path.RenderTransform>
+                        <RotateTransform />
+                      </Path.RenderTransform>
+                    </Path>
+                    <TextBlock x:Name="SearchButtonText" Text="Search" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
                 <Button x:Name="RandomButton" Grid.Column="2" Content="Random" Click="RandomButton_OnClick" />
               </Grid>
 
@@ -711,7 +731,6 @@
               </StackPanel>
               <StackPanel x:Name="CoursebotActionsPanel" Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8">
                 <Button x:Name="SaveEditorRemoveButton" Content="Remove from Coursebot" IsEnabled="False" Click="SaveEditorRemoveButton_OnClick" />
-                <Button x:Name="SaveEditorRegisterButton" Content="Add missing courses" Click="SaveEditorRegisterButton_OnClick" />
               </StackPanel>
             </Grid>
           </Border>
@@ -1043,6 +1062,18 @@
                             Checked="DebugSettingsCheckBox_OnChanged"
                             Unchecked="DebugSettingsCheckBox_OnChanged" />
                 </WrapPanel>
+                <TextBlock x:Name="LogSettingsTitle"
+                           Text="Log"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource DsTextBrush}" />
+                <TextBlock x:Name="LogSettingsHint"
+                           Classes="dsCaption"
+                           TextWrapping="Wrap"
+                           Text="Everything the downloader does, with error details. Log files of the last 14 days are kept." />
+                <WrapPanel>
+                  <Button x:Name="OpenLogButton" Content="Open Log" Click="OpenLogButton_OnClick" />
+                  <Button x:Name="OpenLogFolderButton" Content="Open Log Folder" Click="OpenLogFolderButton_OnClick" />
+                </WrapPanel>
               </StackPanel>
             </Border>
 
@@ -1103,8 +1134,9 @@
                            FontSize="16"
                            FontWeight="Bold"
                            Foreground="{DynamicResource DsTextBrush}" />
-                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
-                  <Border Classes="dsSection">
+                <!-- The creator in the middle, everyone who helped below -->
+                <Grid>
+                  <Border Classes="dsSection" HorizontalAlignment="Center" MinWidth="280">
                     <StackPanel Spacing="8" HorizontalAlignment="Center">
                       <Border Width="96"
                               Height="96"
@@ -1154,14 +1186,19 @@
                       </WrapPanel>
                     </StackPanel>
                   </Border>
-
-                  <Border Grid.Column="1"
-                          Classes="dsSection">
+                </Grid>
+                <TextBlock x:Name="CreditsContributorsTitle"
+                           Text="Contributors"
+                           Margin="0,6,0,0"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource DsTextBrush}" />
+                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="12">
+                  <Border Grid.Column="0" Classes="dsSection">
                     <StackPanel Spacing="8" HorizontalAlignment="Center">
-                      <Border Width="96"
-                              Height="96"
+                      <Border Width="80"
+                              Height="80"
                               Background="#E94B35"
-                              CornerRadius="48"
+                              CornerRadius="40"
                               ClipToBounds="True"
                               HorizontalAlignment="Center">
                         <Image x:Name="SnoozbusterAvatarImage"
@@ -1169,14 +1206,13 @@
                                RenderOptions.BitmapInterpolationMode="HighQuality" />
                       </Border>
                       <TextBlock x:Name="SnoozbusterCreditText"
-                                 Text="Course Viewer for the Course Display"
                                  FontSize="11"
                                  Classes="muted"
                                  TextWrapping="Wrap"
                                  TextAlignment="Center"
                                  HorizontalAlignment="Center" />
                       <TextBlock Text="Snoozbuster"
-                                 FontSize="16"
+                                 FontSize="15"
                                  FontWeight="Bold"
                                  Foreground="{DynamicResource DsTextBrush}"
                                  HorizontalAlignment="Center" />
@@ -1192,14 +1228,12 @@
                       </WrapPanel>
                     </StackPanel>
                   </Border>
-
-                  <Border Grid.Column="2"
-                          Classes="dsSection">
+                  <Border Grid.Column="1" Classes="dsSection">
                     <StackPanel Spacing="8" HorizontalAlignment="Center">
-                      <Border Width="96"
-                              Height="96"
+                      <Border Width="80"
+                              Height="80"
                               Background="#2D7DD2"
-                              CornerRadius="48"
+                              CornerRadius="40"
                               ClipToBounds="True"
                               HorizontalAlignment="Center">
                         <Image x:Name="LeoMauroAvatarImage"
@@ -1207,14 +1241,13 @@
                                RenderOptions.BitmapInterpolationMode="HighQuality" />
                       </Border>
                       <TextBlock x:Name="LeoMauroCreditText"
-                                 Text="Course Viewer for the Course Display"
                                  FontSize="11"
                                  Classes="muted"
                                  TextWrapping="Wrap"
                                  TextAlignment="Center"
                                  HorizontalAlignment="Center" />
                       <TextBlock Text="LeoMauro"
-                                 FontSize="16"
+                                 FontSize="15"
                                  FontWeight="Bold"
                                  Foreground="{DynamicResource DsTextBrush}"
                                  HorizontalAlignment="Center" />
@@ -1230,8 +1263,99 @@
                       </WrapPanel>
                     </StackPanel>
                   </Border>
+                  <Border Grid.Column="2" Classes="dsSection">
+                    <StackPanel Spacing="8" HorizontalAlignment="Center">
+                      <Border Width="80"
+                              Height="80"
+                              Background="#43AA8B"
+                              CornerRadius="40"
+                              ClipToBounds="True"
+                              HorizontalAlignment="Center">
+                        <Image x:Name="PalmettoAvatarImage"
+                               Stretch="UniformToFill"
+                               RenderOptions.BitmapInterpolationMode="HighQuality" />
+                      </Border>
+                      <TextBlock x:Name="PalmettoCreditText"
+                                 FontSize="11"
+                                 Classes="muted"
+                                 TextWrapping="Wrap"
+                                 TextAlignment="Center"
+                                 HorizontalAlignment="Center" />
+                      <TextBlock Text="ThePalmetto"
+                                 FontSize="15"
+                                 FontWeight="Bold"
+                                 Foreground="{DynamicResource DsTextBrush}"
+                                 HorizontalAlignment="Center" />
+                      <WrapPanel HorizontalAlignment="Center">
+                        <Button x:Name="PalmettoGithubButton"
+                                Classes="socialButton"
+                                ToolTip.Tip="GitHub"
+                                Click="PalmettoGithubButton_OnClick">
+                          <PathIcon Width="18"
+                                    Height="18"
+                                    Data="M12 2C6.48 2 2 6.58 2 12.24c0 4.52 2.87 8.35 6.84 9.7.5.1.68-.22.68-.49v-1.72c-2.78.62-3.37-1.37-3.37-1.37-.45-1.19-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1.01.07 1.54 1.06 1.54 1.06.9 1.57 2.36 1.12 2.94.86.09-.67.35-1.12.63-1.38-2.22-.26-4.56-1.14-4.56-5.06 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.35 9.35 0 0 1 12 6.96c.85 0 1.71.12 2.51.34 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.93-2.34 4.8-4.57 5.05.36.32.68.95.68 1.91v2.84c0 .27.18.59.69.49A10.08 10.08 0 0 0 22 12.24C22 6.58 17.52 2 12 2Z" />
+                        </Button>
+                      </WrapPanel>
+                    </StackPanel>
+                  </Border>
+                  <Border Grid.Column="3" Classes="dsSection">
+                    <StackPanel Spacing="8" HorizontalAlignment="Center">
+                      <Border Width="80"
+                              Height="80"
+                              Background="#8E6CCF"
+                              CornerRadius="40"
+                              ClipToBounds="True"
+                              HorizontalAlignment="Center">
+                        <Image x:Name="NobleD4AvatarImage"
+                               Stretch="UniformToFill"
+                               RenderOptions.BitmapInterpolationMode="HighQuality" />
+                      </Border>
+                      <TextBlock x:Name="NobleD4CreditText"
+                                 FontSize="11"
+                                 Classes="muted"
+                                 TextWrapping="Wrap"
+                                 TextAlignment="Center"
+                                 HorizontalAlignment="Center" />
+                      <TextBlock Text="NobleD4"
+                                 FontSize="15"
+                                 FontWeight="Bold"
+                                 Foreground="{DynamicResource DsTextBrush}"
+                                 HorizontalAlignment="Center" />
+                      <WrapPanel HorizontalAlignment="Center">
+                        <Button x:Name="NobleD4GithubButton"
+                                Classes="socialButton"
+                                ToolTip.Tip="GitHub"
+                                Click="NobleD4GithubButton_OnClick">
+                          <PathIcon Width="18"
+                                    Height="18"
+                                    Data="M12 2C6.48 2 2 6.58 2 12.24c0 4.52 2.87 8.35 6.84 9.7.5.1.68-.22.68-.49v-1.72c-2.78.62-3.37-1.37-3.37-1.37-.45-1.19-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1.01.07 1.54 1.06 1.54 1.06.9 1.57 2.36 1.12 2.94.86.09-.67.35-1.12.63-1.38-2.22-.26-4.56-1.14-4.56-5.06 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.35 9.35 0 0 1 12 6.96c.85 0 1.71.12 2.51.34 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.93-2.34 4.8-4.57 5.05.36.32.68.95.68 1.91v2.84c0 .27.18.59.69.49A10.08 10.08 0 0 0 22 12.24C22 6.58 17.52 2 12 2Z" />
+                        </Button>
+                      </WrapPanel>
+                    </StackPanel>
+                  </Border>
                 </Grid>
               </StackPanel>
+
+              <Border Classes="dsSection">
+                <StackPanel Spacing="6">
+                  <TextBlock x:Name="SpriteRipsTitle"
+                             Text="Sprite rips"
+                             FontSize="16"
+                             FontWeight="Bold"
+                             Foreground="{DynamicResource DsTextBrush}" />
+                  <TextBlock x:Name="SpriteRipsDescriptionText"
+                             Text="Sprite sheets from The Spriters Resource, used for the Course Viewer and the course style display:"
+                             Foreground="{DynamicResource DsTextBrush}"
+                             TextWrapping="Wrap" />
+                  <TextBlock x:Name="SpriteRipsBackgroundsText" Classes="muted" TextWrapping="Wrap" />
+                  <TextBlock x:Name="SpriteRipsCourseStyleText" Classes="muted" TextWrapping="Wrap" />
+                  <TextBlock x:Name="SpriteRipsGameStyleText" Classes="muted" TextWrapping="Wrap" />
+                  <Button x:Name="SpritersResourceButton"
+                          Content="The Spriters Resource"
+                          HorizontalAlignment="Left"
+                          Click="SpritersResourceButton_OnClick" />
+                </StackPanel>
+              </Border>
 
               <Border Classes="dsSection">
                 <StackPanel Spacing="8">
@@ -1818,68 +1942,34 @@
             Padding="12,9"
             Classes="dsPopover"
             IsVisible="False">
-      <TextBlock x:Name="NotificationToastText"
-                 Text="Ready"
-                 Foreground="{DynamicResource DsTextBrush}"
-                 FontWeight="SemiBold"
-                 TextWrapping="Wrap" />
-    </Border>
-    <Border x:Name="NotificationHistoryPanel"
-            ZIndex="21"
-            HorizontalAlignment="Right"
-            VerticalAlignment="Top"
-            Margin="0,78,24,0"
-            Width="430"
-            MaxHeight="420"
-            Padding="12"
-            Classes="dsPopover"
-            IsVisible="False">
-      <Grid RowDefinitions="Auto,*" RowSpacing="8">
-        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-          <TextBlock x:Name="NotificationHistoryTitle"
-                     Text="Notifications"
-                     Classes="sectionTitle"
-                     VerticalAlignment="Center" />
-          <Button x:Name="ClearNotificationHistoryButton"
-                  Grid.Column="1"
-                  Content="Clear"
-                  Click="ClearNotificationHistoryButton_OnClick" />
-          <Button x:Name="CloseNotificationHistoryButton"
-                  Grid.Column="2"
-                  Content="Close"
-                  Click="CloseNotificationHistoryButton_OnClick" />
-        </Grid>
-        <ListBox x:Name="NotificationHistoryListBox"
-                 Grid.Row="1">
-          <ListBox.ItemTemplate>
-            <DataTemplate>
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,4">
-                <TextBlock Text="{Binding DisplayText}"
-                           Foreground="{DynamicResource DsTextBrush}"
-                           TextWrapping="Wrap"
-                           VerticalAlignment="Center" />
-                <Button Grid.Column="1"
-                        Width="28"
-                        Height="28"
-                        Padding="0"
-                        ToolTip.Tip="Delete"
-                        Click="DeleteNotificationButton_OnClick">
-                  <Path Width="13"
-                        Height="15"
-                        Stretch="Uniform"
-                        Data="M6 2 L14 2 M8 2 L8 4 M12 2 L12 4 M4 5 L16 5 M6 5 L7 17 L13 17 L14 5 M9 8 L9 14 M11 8 L11 14"
-                        Stroke="{DynamicResource DsTextSecondaryBrush}"
-                        StrokeThickness="1.7"
-                        StrokeLineCap="Round" />
-                </Button>
-              </Grid>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+        <Ellipse x:Name="NotificationToastErrorDot"
+                 Width="9"
+                 Height="9"
+                 Fill="#D64545"
+                 VerticalAlignment="Center"
+                 IsVisible="False" />
+        <TextBlock x:Name="NotificationToastText"
+                   Grid.Column="1"
+                   Text="Ready"
+                   Foreground="{DynamicResource DsTextBrush}"
+                   FontWeight="SemiBold"
+                   TextWrapping="Wrap"
+                   VerticalAlignment="Center" />
+        <Button x:Name="NotificationToastOpenLogButton"
+                Grid.Column="2"
+                Content="Open Log"
+                VerticalAlignment="Center"
+                IsVisible="False"
+                Click="NotificationToastOpenLogButton_OnClick" />
       </Grid>
     </Border>
     <ThemeVariantScope x:Name="OverlayThemeScope" Classes="ds" ZIndex="40" RequestedThemeVariant="Light">
-      <controls:CourseViewerOverlay x:Name="CourseViewerOverlay" />
+      <Panel>
+        <controls:CourseViewerOverlay x:Name="CourseViewerOverlay" />
+        <controls:FeedOverlay x:Name="NotificationsOverlay" />
+        <controls:FeedOverlay x:Name="LogOverlay" />
+      </Panel>
     </ThemeVariantScope>
   </Grid>
   </ThemeVariantScope>

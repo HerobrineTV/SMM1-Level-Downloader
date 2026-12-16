@@ -183,6 +183,19 @@
     <Setter Property="HorizontalContentAlignment" Value="Center" />
   </Style>
 
+  <!-- Loading ring, e.g. on the Search button while a search runs -->
+  <Style Selector="Path.searchSpinner">
+    <Style.Animations>
+      <Animation Duration="0:0:0.8" IterationCount="INFINITE">
+        <KeyFrame Cue="0%">
+          <Setter Property="RotateTransform.Angle" Value="0" />
+        </KeyFrame>
+        <KeyFrame Cue="100%">
+          <Setter Property="RotateTransform.Angle" Value="360" />
+        </KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
   <Style Selector=".ds Button.dsChip">
     <Setter Property="CornerRadius" Value="{DynamicResource DsRadiusPill}" />
     <Setter Property="Padding" Value="9,4" />

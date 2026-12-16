@@ -21,6 +21,14 @@ internal static class Program
             SetCurrentProcessExplicitAppUserModelID(AppUserModelId);
         }
 
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            AppLog.Error("Unhandled error", e.ExceptionObject as Exception, "App");
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            AppLog.Error("Unobserved task error", e.Exception, "App");
+            e.SetObserved();
+        };
+
         BuildAvaloniaApp()
             .StartWithClassicDesktopLifetime(args);
     }

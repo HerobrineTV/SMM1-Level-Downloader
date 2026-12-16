@@ -55,7 +55,7 @@ public sealed partial class MainWindow : Window
     private readonly ObservableCollection<SavedLevelNode> _savedNodes = [];
     private readonly ObservableCollection<SavedLevelNode> _cemuNodes = [];
     private readonly ObservableCollection<LevelInfo> _cemuReplaceResults = [];
-    private readonly ObservableCollection<NotificationEntry> _notifications = [];
+    private readonly ObservableCollection<FeedEntry> _notifications = [];
     private readonly ObservableCollection<ReleaseNoteEntry> _changeNotes = [];
     private readonly Dictionary<long, DownloadState> _downloadStates = [];
     private IReadOnlyList<LevelInfo> _allSavedLevels = [];
@@ -106,6 +106,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        AppLog.Initialize(Path.Combine(_paths.DataDirectory, "Logs"));
 
         _store = new JsonStore(_paths);
         _dataMigrationService = new DataMigrationService(_paths);
@@ -122,7 +123,7 @@ public sealed partial class MainWindow : Window
         _themeService.Register(OverlayThemeScope);
 
         CemuReplaceResultsListBox.ItemsSource = _cemuReplaceResults;
-        NotificationHistoryListBox.ItemsSource = _notifications;
+        InitializeFeedOverlays();
         ChangeNotesItemsControl.ItemsSource = _changeNotes;
         CourseViewerOverlay.DebugOptionsChanged += (tiles, regions, grid) =>
         {
@@ -222,7 +223,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            SetStatus($"Could not prepare standard sound file: {ex.Message}");
+            ReportError($"Could not prepare standard sound file: {ex.Message}", ex);
         }
     }
 
@@ -240,7 +241,7 @@ public sealed partial class MainWindow : Window
         _ = RunApiStatusLoopAsync(_lifetimeCts.Token);
         _ = CheckForUpdatesAsync(_lifetimeCts.Token);
         _ = RegisterFirstStartIfNeededAsync(_lifetimeCts.Token);
-        _ = QueueStartupDownloadedDataRefreshAsync(_lifetimeCts.Token);
+        _ = RunStartupCourseTasksAsync(_lifetimeCts.Token);
     }
 
     private async Task RegisterFirstStartIfNeededAsync(CancellationToken cancellationToken)
@@ -282,7 +283,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            SetStatus($"Startup metadata refresh failed: {ex.Message}");
+            ReportError($"Startup metadata refresh failed: {ex.Message}", ex);
         }
     }
 
@@ -303,7 +304,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            SetStatus($"Legacy data migration failed: {ex.Message}");
+            ReportError($"Legacy data migration failed: {ex.Message}", ex);
         }
     }
 
@@ -388,6 +389,25 @@ public sealed partial class MainWindow : Window
     }
 
     private async void SearchButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        SetSearchRunning(true);
+        try
+        {
+            await SearchAsync();
+        }
+        finally
+        {
+            SetSearchRunning(false);
+        }
+    }
+
+    private void SetSearchRunning(bool running)
+    {
+        SearchSpinner.IsVisible = running;
+        SearchButton.IsEnabled = !running;
+    }
+
+    private async Task SearchAsync()
     {
         await RunSafeAsync(async token =>
         {
@@ -528,7 +548,7 @@ public sealed partial class MainWindow : Window
         catch (Exception ex)
         {
             _hasMoreSearchPages = false;
-            SetStatus(ex.Message);
+            ReportError(ex.Message, ex);
         }
         finally
         {
@@ -2352,31 +2372,19 @@ public sealed partial class MainWindow : Window
         DesktopIntegration.OpenUrl("https://github.com/leomaurodesenv");
     }
 
-    private void NotificationButton_OnClick(object? sender, RoutedEventArgs e)
+    private void PalmettoGithubButton_OnClick(object? sender, RoutedEventArgs e)
     {
-        NotificationToast.IsVisible = false;
-        NotificationHistoryPanel.IsVisible = !NotificationHistoryPanel.IsVisible;
+        DesktopIntegration.OpenUrl("https://github.com/ThePalmetto");
     }
 
-    private void CloseNotificationHistoryButton_OnClick(object? sender, RoutedEventArgs e)
+    private void NobleD4GithubButton_OnClick(object? sender, RoutedEventArgs e)
     {
-        NotificationHistoryPanel.IsVisible = false;
+        DesktopIntegration.OpenUrl("https://github.com/NobleD4/MARIO-MAKER-D4TA-EDITOR");
     }
 
-    private void ClearNotificationHistoryButton_OnClick(object? sender, RoutedEventArgs e)
+    private void SpritersResourceButton_OnClick(object? sender, RoutedEventArgs e)
     {
-        _notifications.Clear();
-        NotificationToast.IsVisible = false;
-        UpdateNotificationButtonText();
-    }
-
-    private void DeleteNotificationButton_OnClick(object? sender, RoutedEventArgs e)
-    {
-        if ((sender as Control)?.DataContext is NotificationEntry notification)
-        {
-            _notifications.Remove(notification);
-            UpdateNotificationButtonText();
-        }
+        DesktopIntegration.OpenUrl("https://www.spriters-resource.com/wii_u/supermariomaker/");
     }
 
     private void RefreshPackNameSuggestions()
@@ -2507,6 +2515,7 @@ public sealed partial class MainWindow : Window
 
             packFolder = GetPackFolderIfEnabled();
             _standardSoundService.EnsureStandardSoundFile();
+            await EnsureCreatorMiiDataAsync(level, cts.Token);
             await DownloadWithPreviewCacheAsync(level, packFolder, progress, cts.Token);
             _standardSoundService.EnsureCourseSoundFile(level.Folder);
             await RegisterLevelDownloadAsync(level.LevelId, cts.Token);
@@ -2529,13 +2538,36 @@ public sealed partial class MainWindow : Window
             ApplyDownloadStateToSearchResults(level.LevelId);
             LoadSavedLevels();
             state.ProgressText = ex.Message;
-            SetStatus(ex.Message);
+            ReportError(ex.Message, ex);
             DownloadStatusText.Text = ex.Message;
         }
         finally
         {
             state.IsDownloading = false;
             ApplyDownloadStateToSearchResults(level.LevelId);
+        }
+    }
+
+    // The creator's Mii is written into the downloaded course files. Search results normally carry it;
+    // if not, ask the API for the level. Without it the course is still patched, only without a Mii.
+    private async Task EnsureCreatorMiiDataAsync(LevelInfo level, CancellationToken cancellationToken)
+    {
+        if (CourseFilePatcher.TryDecodeMiiStoreData(level.CreatorMiiData) != null)
+        {
+            return;
+        }
+
+        try
+        {
+            var fresh = await _apiClient.GetLevelAsync(_settings, level.LevelId, cancellationToken);
+            if (!string.IsNullOrWhiteSpace(fresh?.CreatorMiiData))
+            {
+                level.CreatorMiiData = fresh.CreatorMiiData;
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+        {
+            ReportWarning($"Could not load creator Mii for {level.LevelId}: {ex.Message}", ex);
         }
     }
 
@@ -2686,9 +2718,7 @@ public sealed partial class MainWindow : Window
     {
         VersionText.Text = $"{T("Version")}: {CurrentReleaseTag}";
         UpdateNotificationButtonText();
-        NotificationHistoryTitle.Text = T("Notifications");
-        ClearNotificationHistoryButton.Content = T("Clear");
-        CloseNotificationHistoryButton.Content = T("Close");
+        ApplyFeedTexts();
         DownloadTab.Header = T("DownloadTab");
         SavedCoursesTab.Header = T("SavedCoursesTab");
         CemuTab.Header = T("CemuTab");
@@ -2698,7 +2728,7 @@ public sealed partial class MainWindow : Window
 
         SearchCoursesTitle.Text = T("SearchCourses");
         SearchTextBox.Watermark = T("SearchWatermark");
-        SearchButton.Content = T("Search");
+        SearchButtonText.Text = T("Search");
         RandomButton.Content = T("Random");
         SearchLevelNameCheckBox.Content = T("LevelName");
         SearchLevelIdCheckBox.Content = T("LevelId");
@@ -2788,7 +2818,6 @@ public sealed partial class MainWindow : Window
         SaveEditorTab.Header = T("SaveEditorTab");
         SaveEditorHint.Text = T("SaveEditorHint");
         SaveEditorRemoveButton.Content = T("SaveEditorRemove");
-        SaveEditorRegisterButton.Content = T("SaveEditorRegister");
         SaveEditorSaveButton.Content = T("SaveEditorSave");
         SaveEditorDiscardButton.Content = T("SaveEditorDiscard");
         SaveEditorSearchTextBox.Watermark = T("SaveEditorSearch");
@@ -2895,6 +2924,14 @@ public sealed partial class MainWindow : Window
         ToolTip.SetTip(FloatingKofiButton, T("OpenKofi"));
         SnoozbusterCreditText.Text = T("CourseViewerCredit");
         LeoMauroCreditText.Text = T("CourseViewerCredit");
+        PalmettoCreditText.Text = T("PalmettoCredit");
+        NobleD4CreditText.Text = T("NobleD4Credit");
+        CreditsContributorsTitle.Text = T("CreditsContributors");
+        SpriteRipsTitle.Text = T("SpriteRipsTitle");
+        SpriteRipsDescriptionText.Text = T("SpriteRipsDescription");
+        SpriteRipsBackgroundsText.Text = string.Format(CultureInfo.InvariantCulture, T("SpriteRipLine"), T("SpriteRipBackgrounds"), "Random Talking Bush");
+        SpriteRipsCourseStyleText.Text = string.Format(CultureInfo.InvariantCulture, T("SpriteRipLine"), T("SpriteRipCourseStyles"), "Hiccup, NWPlayer123");
+        SpriteRipsGameStyleText.Text = string.Format(CultureInfo.InvariantCulture, T("SpriteRipLine"), T("SpriteRipGameStyles"), "tixchris486");
         SpecialThanksTitle.Text = T("SpecialThanksTitle");
         SpecialThanksText.Text = T("SpecialThanks");
         CreditsFeedbackText.Text = T("CreditsFeedback");
@@ -3244,6 +3281,8 @@ public sealed partial class MainWindow : Window
         await LoadCreditImageAsync(HerobrineAvatarImage, "https://github.com/HerobrineTV.png?size=128", cancellationToken);
         await LoadCreditImageAsync(SnoozbusterAvatarImage, "https://github.com/snoozbuster.png?size=128", cancellationToken);
         await LoadCreditImageAsync(LeoMauroAvatarImage, "https://github.com/leomaurodesenv.png?size=128", cancellationToken);
+        await LoadCreditImageAsync(PalmettoAvatarImage, "https://github.com/ThePalmetto.png?size=128", cancellationToken);
+        await LoadCreditImageAsync(NobleD4AvatarImage, "https://github.com/NobleD4.png?size=128", cancellationToken);
     }
 
     private async Task LoadCreditImageAsync(Image image, string url, CancellationToken cancellationToken)
@@ -3759,7 +3798,7 @@ public sealed partial class MainWindow : Window
         {
             previewControl.Course = null;
             panel.IsVisible = false;
-            SetStatus($"Preview could not be loaded: {ex.Message}");
+            ReportError($"Preview could not be loaded: {ex.Message}", ex);
         }
     }
 
@@ -4219,9 +4258,14 @@ public sealed partial class MainWindow : Window
             _workCts = new CancellationTokenSource();
             await action(_workCts.Token);
         }
-        catch (Exception ex)
+        catch (OperationCanceledException ex)
         {
             SetStatus(ex.Message);
+            DownloadStatusText.Text = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            ReportError(ex.Message, ex);
             DownloadStatusText.Text = ex.Message;
         }
     }
@@ -4230,53 +4274,6 @@ public sealed partial class MainWindow : Window
     {
         SetStatus(message);
         DownloadStatusText.Text = message;
-    }
-
-    private void SetStatus(string message)
-    {
-        if (!Dispatcher.UIThread.CheckAccess())
-        {
-            Dispatcher.UIThread.Post(() => SetStatus(message));
-            return;
-        }
-
-        var timestamp = DateTime.Now.ToString("HH:mm:ss", CultureInfo.CurrentCulture);
-        _notifications.Insert(0, new NotificationEntry
-        {
-            Timestamp = timestamp,
-            Message = message
-        });
-        NotificationToastText.Text = message;
-        NotificationToast.IsVisible = !NotificationHistoryPanel.IsVisible;
-        UpdateNotificationButtonText();
-
-        var sequence = ++_notificationSequence;
-        _ = HideNotificationToastLaterAsync(sequence);
-    }
-
-    private async Task HideNotificationToastLaterAsync(int sequence)
-    {
-        try
-        {
-            await Task.Delay(TimeSpan.FromSeconds(4), _lifetimeCts.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (sequence == _notificationSequence)
-            {
-                NotificationToast.IsVisible = false;
-            }
-        });
-    }
-
-    private void UpdateNotificationButtonText()
-    {
-        NotificationButton.Content = $"{T("Notifications")} ({_notifications.Count})";
     }
 
     private void ApplyViewerInfoVisibility()
@@ -4865,6 +4862,22 @@ public sealed partial class MainWindow : Window
         ["Clear"] = "Clear",
         ["Ok"] = "OK",
         ["Notifications"] = "Notifications",
+        ["LogTitle"] = "Log",
+        ["OpenLog"] = "Open Log",
+        ["OpenLogFolder"] = "Open Log Folder",
+        ["LogSettingsHint"] = "Everything the downloader does, with error details. Log files of the last 14 days are kept.",
+        ["FeedSearch"] = "Search...",
+        ["FeedAll"] = "All",
+        ["FeedInfo"] = "Info",
+        ["FeedWarnings"] = "Warnings",
+        ["FeedErrors"] = "Errors",
+        ["FeedErrorsShort"] = "errors",
+        ["FeedCopy"] = "Copy",
+        ["FeedEmpty"] = "Nothing here.",
+        ["FeedCount"] = "{0} of {1} shown",
+        ["CourseFileMigrationRunning"] = "Updating previously downloaded courses (Mii, downloaded flag, course ID)...",
+        ["CourseFileMigrationDone"] = "Updated {0} downloaded course(s) and {1} Cemu course(s): Mii, downloaded flag and course ID.",
+        ["CourseFileMigrationCemuRunning"] = "Cemu is running, so courses in the Cemu save are updated on the next start.",
         ["RemoveCoursePackFolder"] = "Remove Course Pack Folder",
         ["RemovePackTitle"] = "Delete Level Pack",
         ["RemovePackWarning"] = "Delete the level pack '{0}'?\n\nAll courses from this level pack will continue to exist without a level pack and will be moved back to the main saved courses folder if they are not already there.",
@@ -4920,7 +4933,6 @@ public sealed partial class MainWindow : Window
         ["SaveEditorTab"] = "Save Editor",
         ["SaveEditorHint"] = "Click a course, then click the position it should move to. Occupied positions swap.",
         ["SaveEditorRemove"] = "Remove from Coursebot",
-        ["SaveEditorRegister"] = "Add missing courses",
         ["SaveEditorReload"] = "Reload",
         ["SaveEditorCostumes"] = "Mystery Mushroom costumes",
         ["SaveEditorUnlockAll"] = "Unlock all",
@@ -4932,7 +4944,6 @@ public sealed partial class MainWindow : Window
         ["SaveEditorMissingFolder"] = "(folder missing)",
         ["SaveEditorMoved"] = "Moved \"{0}\" to position {1}.",
         ["SaveEditorRemoved"] = "Removed \"{0}\" from the Coursebot (files kept).",
-        ["SaveEditorRegistered"] = "Added {0} course(s) to the Coursebot.",
         ["SaveEditorUnlocked"] = "All Mystery Mushroom costumes unlocked.",
         ["SaveEditorLocked"] = "All Mystery Mushroom costumes locked.",
         ["SaveEditorCemuRunning"] = "Cemu is still running ({0} process(es), PID {1}). Close every Cemu window first, it would overwrite the change. Checked on every change.",
@@ -5019,6 +5030,15 @@ public sealed partial class MainWindow : Window
         ["SupportNoBenefits"] = "Support is completely optional and does not unlock extra benefits.",
         ["OpenKofi"] = "Open Ko-fi",
         ["CourseViewerCredit"] = "Course Viewer for the Course Display",
+        ["PalmettoCredit"] = "Improvements to the Level Viewer and ideas",
+        ["NobleD4Credit"] = "Improved level information (MARIO-MAKER-D4TA-EDITOR)",
+        ["CreditsContributors"] = "Contributors",
+        ["SpriteRipsTitle"] = "Sprite rips",
+        ["SpriteRipsDescription"] = "Sprite sheets from The Spriters Resource, used for the Course Viewer and the course style display:",
+        ["SpriteRipLine"] = "{0}: ripped by {1}",
+        ["SpriteRipBackgrounds"] = "Backgrounds (SMB1, SMB3, SMW)",
+        ["SpriteRipCourseStyles"] = "Course style icons",
+        ["SpriteRipGameStyles"] = "Game style icons",
         ["SpecialThanksTitle"] = "Special Thanks",
         ["SpecialThanks"] = "Special thanks to James M***, who brought the project back into focus and made this rework finally get started.",
         ["CreditsFeedback"] = "Leave feedback or requests for help at any time.",
@@ -5099,6 +5119,22 @@ public sealed partial class MainWindow : Window
         ["Clear"] = "Leeren",
         ["Ok"] = "OK",
         ["Notifications"] = "Meldungen",
+        ["LogTitle"] = "Log",
+        ["OpenLog"] = "Log oeffnen",
+        ["OpenLogFolder"] = "Log-Ordner oeffnen",
+        ["LogSettingsHint"] = "Alles, was der Downloader macht, mit Fehlerdetails. Log-Dateien der letzten 14 Tage bleiben erhalten.",
+        ["FeedSearch"] = "Suchen...",
+        ["FeedAll"] = "Alle",
+        ["FeedInfo"] = "Info",
+        ["FeedWarnings"] = "Warnungen",
+        ["FeedErrors"] = "Fehler",
+        ["FeedErrorsShort"] = "Fehler",
+        ["FeedCopy"] = "Kopieren",
+        ["FeedEmpty"] = "Keine Eintraege.",
+        ["FeedCount"] = "{0} von {1} angezeigt",
+        ["CourseFileMigrationRunning"] = "Frueher heruntergeladene Level werden aktualisiert (Mii, Downloaded-Flag, Course-ID)...",
+        ["CourseFileMigrationDone"] = "{0} heruntergeladene und {1} Cemu-Level aktualisiert: Mii, Downloaded-Flag und Course-ID.",
+        ["CourseFileMigrationCemuRunning"] = "Cemu laeuft, daher werden die Level im Cemu-Spielstand beim naechsten Start aktualisiert.",
         ["RemoveCoursePackFolder"] = "Level-Pack-Ordner entfernen",
         ["RemovePackTitle"] = "Level-Pack loeschen",
         ["RemovePackWarning"] = "Level-Pack '{0}' loeschen?\n\nAlle Level aus diesem Level-Pack bleiben weiterhin ohne Level-Pack erhalten und werden in den normalen gespeicherten Level-Ordner verschoben, falls sie dort noch nicht vorhanden sind.",
@@ -5154,7 +5190,6 @@ public sealed partial class MainWindow : Window
         ["SaveEditorTab"] = "Save Editor",
         ["SaveEditorHint"] = "Klick ein Level an und dann die Position, auf die es soll. Belegte Positionen werden getauscht.",
         ["SaveEditorRemove"] = "Aus dem Coursebot entfernen",
-        ["SaveEditorRegister"] = "Fehlende Level eintragen",
         ["SaveEditorReload"] = "Neu laden",
         ["SaveEditorCostumes"] = "Pilzkostüme",
         ["SaveEditorUnlockAll"] = "Alle freischalten",
@@ -5166,7 +5201,6 @@ public sealed partial class MainWindow : Window
         ["SaveEditorMissingFolder"] = "(Ordner fehlt)",
         ["SaveEditorMoved"] = "\"{0}\" auf Platz {1} verschoben.",
         ["SaveEditorRemoved"] = "\"{0}\" aus dem Coursebot entfernt (Dateien bleiben).",
-        ["SaveEditorRegistered"] = "{0} Level in den Coursebot eingetragen.",
         ["SaveEditorUnlocked"] = "Alle Pilzkostüme freigeschaltet.",
         ["SaveEditorLocked"] = "Alle Pilzkostüme gesperrt.",
         ["SaveEditorCemuRunning"] = "Cemu läuft noch ({0} Prozess(e), PID {1}). Bitte alle Cemu-Fenster schließen, sonst überschreibt Cemu die Änderung. Wird bei jeder Änderung neu geprüft.",
@@ -5253,6 +5287,15 @@ public sealed partial class MainWindow : Window
         ["SupportNoBenefits"] = "Support ist komplett freiwillig und schaltet keine Extra-Benefits frei.",
         ["OpenKofi"] = "Ko-fi oeffnen",
         ["CourseViewerCredit"] = "Course Viewer fuer die Level-Anzeige",
+        ["PalmettoCredit"] = "Verbesserungen am Level Viewer und Ideen",
+        ["NobleD4Credit"] = "Verbesserte Level-Informationen (MARIO-MAKER-D4TA-EDITOR)",
+        ["CreditsContributors"] = "Mitwirkende",
+        ["SpriteRipsTitle"] = "Sprite-Rips",
+        ["SpriteRipsDescription"] = "Sprite-Sheets von The Spriters Resource, genutzt fuer den Course Viewer und die Level-Stil-Anzeige:",
+        ["SpriteRipLine"] = "{0}: gerippt von {1}",
+        ["SpriteRipBackgrounds"] = "Hintergruende (SMB1, SMB3, SMW)",
+        ["SpriteRipCourseStyles"] = "Level-Stil-Icons",
+        ["SpriteRipGameStyles"] = "Spielstil-Icons",
         ["SpecialThanksTitle"] = "Special Thanks",
         ["SpecialThanks"] = "Special Thanks an James M***, der das Projekt wieder in den Fokus gerueckt hat und wodurch dieser Rework endlich losging.",
         ["CreditsFeedback"] = "Feedback oder Hilfeanfragen sind jederzeit willkommen.",

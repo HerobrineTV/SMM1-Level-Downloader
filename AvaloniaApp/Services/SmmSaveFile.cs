@@ -95,41 +95,6 @@ public sealed class SmmSaveFile
     /// <summary>Hides a folder from the Coursebot without deleting its files.</summary>
     public void RemoveFromCoursebot(int folderIndex) => _data[OrderOffset + folderIndex] = EmptyPosition;
 
-    /// <summary>
-    /// Gives every existing course folder that isn't shown the first free Coursebot position, and hides
-    /// entries whose folder is gone. Returns how many folders were added.
-    /// </summary>
-    public int RegisterFolders(IReadOnlySet<int> existingFolders)
-    {
-        for (var folder = 0; folder < SlotCount; folder++)
-        {
-            if (!existingFolders.Contains(folder))
-            {
-                _data[OrderOffset + folder] = EmptyPosition;
-            }
-        }
-
-        var added = 0;
-        foreach (var folder in existingFolders.Order())
-        {
-            if (GetPosition(folder) != null)
-            {
-                continue;
-            }
-
-            var free = Enumerable.Range(0, SlotCount).FirstOrDefault(position => GetFolderAt(position) == null, -1);
-            if (free < 0)
-            {
-                break;
-            }
-
-            _data[OrderOffset + folder] = (byte)free;
-            added++;
-        }
-
-        return added;
-    }
-
     /// <summary>Number of unlocked Mystery Mushroom costume bits (of 160).</summary>
     public int UnlockedCostumeBits =>
         _data.AsSpan(CostumeOffset, CostumeLength).ToArray().Sum(value => System.Numerics.BitOperations.PopCount(value));
