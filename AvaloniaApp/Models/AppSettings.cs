@@ -121,32 +121,45 @@ public sealed class SearchParams
 public sealed class SearchFilters
 {
     public int? MinStars { get; set; }
+    public int? MaxStars { get; set; }
     public double? MinClearRate { get; set; }
     public double? MaxClearRate { get; set; }
+    public int? MinAttempts { get; set; }
+    public int? MaxAttempts { get; set; }
+    public int? MinClears { get; set; }
+    public int? MaxClears { get; set; }
     public string OrderBy { get; set; } = "entry";
     public string OrderDirection { get; set; } = "desc";
 
-    public bool HasRangeFilter => MinStars.HasValue || MinClearRate.HasValue || MaxClearRate.HasValue;
+    public bool HasRangeFilter => ActiveRangeFilterCount > 0;
+
+    /// <summary>How many of the min/max range filters are set.</summary>
+    public int ActiveRangeFilterCount =>
+        new object?[] { MinStars, MaxStars, MinClearRate, MaxClearRate, MinAttempts, MaxAttempts, MinClears, MaxClears }
+            .Count(value => value != null);
 
     public SearchFilters Clone() => (SearchFilters)MemberwiseClone();
 
     public string ToQueryString()
     {
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
         var parts = new List<string>();
-        if (MinStars is { } minStars)
+        void Add(string key, IFormattable? value)
         {
-            parts.Add($"minstars={minStars.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+            if (value != null)
+            {
+                parts.Add($"{key}={value.ToString(null, culture)}");
+            }
         }
 
-        if (MinClearRate is { } minClearRate)
-        {
-            parts.Add($"minclearrate={minClearRate.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
-        }
-
-        if (MaxClearRate is { } maxClearRate)
-        {
-            parts.Add($"maxclearrate={maxClearRate.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
-        }
+        Add("minstars", MinStars);
+        Add("maxstars", MaxStars);
+        Add("minclearrate", MinClearRate);
+        Add("maxclearrate", MaxClearRate);
+        Add("minattempts", MinAttempts);
+        Add("maxattempts", MaxAttempts);
+        Add("minclears", MinClears);
+        Add("maxclears", MaxClears);
 
         if (!string.IsNullOrWhiteSpace(OrderBy) && OrderBy != "entry")
         {

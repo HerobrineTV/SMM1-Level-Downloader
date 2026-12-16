@@ -128,6 +128,10 @@ public sealed class LevelInfo : INotifyPropertyChanged
     [JsonIgnore]
     public string DisplayCode => LevelCode.Generate(LevelId);
 
+    /// <summary>Game style and theme from the archive crawl (LevelDetails); unknown until the crawler reached the level.</summary>
+    [JsonIgnore]
+    public CourseStyleInfo StyleInfo => CourseStyleInfo.FromRaw(GameStyle, Theme ?? -1);
+
     [JsonIgnore]
     public bool IsDownloaded
     {
