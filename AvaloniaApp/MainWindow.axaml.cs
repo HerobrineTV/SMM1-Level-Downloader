@@ -241,7 +241,7 @@ public sealed partial class MainWindow : Window
         _ = RunApiStatusLoopAsync(_lifetimeCts.Token);
         _ = CheckForUpdatesAsync(_lifetimeCts.Token);
         _ = RegisterFirstStartIfNeededAsync(_lifetimeCts.Token);
-        _ = QueueStartupDownloadedDataRefreshAsync(_lifetimeCts.Token);
+        _ = RunStartupCourseTasksAsync(_lifetimeCts.Token);
     }
 
     private async Task RegisterFirstStartIfNeededAsync(CancellationToken cancellationToken)

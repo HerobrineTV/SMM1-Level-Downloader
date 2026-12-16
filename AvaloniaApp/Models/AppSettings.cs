@@ -45,6 +45,14 @@ public sealed class AppSettings
     [JsonPropertyName("lastFullRefresh")]
     public string LastFullRefresh { get; set; } = "";
 
+    /// <summary>One-time update of courses downloaded before the course files were patched (Mii, flag, ID).</summary>
+    [JsonPropertyName("courseFilesPatched")]
+    public bool CourseFilesPatched { get; set; }
+
+    /// <summary>Same update for copies of downloaded courses in the Cemu save (done once Cemu was closed).</summary>
+    [JsonPropertyName("cemuCourseFilesPatched")]
+    public bool CemuCourseFilesPatched { get; set; }
+
     [JsonPropertyName("hidePrereleaseWarning")]
     public bool HidePrereleaseWarning { get; set; }
 
