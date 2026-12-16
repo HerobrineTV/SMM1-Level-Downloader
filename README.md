@@ -33,6 +33,7 @@ But the Total Installations and Downloads are newly tracked.
 ![Total Searches](https://img.shields.io/badge/dynamic/json?label=Total%20Searches&query=%24.TotalLevelSearches&url=https%3A%2F%2Fapi.bobac-analytics.com%2Fsmm1%2Fget%2FTotalLevelSearches)
 ![Total Installations](https://img.shields.io/badge/dynamic/json?label=Total%20Installations&query=%24.DownloadsSMM1Downloader&url=https%3A%2F%2Fapi.bobac-analytics.com%2Fsmm1%2Fget%2FDownloadsSMM1Downloader)
 ![Total Level Downloads](https://img.shields.io/badge/dynamic/json?label=Total%20Level%20Downloads&query=%24.TotalDownloads&url=https%3A%2F%2Fapi.bobac-analytics.com%2Fsmm1%2Fget%2FTotalDownloads)
+![Total Levels Available](https://img.shields.io/badge/dynamic/json?label=Total%20Levels%20Available&query=%24.TotalLevels&url=https%3A%2F%2Fapi.bobac-analytics.com%2Fsmm1%2Ftotallevels)
 
 # Planned Features
 - Level Uploads (maybe idk)
