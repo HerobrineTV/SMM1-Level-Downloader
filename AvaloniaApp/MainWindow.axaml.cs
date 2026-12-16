@@ -3050,6 +3050,7 @@ public sealed partial class MainWindow : Window
         LoadProfiles(cemuDirectory);
         ShowCoursebotFolder(GetCemuProfilePath(cemuDirectory), cemuDirectory);
         SetStatus(_cemuNodes.Count == 0 ? T("CemuSaveNotFound") : $"Loaded {_cemuNodes.Count} CEMU level(s).");
+        QueueCemuCourseRepatch();
     }
 
     private void UpdateCemuTabEmptyState(string? resolvedCemuDirectory)
@@ -4931,6 +4932,8 @@ public sealed partial class MainWindow : Window
         ["CourseFileMigrationRunning"] = "Updating previously downloaded courses (Mii, downloaded flag, course ID)...",
         ["CourseFileMigrationDone"] = "Updated {0} downloaded course(s) and {1} Cemu course(s): Mii, downloaded flag and course ID.",
         ["CourseFileMigrationCemuRunning"] = "Cemu is running, so courses in the Cemu save are updated on the next start.",
+        ["CemuRepatchWaiting"] = "Cemu is running. Course ID, Mii and downloaded flag are written into the Cemu courses once Cemu is closed.",
+        ["CemuRepatchDone"] = "Wrote missing course data (ID, Mii, downloaded flag) into {0} downloaded course(s) and {1} Cemu course(s).",
         ["RemoveCoursePackFolder"] = "Remove Course Pack Folder",
         ["RemovePackTitle"] = "Delete Level Pack",
         ["RemovePackWarning"] = "Delete the level pack '{0}'?\n\nAll courses from this level pack will continue to exist without a level pack and will be moved back to the main saved courses folder if they are not already there.",
@@ -5206,6 +5209,8 @@ public sealed partial class MainWindow : Window
         ["CourseFileMigrationRunning"] = "Frueher heruntergeladene Level werden aktualisiert (Mii, Downloaded-Flag, Course-ID)...",
         ["CourseFileMigrationDone"] = "{0} heruntergeladene und {1} Cemu-Level aktualisiert: Mii, Downloaded-Flag und Course-ID.",
         ["CourseFileMigrationCemuRunning"] = "Cemu laeuft, daher werden die Level im Cemu-Spielstand beim naechsten Start aktualisiert.",
+        ["CemuRepatchWaiting"] = "Cemu laeuft. Course-ID, Mii und Downloaded-Flag werden in die Cemu-Level geschrieben, sobald Cemu geschlossen ist.",
+        ["CemuRepatchDone"] = "Fehlende Leveldaten (ID, Mii, Downloaded-Flag) in {0} heruntergeladene und {1} Cemu-Level geschrieben.",
         ["RemoveCoursePackFolder"] = "Level-Pack-Ordner entfernen",
         ["RemovePackTitle"] = "Level-Pack loeschen",
         ["RemovePackWarning"] = "Level-Pack '{0}' loeschen?\n\nAlle Level aus diesem Level-Pack bleiben weiterhin ohne Level-Pack erhalten und werden in den normalen gespeicherten Level-Ordner verschoben, falls sie dort noch nicht vorhanden sind.",

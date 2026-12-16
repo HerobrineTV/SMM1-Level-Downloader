@@ -21,7 +21,16 @@ public partial class MainWindow
     {
         try
         {
-            await PatchPreviouslyDownloadedCoursesAsync(cancellationToken);
+            // Shares the files with the check that runs whenever the Cemu save is loaded.
+            await _coursePatchLock.WaitAsync(cancellationToken);
+            try
+            {
+                await PatchPreviouslyDownloadedCoursesAsync(cancellationToken);
+            }
+            finally
+            {
+                _coursePatchLock.Release();
+            }
         }
         catch (OperationCanceledException)
         {
