@@ -1,22 +1,39 @@
 # NSMBU (WU) course viewer backgrounds
 
 The NSMBU style has no flat background sheet: the game draws a 3D model. These
-scripts render the ripped model (OBJ + textures) to the tileable PNG the course
+scripts turn a Blender scene of that model into the tileable PNG the course
 viewer uses (`AvaloniaApp/Assets/CourseViewer/background/WU-<theme>.png`).
 
-Needs Python 3 with `numpy` and `pillow`.
+## Overworld
+
+Source: ThePalmetto's Blender scene `Overworld.blend` (built on KartMakerBrosU's
+model rip), with the textures from the rip next to it. `render_overworld.py`
+keeps the scene's own materials and adds what a repeating background needs:
+
+- textures relinked to the rip folder (`TEX` at the top of the script)
+- transmission switched off (the OBJ import made every material glass-like)
+- ground strips repeated sideways and a floor plane, so the edges are only grass
+- a sky gradient measured from ThePalmetto's render instead of the finite sky plane
+- clouds limited to the frame, the nearest bush row removed
+- an equirectangular panorama camera in Cycles
+
+In Blender 5.x, with `Overworld.blend` open, run from the Python console:
 
 ```
-python render_model.py "<model folder>" render.png 944 512 persp 127 368 3000 30.27
-python make_tileable.py render.png WU-overworld.png 832 112
+ns = {}; exec(open('render_overworld.py').read(), ns)
+ns['setup'](ns['DEFAULT_P'])
+ns['render']('render.png', 3744, 864, 128)
 ```
 
-`render_model.py` draws the model with a perspective camera (looking down -Z),
-sorts triangles back to front and blends them with their texture alpha. The raw
-textures are colour data the game shader still tints, so the script grades them
-(greens shifted toward yellow and brightened, clouds lit white, shadow decals
-drawn as soft shade, light distance fog). The ground strips are repeated
-sideways so the panel edges are only grass and sky.
+Then halve it, make it tileable and move the start so the course begins
+just before the mountain:
 
-`make_tileable.py` crossfades the extra 112 px on the right into the left edge,
-so the panel repeats without a seam. A `*_x3.png` preview shows three copies.
+```
+python -c "from PIL import Image; Image.open('render.png').convert('RGB').resize((1872,432),Image.LANCZOS).save('half.png')"
+python make_tileable.py half.png tiled.png 1712 160
+python -c "from PIL import Image; import numpy as np; a=np.asarray(Image.open('tiled.png')); Image.fromarray(np.concatenate([a[:,250:],a[:,:250]],1)).save('WU-overworld.png')"
+```
+
+`make_tileable.py` crossfades the extra 160 px on the right into the left edge
+(over grass and sky only), so the panel repeats without a seam. A `*_x3.png`
+preview shows three copies.
