@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 
 namespace SMMDownloader.Avalonia.Models;
 
-/// <summary>One Mystery Mushroom costume checkbox in the Save Editor.</summary>
+/// <summary>One unlock checkbox in the Save Editor: a Mystery Mushroom costume or an editor part.</summary>
 public sealed class CostumeUnlock : INotifyPropertyChanged
 {
     private bool _isUnlocked;
@@ -11,7 +11,8 @@ public sealed class CostumeUnlock : INotifyPropertyChanged
     public int Bit { get; init; }
     public int Number => Bit + 1;
     public string Name { get; init; } = "";
-    public string Label => $"#{Number:000}  {Name}";
+    public string? LabelText { get; init; }
+    public string Label => LabelText ?? $"#{Number:000}  {Name}";
 
     public bool IsUnlocked
     {

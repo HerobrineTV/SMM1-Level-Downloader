@@ -5,9 +5,12 @@ namespace SMMDownloader.Avalonia.Services;
 /// <summary>
 /// Super Mario Maker (Wii U) save.dat as Cemu stores it: unencrypted, 0xA000 bytes.
 /// - 0x08: CRC32 (zlib) of bytes 0x10..end, big endian (same scheme as course_data.cdt).
+/// - 0x4230: editor parts that are unlocked, one part id per byte in palette order, 0x7F = free entry.
+/// - 0x4332..0x4339: options (control scheme, GamePad 3D audio, notifications).
 /// - 0x4340: Coursebot table, one byte per courseNNN folder (0..119) = its Coursebot position, 0xFF = not shown.
 /// - 0x85E0: 0x14 bytes of Mystery Mushroom costume unlock bits (0xFF = all unlocked).
-/// Offsets match the MIT cemu-smm library and were checked against a real save.
+/// Coursebot and costume offsets match the MIT cemu-smm library; the parts list and options follow
+/// kinnay's Nintendo-File-Formats notes. All were checked against a real save.
 /// Every write first copies the original save.dat into the backup folder (once per loaded file).
 /// </summary>
 public sealed class SmmSaveFile
@@ -20,6 +23,16 @@ public sealed class SmmSaveFile
     private const int OrderOffset = 0x4340;
     private const int CostumeOffset = 0x85E0;
     private const int CostumeLength = 0x14;
+    private const int PartsOffset = 0x4230;
+    private const int PartsLength = 0xFF;
+    private const byte EmptyPart = 0x7F;
+    private const int ControlSchemeOffset = 0x4332;
+    private const int GamePad3DAudioOffset = 0x4337;
+    private const int NotifyOtherCreatorsOffset = 0x4338;
+    private const int NotifyMyCoursesOffset = 0x4339;
+
+    /// <summary>Editor part ids are 0..PartCount-1 (a fully unlocked save lists all 65).</summary>
+    public const int PartCount = 65;
 
     private readonly byte[] _data;
     private readonly string _backupDirectory;
@@ -115,6 +128,79 @@ public sealed class SmmSaveFile
         {
             _data[CostumeOffset + (bit / 8)] &= (byte)~(1 << (bit % 8));
         }
+    }
+
+    /// <summary>Unlocked editor part ids in the order the save lists them.</summary>
+    public IReadOnlyList<int> GetUnlockedParts()
+    {
+        var parts = new List<int>();
+        foreach (var value in _data.AsSpan(PartsOffset, PartsLength))
+        {
+            if (value < PartCount && !parts.Contains(value))
+            {
+                parts.Add(value);
+            }
+        }
+
+        return parts;
+    }
+
+    public bool IsPartUnlocked(int part) => GetUnlockedParts().Contains(part);
+
+    /// <summary>
+    /// Unlocking appends the part to the list; locking removes it and moves the following entries up,
+    /// so the list stays packed like the game writes it.
+    /// </summary>
+    public void SetPart(int part, bool unlocked)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(part);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(part, PartCount);
+        var parts = GetUnlockedParts().ToList();
+        if (unlocked == parts.Contains(part))
+        {
+            return;
+        }
+
+        if (unlocked)
+        {
+            parts.Add(part);
+        }
+        else
+        {
+            parts.Remove(part);
+        }
+
+        var span = _data.AsSpan(PartsOffset, PartsLength);
+        span.Fill(EmptyPart);
+        for (var i = 0; i < parts.Count; i++)
+        {
+            span[i] = (byte)parts[i];
+        }
+    }
+
+    /// <summary>false = Dash/Jump (default), true = Jump/Dash.</summary>
+    public bool JumpDashControls
+    {
+        get => _data[ControlSchemeOffset] != 0;
+        set => _data[ControlSchemeOffset] = value ? (byte)1 : (byte)0;
+    }
+
+    public bool GamePad3DAudio
+    {
+        get => _data[GamePad3DAudioOffset] != 0;
+        set => _data[GamePad3DAudioOffset] = value ? (byte)1 : (byte)0;
+    }
+
+    public bool NotifyOtherCreators
+    {
+        get => _data[NotifyOtherCreatorsOffset] != 0;
+        set => _data[NotifyOtherCreatorsOffset] = value ? (byte)1 : (byte)0;
+    }
+
+    public bool NotifyMyCourses
+    {
+        get => _data[NotifyMyCoursesOffset] != 0;
+        set => _data[NotifyMyCoursesOffset] = value ? (byte)1 : (byte)0;
     }
 
     /// <summary>The whole file as it would be written (checksum fixed); used for uploading.</summary>

@@ -13,12 +13,13 @@ namespace SMMDownloader.Avalonia;
 
 /// <summary>
 /// Coursebot tab (Cemu or a modded Wii U over FTP as source, grid in game order) and the Save Editor
-/// tab (Mystery Mushroom costume unlocks). All writes go through <see cref="SmmSaveFile"/>, which backs
+/// tab (Mystery Mushroom costumes, editor parts and options). All writes go through <see cref="SmmSaveFile"/>, which backs
 /// up save.dat first and fixes its checksum.
 /// </summary>
 public partial class MainWindow
 {
     private readonly ObservableCollection<CostumeUnlock> _costumes = [];
+    private readonly ObservableCollection<CostumeUnlock> _parts = [];
     private readonly ObservableCollection<CostumeUnlock> _visibleCostumes = [];
     private List<WiiUSaveProfile> _ftpProfiles = [];
     private WiiUFtpClient? _ftpClient;
@@ -320,7 +321,8 @@ public partial class MainWindow
             used,
             SmmSaveFile.SlotCount,
             _coursebotHiddenCells.Count);
-        SaveEditorStatusText.Text = status ?? (IsFtpSource ? T("SaveEditorFtpHint") : T("SaveEditorCostumeHint"));
+        SaveEditorStatusText.Tag = status == null ? null : "message";
+        SaveEditorStatusText.Text = status ?? (IsFtpSource ? T("SaveEditorFtpHint") : GetSaveEditorSectionHint());
         LoadCostumes();
     }
 
@@ -501,14 +503,30 @@ public partial class MainWindow
         }
     }
 
-    // ---- Costume unlocks ------------------------------------------------------------------------
+    // ---- Unlocks (costumes, editor parts) and options --------------------------------------------
 
+    private enum SaveEditorSection
+    {
+        Costumes,
+        Parts,
+        Options
+    }
+
+    private SaveEditorSection CurrentSaveEditorSection =>
+        (SaveEditorSection)Math.Max(0, SaveEditorSectionStrip.SelectedIndex);
+
+    /// <summary>The checkbox list of the current section (costumes or parts).</summary>
+    private ObservableCollection<CostumeUnlock> CurrentUnlockList =>
+        CurrentSaveEditorSection == SaveEditorSection.Parts ? _parts : _costumes;
+
+    /// <summary>Reads costumes, parts and options from the loaded save into the editor (drops unsaved edits).</summary>
     private void LoadCostumes()
     {
         _isLoadingCostumes = true;
         try
         {
             _costumes.Clear();
+            _parts.Clear();
             if (_saveFile != null)
             {
                 for (var bit = 0; bit < CostumeUnlock.Names.Length; bit++)
@@ -520,6 +538,24 @@ public partial class MainWindow
                         IsUnlocked = _saveFile.IsCostumeUnlocked(bit)
                     });
                 }
+
+                var unlockedParts = _saveFile.GetUnlockedParts();
+                for (var part = 0; part < SmmSaveFile.PartCount; part++)
+                {
+                    var name = string.Format(CultureInfo.InvariantCulture, T("SaveEditorPartName"), part);
+                    _parts.Add(new CostumeUnlock
+                    {
+                        Bit = part,
+                        Name = name,
+                        LabelText = name,
+                        IsUnlocked = unlockedParts.Contains(part)
+                    });
+                }
+
+                SaveEditorControlsComboBox.SelectedIndex = _saveFile.JumpDashControls ? 1 : 0;
+                SaveEditor3DAudioCheckBox.IsChecked = _saveFile.GamePad3DAudio;
+                SaveEditorNotifyOthersCheckBox.IsChecked = _saveFile.NotifyOtherCreators;
+                SaveEditorNotifyMineCheckBox.IsChecked = _saveFile.NotifyMyCourses;
             }
 
             ApplyCostumeFilter();
@@ -534,9 +570,23 @@ public partial class MainWindow
 
     private void ApplyCostumeFilter()
     {
+        var section = CurrentSaveEditorSection;
+        var isList = section != SaveEditorSection.Options;
+        SaveEditorListScrollViewer.IsVisible = isList;
+        SaveEditorOptionsPanel.IsVisible = !isList;
+        SaveEditorSearchTextBox.IsVisible = isList;
+        SaveEditorUnlockButton.IsVisible = isList;
+        // Locking every part could leave the editor without parts; parts can still be unticked one by one.
+        SaveEditorLockButton.IsVisible = section == SaveEditorSection.Costumes;
+
         var query = SaveEditorSearchTextBox.Text?.Trim() ?? "";
         _visibleCostumes.Clear();
-        foreach (var costume in _costumes.Where(costume =>
+        if (!isList)
+        {
+            return;
+        }
+
+        foreach (var costume in CurrentUnlockList.Where(costume =>
                      query.Length == 0 ||
                      costume.Label.Contains(query, StringComparison.OrdinalIgnoreCase)))
         {
@@ -549,24 +599,92 @@ public partial class MainWindow
         _costumesDirty = dirty;
         SaveEditorSaveButton.IsEnabled = dirty && _saveFile != null;
         SaveEditorDiscardButton.IsEnabled = dirty;
-        SaveEditorUnlockStatus.Text = string.Format(
-            CultureInfo.InvariantCulture,
-            T("SaveEditorCostumeStatus"),
-            _costumes.Count(costume => costume.IsUnlocked),
-            CostumeUnlock.Names.Length) + (dirty ? $"  ·  {T("SaveEditorUnsaved")}" : "");
+        UpdateSaveEditorSectionStatus();
+    }
+
+    private void UpdateSaveEditorSectionStatus()
+    {
+        var text = CurrentSaveEditorSection switch
+        {
+            SaveEditorSection.Costumes => string.Format(
+                CultureInfo.InvariantCulture,
+                T("SaveEditorCostumeStatus"),
+                _costumes.Count(costume => costume.IsUnlocked),
+                CostumeUnlock.Names.Length),
+            SaveEditorSection.Parts => string.Format(
+                CultureInfo.InvariantCulture,
+                T("SaveEditorCostumeStatus"),
+                _parts.Count(part => part.IsUnlocked),
+                SmmSaveFile.PartCount),
+            _ => T("SaveEditorOptionsStatus")
+        };
+        SaveEditorUnlockStatus.Text = text + (_costumesDirty ? $"  ·  {T("SaveEditorUnsaved")}" : "");
+        if (_saveFile != null && SaveEditorStatusText.Tag is not "message")
+        {
+            SaveEditorStatusText.Text = IsFtpSource ? T("SaveEditorFtpHint") : GetSaveEditorSectionHint();
+        }
+    }
+
+    private string GetSaveEditorSectionHint() => CurrentSaveEditorSection switch
+    {
+        SaveEditorSection.Parts => T("SaveEditorPartsHint"),
+        SaveEditorSection.Options => T("SaveEditorOptionsHint"),
+        _ => T("SaveEditorCostumeHint")
+    };
+
+    private void SaveEditorSectionStrip_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (SaveEditorUnlockStatus == null)
+        {
+            return;
+        }
+
+        SaveEditorStatusText.Tag = null;
+        SaveEditorSearchTextBox.Text = "";
+        SaveEditorSearchTextBox.Watermark = CurrentSaveEditorSection == SaveEditorSection.Parts
+            ? T("SaveEditorSearchParts")
+            : T("SaveEditorSearch");
+        ApplyCostumeFilter();
+        UpdateSaveEditorSectionStatus();
     }
 
     private void SaveEditorSearchTextBox_OnTextChanged(object? sender, TextChangedEventArgs e) => ApplyCostumeFilter();
 
+    // Checkboxes also raise this when the list is rebuilt (section switch, search), so the dirty flag
+    // is computed against the loaded save instead of being set on every event.
     private void CostumeCheckBox_OnChanged(object? sender, RoutedEventArgs e)
     {
         if (!_isLoadingCostumes)
         {
-            SetCostumesDirty(true);
+            SetCostumesDirty(HasSaveEditorChanges());
         }
     }
 
-    /// <summary>"Unlock all" / "Lock all" act on the costumes currently shown by the search.</summary>
+    private void SaveEditorOption_OnChanged(object? sender, RoutedEventArgs e)
+    {
+        if (!_isLoadingCostumes && _saveFile != null)
+        {
+            SetCostumesDirty(HasSaveEditorChanges());
+        }
+    }
+
+    private bool HasSaveEditorChanges()
+    {
+        if (_saveFile == null)
+        {
+            return false;
+        }
+
+        var unlockedParts = _saveFile.GetUnlockedParts();
+        return _costumes.Any(costume => costume.IsUnlocked != _saveFile.IsCostumeUnlocked(costume.Bit)) ||
+               _parts.Any(part => part.IsUnlocked != unlockedParts.Contains(part.Bit)) ||
+               (SaveEditorControlsComboBox.SelectedIndex == 1) != _saveFile.JumpDashControls ||
+               (SaveEditor3DAudioCheckBox.IsChecked == true) != _saveFile.GamePad3DAudio ||
+               (SaveEditorNotifyOthersCheckBox.IsChecked == true) != _saveFile.NotifyOtherCreators ||
+               (SaveEditorNotifyMineCheckBox.IsChecked == true) != _saveFile.NotifyMyCourses;
+    }
+
+    /// <summary>"Unlock all" / "Lock all" act on the entries currently shown by the search.</summary>
     private void SetVisibleCostumes(bool unlocked)
     {
         _isLoadingCostumes = true;
@@ -576,7 +694,7 @@ public partial class MainWindow
         }
 
         _isLoadingCostumes = false;
-        SetCostumesDirty(true);
+        SetCostumesDirty(HasSaveEditorChanges());
     }
 
     private void SaveEditorUnlockButton_OnClick(object? sender, RoutedEventArgs e) => SetVisibleCostumes(true);
@@ -585,22 +703,46 @@ public partial class MainWindow
 
     private void SaveEditorDiscardButton_OnClick(object? sender, RoutedEventArgs e) => LoadCostumes();
 
+    /// <summary>Writes costumes, parts and options together; untouched values are written back unchanged.</summary>
     private void SaveEditorSaveButton_OnClick(object? sender, RoutedEventArgs e)
     {
-        var changes = _costumes.Select(costume => (costume.Bit, costume.IsUnlocked)).ToList();
+        var costumes = _costumes.Select(costume => (costume.Bit, costume.IsUnlocked)).ToList();
+        var parts = _parts.Select(part => (part.Bit, part.IsUnlocked)).ToList();
+        var jumpDash = SaveEditorControlsComboBox.SelectedIndex == 1;
+        var audio = SaveEditor3DAudioCheckBox.IsChecked == true;
+        var notifyOthers = SaveEditorNotifyOthersCheckBox.IsChecked == true;
+        var notifyMine = SaveEditorNotifyMineCheckBox.IsChecked == true;
         _ = ApplySaveEditAsync(
             save =>
             {
-                foreach (var (bit, unlocked) in changes)
+                foreach (var (bit, unlocked) in costumes)
                 {
                     save.SetCostume(bit, unlocked);
                 }
+
+                // Locks first, so unlocked parts are appended after the ones that stay.
+                foreach (var (part, unlocked) in parts.Where(part => !part.IsUnlocked))
+                {
+                    save.SetPart(part, unlocked);
+                }
+
+                foreach (var (part, unlocked) in parts.Where(part => part.IsUnlocked))
+                {
+                    save.SetPart(part, unlocked);
+                }
+
+                save.JumpDashControls = jumpDash;
+                save.GamePad3DAudio = audio;
+                save.NotifyOtherCreators = notifyOthers;
+                save.NotifyMyCourses = notifyMine;
             },
             () => string.Format(
                 CultureInfo.InvariantCulture,
-                T("SaveEditorCostumesSaved"),
-                changes.Count(change => change.IsUnlocked),
-                changes.Count));
+                T("SaveEditorUnlocksSaved"),
+                costumes.Count(change => change.IsUnlocked),
+                costumes.Count,
+                parts.Count(change => change.IsUnlocked),
+                parts.Count));
     }
 
     // ---- Writing --------------------------------------------------------------------------------
