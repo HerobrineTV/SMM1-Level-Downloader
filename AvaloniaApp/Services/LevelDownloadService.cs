@@ -66,6 +66,9 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
                 {
                     VerifyPublishedMembers(targetDirectory, cachedPackage);
                 }
+
+                status.Report("Patching course files...");
+                CourseFilePatcher.PatchFolder(targetDirectory, level.LevelId, level.CreatorMiiData);
             }, cancellationToken);
 
             File.Delete(packedFile);
