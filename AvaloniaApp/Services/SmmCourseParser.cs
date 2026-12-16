@@ -104,7 +104,12 @@ public sealed class SmmCourseParser
 
     public CoursePreview Read(string courseDataPath)
     {
-        var data = File.ReadAllBytes(courseDataPath);
+        return Parse(File.ReadAllBytes(courseDataPath));
+    }
+
+    /// <summary>Parses an uncompressed course_data.cdt.</summary>
+    public CoursePreview Parse(byte[] data)
+    {
         if (data.Length < 0xf0)
         {
             throw new InvalidDataException("Course file is too small.");

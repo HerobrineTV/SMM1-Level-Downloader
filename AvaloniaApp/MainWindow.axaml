@@ -132,6 +132,15 @@
                       <ComboBoxItem x:Name="OrderByClearRateItem" Content="Clear rate" Tag="clearrate" />
                       <ComboBoxItem x:Name="OrderByStarsItem" Content="Stars" Tag="stars" />
                       <ComboBoxItem x:Name="OrderByAttemptsItem" Content="Total attempts" Tag="attempts" />
+                      <ComboBoxItem x:Name="OrderByClearsItem" Content="Clears" Tag="clears" />
+                      <ComboBoxItem x:Name="OrderByDownloadsItem" Content="Downloads" Tag="downloads" />
+                      <ComboBoxItem x:Name="OrderByWorldRecordItem" Content="World record time" Tag="worldrecord" />
+                      <ComboBoxItem x:Name="OrderByObjectCountItem" Content="Object count" Tag="objcount" />
+                      <ComboBoxItem x:Name="OrderByCourseLengthItem" Content="Course length" Tag="coursewidth" />
+                      <ComboBoxItem x:Name="OrderByTimeLimitItem" Content="Time limit" Tag="timelimit" />
+                      <ComboBoxItem x:Name="OrderByGameStyleItem" Content="Game style" Tag="gamestyle" />
+                      <ComboBoxItem x:Name="OrderByThemeItem" Content="Theme" Tag="theme" />
+                      <ComboBoxItem x:Name="OrderByEditTimeItem" Content="Last edited" Tag="edittime" />
                     </ComboBox>
                     <ComboBox x:Name="SearchOrderDirectionComboBox" MinWidth="130">
                       <ComboBoxItem x:Name="OrderDescendingItem" Content="Descending" Tag="desc" />
@@ -185,8 +194,23 @@
                               ClipToBounds="True"
                               Cursor="Hand"
                               PointerPressed="SearchThumbnail_OnPointerPressed"
-                              IsVisible="{Binding HasThumbnail}">
-                        <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                              IsVisible="{Binding HasDisplayThumbnail}">
+                        <Image Source="{Binding DisplayThumbnail}" Stretch="UniformToFill" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                      </Border>
+                      <Border Width="72"
+                              Grid.Column="1"
+                              Height="42"
+                              Background="{DynamicResource DsSurfaceMutedBrush}"
+                              BorderBrush="{DynamicResource DsBorderBrush}"
+                              BorderThickness="1"
+                              CornerRadius="{DynamicResource DsRadiusSmall}"
+                              ClipToBounds="True"
+                              ToolTip.Tip="Data Not Available"
+                              IsVisible="{Binding ShowNoDataPlaceholder}">
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="0">
+                          <TextBlock Text="?" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" Classes="muted" />
+                          <TextBlock Text="Data Not Available" FontSize="7" HorizontalAlignment="Center" TextAlignment="Center" Classes="muted" />
+                        </StackPanel>
                       </Border>
                       <StackPanel Grid.Column="2">
                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource DsTextBrush}" />
