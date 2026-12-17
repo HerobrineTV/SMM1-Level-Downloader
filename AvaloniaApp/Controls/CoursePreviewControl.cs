@@ -1290,34 +1290,33 @@ public sealed class CoursePreviewControl : Control
         (((obj.Flags >> 22) & 7) switch { 0 => -45, 2 => 45, 3 => 90, 4 => -90, _ => 0 }) * Math.PI / 180;
 
     /// <summary>
-    /// Draws a cannon tile in two parts: the mount (lower part, the "feet") stays on its surface,
-    /// the barrel above the pivot ring turns around that ring.
+    /// Draws a cannon as a whole barrel turning on its pivot, with the mount (the "feet") on top of it,
+    /// staying on its surface. Barrel and mount are cut from the sheet's cannon tile by
+    /// tools/cannonparts.py, the barrel's hidden back end completed there.
     /// </summary>
     private static void DrawCannonCell(DrawingContext context, Bitmap bitmap, Rect source, Rect dest, bool flip,
         CourseObjectPreview obj, string mode)
     {
-        // Height of the pivot ring inside the tile, from the top.
-        var pivot = mode == "WU" ? 0.6 : 0.47;
-        var sourceSplit = source.Y + source.Height * pivot;
-        var destSplit = dest.Y + dest.Height * pivot;
-        var mountSource = new Rect(source.X, sourceSplit, source.Width, source.Bottom - sourceSplit);
-        var mountDest = new Rect(dest.X, destSplit, dest.Width, dest.Bottom - destSplit);
-        var barrelSource = new Rect(source.X, source.Y, source.Width, sourceSplit - source.Y);
-        var barrelDest = new Rect(dest.X, dest.Y, dest.Width, destSplit - dest.Y);
-        var center = new Point(dest.Center.X, destSplit);
-        var aim = GetCannonAim(obj);
-        using (context.PushTransform(Matrix.CreateTranslation(-center.X, -center.Y) *
-                                     Matrix.CreateRotation(aim) *
-                                     Matrix.CreateTranslation(center.X, center.Y)))
-        // Round the barrel off around the pivot so its cut edge has no corners sticking out when turned.
-        using (context.PushGeometryClip(new CombinedGeometry(GeometryCombineMode.Union,
-                   new RectangleGeometry(new Rect(dest.X, dest.Y, dest.Width, destSplit - dest.Y - dest.Height * 0.25)),
-                   new EllipseGeometry(new Rect(dest.X, center.Y - dest.Height * 0.25, dest.Width, dest.Height * 0.5)))))
+        var parts = $"{SpriteAssets.CustomFolder(mode)}/cannon-{(obj.SubType == 1 ? "red" : "black")}";
+        var barrel = SpriteAssets.GetCustom(parts + "-barrel.png");
+        var mount = SpriteAssets.GetCustom(parts + "-mount.png");
+        if (barrel == null || mount == null)
         {
-            DrawSpriteImage(context, bitmap, barrelSource, barrelDest, flip);
+            DrawSpriteImage(context, bitmap, source, dest, flip);
+            return;
         }
 
-        DrawSpriteImage(context, bitmap, mountSource, mountDest, flip);
+        // Height of the pivot inside the tile, from the top (same split as in cannonparts.py).
+        var pivot = mode == "WU" ? 77 / 128.0 : 0.5;
+        var center = new Point(dest.Center.X, dest.Y + dest.Height * pivot);
+        using (context.PushTransform(Matrix.CreateTranslation(-center.X, -center.Y) *
+                                     Matrix.CreateRotation(GetCannonAim(obj)) *
+                                     Matrix.CreateTranslation(center.X, center.Y)))
+        {
+            DrawSpriteImage(context, barrel, new Rect(0, 0, barrel.PixelSize.Width, barrel.PixelSize.Height), dest, flip);
+        }
+
+        DrawSpriteImage(context, mount, new Rect(0, 0, mount.PixelSize.Width, mount.PixelSize.Height), dest, flip);
     }
 
     /// <summary>Burners turn around their base tile; everything else around the middle of its sprite.</summary>
