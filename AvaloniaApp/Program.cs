@@ -16,6 +16,8 @@ internal static class Program
             return;
         }
 
+        LegacyLayoutCleanup.Run();
+
         if (OperatingSystem.IsWindows())
         {
             SetCurrentProcessExplicitAppUserModelID(AppUserModelId);

@@ -9,6 +9,16 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
+  <!-- Release builds (dotnet publish -r <rid>): one executable at the top of the folder, with the
+       runtime, the DLLs and the native libraries packed into it. Only the Assets folder stays beside it. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="SMMDownloader.Avalonia.Tests" />
   </ItemGroup>
@@ -27,6 +37,7 @@
     <AvaloniaResource Include="Assets\CourseViewer\**\*.png" />
     <AvaloniaResource Include="Assets\CourseStyles\**\*.png" />
     <AvaloniaResource Include="Assets\Backgrounds\*.jpg" />
+    <EmbeddedResource Include="Assets\legacy-layout-files.txt" LogicalName="SMMDownloader.Avalonia.legacy-layout-files.txt" />
     <None Include="Assets\Upscale\*.onnx;Assets\Upscale\*.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
@@ -38,6 +49,9 @@
   <Target Name="SkipOnnxRuntimeImportLibraries" AfterTargets="ComputeResolvedFilesToPublishList">
     <ItemGroup>
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.lib'" />
+      <!-- The package also hands its Windows DLLs to Linux and macOS builds. -->
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                             Condition="!$(RuntimeIdentifier.StartsWith('win')) And '%(Extension)' == '.dll' And $([System.String]::Copy('%(Filename)').StartsWith('onnxruntime'))" />
     </ItemGroup>
   </Target>
 </Project>

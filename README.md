@@ -111,7 +111,9 @@ For Linux:
 
 `dotnet publish AvaloniaApp\SMMDownloader.Avalonia.csproj -c Release -r linux-x64 --self-contained true -o publish\linux-x64`
 
-To run it, just search the 
+The build is a single executable at the top of the output folder, with the runtime and all libraries packed into it; only the `Assets` folder (the thumbnail upscale model) sits beside it.
+
+To run it, just start the 
 
 SMMDownloader.Avalonia.exe
 or
