@@ -1,23 +1,23 @@
-"""Splits the cannon tiles of each style into a mount (foot) and a whole barrel.
-The barrel's back end is hidden in the mount, so it is completed by mirroring the
-section just above the pivot ring below it."""
+"""Splits the cannon tile of each style into the cannon body and its feet.
+
+The body (barrel with the pivot bolt) is the full-width upper part of the tile, the feet are the
+narrower rows below it. The body turns around the bolt; the feet stay on their surface.
+Rows are counted in 16ths of the tile (NSMBU tiles are 128 px)."""
 import sys, os
 from PIL import Image
 
 root, out = sys.argv[1], sys.argv[2]
-for mode, folder, t, pivot in [("M1", "smb1", 16, 8), ("M3", "smb3", 16, 8), ("MW", "smw", 16, 8), ("WU", "nsmbu", 128, 77)]:
+# style: (sheet, folder, tile size, first row of the feet)
+for mode, folder, t, feet in [("M1", "smb1", 16, 11), ("M3", "smb3", 16, 12), ("MW", "smw", 16, 11), ("WU", "nsmbu", 128, 12)]:
     sheet = Image.open(os.path.join(root, mode + ".png")).convert("RGBA")
+    split = feet * t // 16
     for color, row in [("black", 5), ("red", 6)]:
         tile = sheet.crop((5 * t, row * t, 6 * t, (row + 1) * t))
-        foot = Image.new("RGBA", (t, t))
-        foot.paste(tile.crop((0, pivot, t, t)), (0, pivot))
-        # Barrel: top part, plus its lower section mirrored below the pivot as the closed back end.
-        back = max(1, (t - pivot) * 3 // 4)
-        barrel = Image.new("RGBA", (t, t))
-        barrel.paste(tile.crop((0, 0, t, pivot)), (0, 0))
-        section = tile.crop((0, pivot - back, t, pivot)).transpose(Image.FLIP_TOP_BOTTOM)
-        barrel.alpha_composite(section, (0, pivot))
+        body = Image.new("RGBA", (t, t))
+        body.paste(tile.crop((0, 0, t, split)), (0, 0))
+        mount = Image.new("RGBA", (t, t))
+        mount.paste(tile.crop((0, split, t, t)), (0, split))
         os.makedirs(os.path.join(out, folder), exist_ok=True)
-        foot.save(os.path.join(out, folder, f"cannon-{color}-mount.png"))
-        barrel.save(os.path.join(out, folder, f"cannon-{color}-barrel.png"))
+        body.save(os.path.join(out, folder, f"cannon-{color}-barrel.png"))
+        mount.save(os.path.join(out, folder, f"cannon-{color}-mount.png"))
         print(folder, color)

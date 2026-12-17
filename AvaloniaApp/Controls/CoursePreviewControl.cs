@@ -1290,9 +1290,8 @@ public sealed class CoursePreviewControl : Control
         (((obj.Flags >> 22) & 7) switch { 0 => -45, 2 => 45, 3 => 90, 4 => -90, _ => 0 }) * Math.PI / 180;
 
     /// <summary>
-    /// Draws a cannon as a whole barrel turning on its pivot, with the mount (the "feet") on top of it,
-    /// staying on its surface. Barrel and mount are cut from the sheet's cannon tile by
-    /// tools/cannonparts.py, the barrel's hidden back end completed there.
+    /// Draws a cannon as its body turning on the pivot bolt, with the feet on top of it, staying on
+    /// their surface. Body and feet are cut from the sheet's cannon tile by tools/cannonparts.py.
     /// </summary>
     private static void DrawCannonCell(DrawingContext context, Bitmap bitmap, Rect source, Rect dest, bool flip,
         CourseObjectPreview obj, string mode)
@@ -1306,8 +1305,8 @@ public sealed class CoursePreviewControl : Control
             return;
         }
 
-        // Height of the pivot inside the tile, from the top (same split as in cannonparts.py).
-        var pivot = mode == "WU" ? 77 / 128.0 : 0.5;
+        // Centre of the pivot bolt inside the tile, from the top, in 16ths of the tile.
+        var pivot = mode switch { "M1" => 7.5, "WU" => 9.5, _ => 6.5 } / 16;
         var center = new Point(dest.Center.X, dest.Y + dest.Height * pivot);
         using (context.PushTransform(Matrix.CreateTranslation(-center.X, -center.Y) *
                                      Matrix.CreateRotation(GetCannonAim(obj)) *
