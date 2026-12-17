@@ -28,6 +28,9 @@ def retro_foot_mask(t, px, mode):
                 mask.add((x, y))
             elif mode in ("M3", "MW") and 4 <= y and 5 <= x <= 10:
                 mask.add((x, y))
+            # SMB1: the round holder around the bolt (cols 4-11 from row 4) and its legs.
+            elif mode == "M1" and 4 <= y and (4 <= x <= 11 or (y == 10 and x in (3, 12))):
+                mask.add((x, y))
     return mask
 
 
