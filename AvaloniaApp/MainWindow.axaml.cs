@@ -165,6 +165,7 @@ public sealed partial class MainWindow : Window
         Dispatcher.UIThread.Post(PrewarmTabs, DispatcherPriority.Background);
         ResetPrereleaseWarningOptOutIfStableRelease();
         await ShowPrereleaseWarningIfNeededAsync();
+        await RunStartupBackupCheckAsync();
     }
 
     /// <summary>
@@ -2634,6 +2635,7 @@ public sealed partial class MainWindow : Window
         _themeService.SetMode(_settings.Theme);
 
         InitializeCoursebot();
+        InitializeBackupUi();
         LoadProfiles(cemuDirectory);
         ApplyDebugSettings();
     }
@@ -2879,6 +2881,7 @@ public sealed partial class MainWindow : Window
         WiiUFtpPasswordLabel.Text = T("WiiUFtpPassword");
         WiiUFtpHint.Text = T("WiiUFtpHint");
         WiiUFtpConnectButton.Content = T("WiiUFtpConnect");
+        ApplyBackupTexts();
         SaveEditorCostumesTab.Content = T("SaveEditorCostumes");
         SaveEditorPartsTab.Content = T("SaveEditorParts");
         SaveEditorOptionsTab.Content = T("SaveEditorOptions");
@@ -5086,6 +5089,29 @@ public sealed partial class MainWindow : Window
         ["WiiUFtpSeeLog"] = "The log lists every folder that was checked.",
         ["WiiUFtpWaiting"] = "Waiting for the Wii U at {0}:{1}... (attempt {2})",
         ["WiiUFtpGaveUp"] = "The Wii U at {0}:{1} did not answer for {2} minutes. Turn it on, start the FTP server and press Connect under Settings > Wii U FTP.",
+        ["BackupTitle"] = "Backup",
+        ["BackupMode"] = "Backups",
+        ["BackupModeManual"] = "Manual, with reminder",
+        ["BackupModeAuto"] = "Automatic",
+        ["BackupModeOff"] = "Off",
+        ["BackupInterval"] = "Every (hours)",
+        ["BackupReminder"] = "Remind after (days)",
+        ["BackupKeep"] = "Keep the last (backups)",
+        ["BackupFolder"] = "Backup folder",
+        ["BackupBrowse"] = "Choose...",
+        ["BackupOpen"] = "Open",
+        ["BackupIncludeCemu"] = "Also back up the Cemu save (all profiles)",
+        ["BackupHint"] = "Each backup is one ZIP with the downloaded courses, course packs, saved courses and data files. Pick a folder inside Google Drive or OneDrive to keep the backups in the cloud.",
+        ["BackupNow"] = "Back up now",
+        ["BackupLater"] = "Later",
+        ["BackupNever"] = "No backup yet.",
+        ["BackupLast"] = "Last backup: {0}",
+        ["BackupRunning"] = "Backing up... {0}",
+        ["BackupDone"] = "Backup done: {0} files in {1}",
+        ["BackupFailed"] = "Backup to {0} failed: {1}",
+        ["BackupReminderTitle"] = "Backup",
+        ["BackupReminderMessage"] = "Last backup performed on {0}. Would you like to back up your courses and profiles now?",
+        ["BackupReminderNever"] = "No backup of your courses and profiles has been made yet. Would you like to back up now?",
         ["WiiUFtpFound"] = "Found {0} SMM1 save(s): {1}",
         ["WiiUFtpFailed"] = "Wii U FTP: {0}",
         ["WiiUFtpLoading"] = "Loading {0} from the Wii U: {1}",
@@ -5378,6 +5404,29 @@ public sealed partial class MainWindow : Window
         ["WiiUFtpSeeLog"] = "Im Log steht jeder geprüfte Ordner.",
         ["WiiUFtpWaiting"] = "Warte auf die Wii U unter {0}:{1}... (Versuch {2})",
         ["WiiUFtpGaveUp"] = "Die Wii U unter {0}:{1} hat {2} Minuten lang nicht geantwortet. Konsole einschalten, FTP-Server starten und unter Einstellungen > Wii U FTP auf Verbinden klicken.",
+        ["BackupTitle"] = "Backup",
+        ["BackupMode"] = "Backups",
+        ["BackupModeManual"] = "Manuell, mit Erinnerung",
+        ["BackupModeAuto"] = "Automatisch",
+        ["BackupModeOff"] = "Aus",
+        ["BackupInterval"] = "Alle (Stunden)",
+        ["BackupReminder"] = "Erinnern nach (Tagen)",
+        ["BackupKeep"] = "Behalten (Backups)",
+        ["BackupFolder"] = "Backup-Ordner",
+        ["BackupBrowse"] = "Auswählen...",
+        ["BackupOpen"] = "Öffnen",
+        ["BackupIncludeCemu"] = "Auch den Cemu-Spielstand sichern (alle Profile)",
+        ["BackupHint"] = "Jedes Backup ist eine ZIP-Datei mit den heruntergeladenen Kursen, Kurspaketen, gesicherten Kursen und Datendateien. Wähle einen Ordner in Google Drive oder OneDrive, um die Backups in der Cloud zu haben.",
+        ["BackupNow"] = "Jetzt sichern",
+        ["BackupLater"] = "Später",
+        ["BackupNever"] = "Noch kein Backup.",
+        ["BackupLast"] = "Letztes Backup: {0}",
+        ["BackupRunning"] = "Sichere... {0}",
+        ["BackupDone"] = "Backup fertig: {0} Dateien in {1}",
+        ["BackupFailed"] = "Backup nach {0} fehlgeschlagen: {1}",
+        ["BackupReminderTitle"] = "Backup",
+        ["BackupReminderMessage"] = "Letztes Backup am {0}. Möchtest du deine Kurse und Profile jetzt sichern?",
+        ["BackupReminderNever"] = "Von deinen Kursen und Profilen gibt es noch kein Backup. Jetzt sichern?",
         ["WiiUFtpFound"] = "{0} SMM1-Spielstand/-stände gefunden: {1}",
         ["WiiUFtpFailed"] = "Wii U FTP: {0}",
         ["WiiUFtpLoading"] = "Lade {0} von der Wii U: {1}",

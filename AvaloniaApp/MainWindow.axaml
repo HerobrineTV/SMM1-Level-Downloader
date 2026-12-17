@@ -1050,6 +1050,51 @@
               </StackPanel>
             </Border>
 
+            <!-- Backup: ZIP of the downloaded courses and data files, manual with reminder or automatic -->
+            <Border Classes="panel">
+              <StackPanel Spacing="12">
+                <TextBlock x:Name="BackupTitle"
+                           Text="Backup"
+                           FontSize="16"
+                           FontWeight="Bold"
+                           Foreground="{DynamicResource DsTextBrush}" />
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="8">
+                  <TextBlock x:Name="BackupModeLabel" Text="Backups" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  <ComboBox x:Name="BackupModeComboBox" Grid.Column="1" MinWidth="220" HorizontalAlignment="Left"
+                            SelectionChanged="BackupSetting_OnChanged">
+                    <ComboBoxItem x:Name="BackupModeManualItem" Content="Manual, with reminder" Tag="manual" />
+                    <ComboBoxItem x:Name="BackupModeAutoItem" Content="Automatic" Tag="auto" />
+                    <ComboBoxItem x:Name="BackupModeOffItem" Content="Off" Tag="off" />
+                  </ComboBox>
+                  <TextBlock x:Name="BackupIntervalLabel" Grid.Row="1" Text="Every (hours)" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  <NumericUpDown x:Name="BackupIntervalUpDown" Grid.Row="1" Grid.Column="1" Width="140" HorizontalAlignment="Left"
+                                 Minimum="1" Maximum="720" Value="24" FormatString="0" ValueChanged="BackupSetting_OnValueChanged" />
+                  <TextBlock x:Name="BackupReminderLabel" Grid.Row="2" Text="Remind after (days)" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  <NumericUpDown x:Name="BackupReminderUpDown" Grid.Row="2" Grid.Column="1" Width="140" HorizontalAlignment="Left"
+                                 Minimum="1" Maximum="90" Value="7" FormatString="0" ValueChanged="BackupSetting_OnValueChanged" />
+                  <TextBlock x:Name="BackupKeepLabel" Grid.Row="3" Text="Keep the last" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  <NumericUpDown x:Name="BackupKeepUpDown" Grid.Row="3" Grid.Column="1" Width="140" HorizontalAlignment="Left"
+                                 Minimum="1" Maximum="100" Value="10" FormatString="0" ValueChanged="BackupSetting_OnValueChanged" />
+                </Grid>
+                <TextBlock x:Name="BackupFolderLabel" Text="Backup folder" FontWeight="SemiBold" />
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                  <TextBox x:Name="BackupFolderTextBox" LostFocus="BackupFolderTextBox_OnLostFocus" />
+                  <Button x:Name="BackupBrowseButton" Grid.Column="1" Content="Choose..." Click="BackupBrowseButton_OnClick" />
+                  <Button x:Name="BackupOpenFolderButton" Grid.Column="2" Content="Open" Click="BackupOpenFolderButton_OnClick" />
+                </Grid>
+                <CheckBox x:Name="BackupIncludeCemuCheckBox" Content="Also back up the Cemu save (all profiles)"
+                          Checked="BackupSetting_OnClick" Unchecked="BackupSetting_OnClick" />
+                <TextBlock x:Name="BackupHint"
+                           Classes="dsCaption"
+                           TextWrapping="Wrap"
+                           Text="Each backup is one ZIP with the downloaded courses, course packs and data files. Pick a folder inside Google Drive or OneDrive to keep the backups in the cloud." />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button x:Name="BackupNowButton" Classes="dsPrimary" Content="Back up now" Click="BackupNowButton_OnClick" />
+                </StackPanel>
+                <TextBlock x:Name="BackupStatusText" Classes="dsCaption" TextWrapping="Wrap" Text="No backup yet" />
+              </StackPanel>
+            </Border>
+
             <Border Classes="panel">
               <StackPanel Spacing="12">
                 <TextBlock x:Name="DownloadSettingsTitle"

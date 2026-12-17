@@ -151,7 +151,7 @@ public sealed class CemuSaveService(ProjectPaths paths, SmmCourseParser coursePa
         };
     }
 
-    private static string? GetUserSaveRoot(string? cemuDirectory)
+    public static string? GetUserSaveRoot(string? cemuDirectory)
     {
         if (string.IsNullOrWhiteSpace(cemuDirectory))
         {

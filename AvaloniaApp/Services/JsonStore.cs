@@ -39,6 +39,8 @@ public sealed class JsonStore(ProjectPaths paths)
         settings ??= new AppSettings();
         settings.Debug ??= new DebugSettings();
         settings.SearchParams ??= new SearchParams();
+        settings.WiiUFtp ??= new WiiUFtpSettings();
+        settings.Backup ??= new BackupSettings();
         return settings;
     }
 

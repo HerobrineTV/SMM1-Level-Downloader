@@ -78,6 +78,42 @@ public sealed class AppSettings
 
     [JsonPropertyName("wiiUFtp")]
     public WiiUFtpSettings WiiUFtp { get; set; } = new();
+
+    [JsonPropertyName("backup")]
+    public BackupSettings Backup { get; set; } = new();
+}
+
+/// <summary>Backups of the downloaded courses and data files (ZIP per run into a folder of the user's choice).</summary>
+public sealed class BackupSettings
+{
+    /// <summary>"manual" (reminder after <see cref="ReminderDays"/>), "auto" (every <see cref="IntervalHours"/>) or "off".</summary>
+    [JsonPropertyName("mode")]
+    public string Mode { get; set; } = "manual";
+
+    /// <summary>Target folder; empty = Documents\SMM1 Level Downloader Backups. Can be a Google Drive/OneDrive folder.</summary>
+    [JsonPropertyName("folder")]
+    public string Folder { get; set; } = "";
+
+    [JsonPropertyName("intervalHours")]
+    public int IntervalHours { get; set; } = 24;
+
+    [JsonPropertyName("reminderDays")]
+    public int ReminderDays { get; set; } = 7;
+
+    /// <summary>How many backup ZIPs are kept; older ones are deleted.</summary>
+    [JsonPropertyName("keepCount")]
+    public int KeepCount { get; set; } = 10;
+
+    /// <summary>Also back up the SMM1 save of Cemu (all profiles), if Cemu is found.</summary>
+    [JsonPropertyName("includeCemuSave")]
+    public bool IncludeCemuSave { get; set; } = true;
+
+    [JsonPropertyName("lastBackupUtc")]
+    public DateTime? LastBackupUtc { get; set; }
+
+    /// <summary>When the manual-mode reminder was last shown; it asks at most once a day.</summary>
+    [JsonPropertyName("lastReminderUtc")]
+    public DateTime? LastReminderUtc { get; set; }
 }
 
 /// <summary>Wii U FTP connection. The password is never stored.</summary>
