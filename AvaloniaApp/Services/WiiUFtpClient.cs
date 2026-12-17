@@ -94,20 +94,79 @@ public sealed class WiiUFtpClient
         {
             return (await ListOrThrowAsync(path, ct), null);
         }
-        catch (WebException ex) when (ex.Response is FtpWebResponse response)
+        catch (WebException ex) when (ex.Response is FtpWebResponse response && !IsTransient(ex))
         {
             var reply = (response.StatusDescription ?? "").Trim();
             return ([], reply.Length > 0 ? reply : ((int)response.StatusCode).ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
     }
 
-    private async Task<IReadOnlyList<string>> ListOrThrowAsync(string path, CancellationToken ct)
+    private Task<IReadOnlyList<string>> ListOrThrowAsync(string path, CancellationToken ct) =>
+        WithRetryAsync(async () =>
+        {
+            var request = CreateRequest(path.TrimEnd('/') + "/", WebRequestMethods.Ftp.ListDirectory);
+            using var response = (FtpWebResponse)await request.GetResponseAsync().WaitAsync(ct);
+            using var reader = new StreamReader(response.GetResponseStream());
+            var text = await reader.ReadToEndAsync(ct);
+            return ParseNameList(text);
+        }, ct);
+
+    /// <summary>
+    /// The FTP servers on the Wii U run out of data sockets now and then: a passive data connection times out
+    /// ("227 Entering Passive Mode" + socket timeout) or the server answers 421/425/426. Such a hiccup is retried
+    /// a few times with a growing pause; a real answer like 550 is not.
+    /// </summary>
+    private static async Task<T> WithRetryAsync<T>(Func<Task<T>> action, CancellationToken ct)
     {
-        var request = CreateRequest(path.TrimEnd('/') + "/", WebRequestMethods.Ftp.ListDirectory);
-        using var response = (FtpWebResponse)await request.GetResponseAsync().WaitAsync(ct);
-        using var reader = new StreamReader(response.GetResponseStream());
-        var text = await reader.ReadToEndAsync(ct);
-        return ParseNameList(text);
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await action();
+            }
+            catch (Exception ex) when (attempt < MaxAttempts && IsTransient(ex) && !ct.IsCancellationRequested)
+            {
+                AppLog.Warning($"FTP hiccup (attempt {attempt} of {MaxAttempts}), retrying: {ex.Message}", "WiiU FTP");
+                await Task.Delay(TimeSpan.FromMilliseconds(750 * attempt * attempt), ct);
+            }
+        }
+    }
+
+    private const int MaxAttempts = 5;
+
+    /// <summary>True when the console could not be reached at all (no FTP server answering).</summary>
+    public static bool IsUnreachable(Exception ex) =>
+        ex is WebException web && !HasServerReply(web) &&
+        web.Status is WebExceptionStatus.ConnectFailure or WebExceptionStatus.NameResolutionFailure or WebExceptionStatus.Timeout
+            or WebExceptionStatus.ConnectionClosed or WebExceptionStatus.ReceiveFailure;
+
+    // FtpWebRequest attaches an empty FtpWebResponse (status Undefined) even when the connect itself failed.
+    private static bool HasServerReply(WebException web) =>
+        web.Response is FtpWebResponse { StatusCode: not FtpStatusCode.Undefined };
+
+    /// <summary>True for network trouble (timeouts, refused or dropped data connections), false for FTP answers like 550.</summary>
+    public static bool IsTransient(Exception ex)
+    {
+        switch (ex)
+        {
+            case OperationCanceledException:
+                return false;
+            case WebException { Response: FtpWebResponse response } web when HasServerReply(web):
+            {
+                var code = (int)response.StatusCode;
+                // A success code in an error means the transfer itself failed (e.g. the data socket after 227).
+                return code < 400 || code is 421 or 425 or 426 or 450 or 451 || ex.InnerException is IOException or System.Net.Sockets.SocketException;
+            }
+            case WebException web:
+                // ConnectFailure/NameResolutionFailure/Timeout without any server reply: the console is off or
+                // unreachable, which retrying here would only drag out (the startup auto-connect handles that).
+                return web.Status is WebExceptionStatus.ConnectionClosed or WebExceptionStatus.ReceiveFailure
+                    or WebExceptionStatus.SendFailure or WebExceptionStatus.KeepAliveFailure or WebExceptionStatus.PipelineFailure;
+            case IOException or System.Net.Sockets.SocketException or TimeoutException:
+                return true;
+            default:
+                return false;
+        }
     }
 
     /// <summary>Parses an NLST reply. Some servers send full paths or a LIST-style line; only the name is kept.</summary>
@@ -129,12 +188,15 @@ public sealed class WiiUFtpClient
     {
         try
         {
-            var request = CreateRequest(path, WebRequestMethods.Ftp.DownloadFile);
-            using var response = (FtpWebResponse)await request.GetResponseAsync().WaitAsync(ct);
-            using var stream = response.GetResponseStream();
-            using var memory = new MemoryStream();
-            await stream.CopyToAsync(memory, ct);
-            return memory.ToArray();
+            return await WithRetryAsync<byte[]?>(async () =>
+            {
+                var request = CreateRequest(path, WebRequestMethods.Ftp.DownloadFile);
+                using var response = (FtpWebResponse)await request.GetResponseAsync().WaitAsync(ct);
+                using var stream = response.GetResponseStream();
+                using var memory = new MemoryStream();
+                await stream.CopyToAsync(memory, ct);
+                return memory.ToArray();
+            }, ct);
         }
         catch (WebException ex) when (ex.Response is FtpWebResponse { StatusCode: FtpStatusCode.ActionNotTakenFileUnavailable })
         {
@@ -142,17 +204,20 @@ public sealed class WiiUFtpClient
         }
     }
 
-    public async Task UploadAsync(string path, byte[] data, CancellationToken ct)
-    {
-        var request = CreateRequest(path, WebRequestMethods.Ftp.UploadFile);
-        request.ContentLength = data.Length;
-        await using (var stream = await request.GetRequestStreamAsync().WaitAsync(ct))
+    public Task UploadAsync(string path, byte[] data, CancellationToken ct) =>
+        // Retrying a whole STOR is safe: the file is written again from the start (save.dat is checked afterwards).
+        WithRetryAsync(async () =>
         {
-            await stream.WriteAsync(data, ct);
-        }
+            var request = CreateRequest(path, WebRequestMethods.Ftp.UploadFile);
+            request.ContentLength = data.Length;
+            await using (var stream = await request.GetRequestStreamAsync().WaitAsync(ct))
+            {
+                await stream.WriteAsync(data, ct);
+            }
 
-        using var response = (FtpWebResponse)await request.GetResponseAsync().WaitAsync(ct);
-    }
+            using var response = (FtpWebResponse)await request.GetResponseAsync().WaitAsync(ct);
+            return true;
+        }, ct);
 
     /// <summary>
     /// Looks for SMM1 saves (all regions, all users, internal storage and USB) on the console.

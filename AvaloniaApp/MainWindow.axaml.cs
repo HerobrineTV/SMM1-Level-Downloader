@@ -1807,18 +1807,25 @@ public sealed partial class MainWindow : Window
             {
                 _settings.WiiUFtp.Profile = ftpProfile.Key;
                 _store.SaveSettings(_settings);
-                RefreshCemuLevels();
+                Dispatcher.UIThread.Post(RefreshCemuLevels); // not inside SelectionChanged, see below
             }
 
             return;
         }
 
         SaveSettingsFromUi();
-        RefreshCemuLevels();
-        if (GetSavedSource() == "cemu")
+        _store.SaveSettings(_settings);
+
+        // RefreshCemuLevels rebuilds this combo box's items. Doing that inside its own SelectionChanged makes
+        // Avalonia throw (Items.Clear during a selection commit), which crashed the app on every profile switch.
+        Dispatcher.UIThread.Post(() =>
         {
-            LoadSavedLevels();
-        }
+            RefreshCemuLevels();
+            if (GetSavedSource() == "cemu")
+            {
+                LoadSavedLevels();
+            }
+        });
     }
 
     private void RefreshCemuButton_OnClick(object? sender, RoutedEventArgs e)
@@ -3007,13 +3014,27 @@ public sealed partial class MainWindow : Window
         _isLoadingCemuProfiles = true;
         try
         {
-            ProfileComboBox.Items.Clear();
-            foreach (var directory in _cemuSaveService.LoadProfiles(cemuPath))
+            var profiles = _cemuSaveService.LoadProfiles(cemuPath);
+            var unchanged = ProfileComboBox.Items.OfType<string>().SequenceEqual(profiles) &&
+                            ProfileComboBox.Items.Count == profiles.Count;
+            if (unchanged)
             {
-                ProfileComboBox.Items.Add(directory);
-                if (directory == _settings.SelectedProfile)
+                // Same profiles: only fix the selection, so the open list is not rebuilt under the user.
+                if (profiles.Contains(_settings.SelectedProfile) && !Equals(ProfileComboBox.SelectedItem, _settings.SelectedProfile))
                 {
-                    ProfileComboBox.SelectedItem = directory;
+                    ProfileComboBox.SelectedItem = _settings.SelectedProfile;
+                }
+            }
+            else
+            {
+                ProfileComboBox.Items.Clear();
+                foreach (var directory in profiles)
+                {
+                    ProfileComboBox.Items.Add(directory);
+                    if (directory == _settings.SelectedProfile)
+                    {
+                        ProfileComboBox.SelectedItem = directory;
+                    }
                 }
             }
 
@@ -5063,6 +5084,8 @@ public sealed partial class MainWindow : Window
         ["WiiUFtpNoSmm"] = "Connected, but no Super Mario Maker save was found on the console.",
         ["WiiUFtpNoSmmAroma"] = "Connected, but the FTP server only shows the SD card and the running game. In the ftpiiu plugin settings (L + Down + Minus on the GamePad) turn on \"Allow access to system files\", or start Super Mario Maker and connect again.",
         ["WiiUFtpSeeLog"] = "The log lists every folder that was checked.",
+        ["WiiUFtpWaiting"] = "Waiting for the Wii U at {0}:{1}... (attempt {2})",
+        ["WiiUFtpGaveUp"] = "The Wii U at {0}:{1} did not answer for {2} minutes. Turn it on, start the FTP server and press Connect under Settings > Wii U FTP.",
         ["WiiUFtpFound"] = "Found {0} SMM1 save(s): {1}",
         ["WiiUFtpFailed"] = "Wii U FTP: {0}",
         ["WiiUFtpLoading"] = "Loading {0} from the Wii U: {1}",
@@ -5353,6 +5376,8 @@ public sealed partial class MainWindow : Window
         ["WiiUFtpNoSmm"] = "Verbunden, aber auf der Konsole wurde kein Super-Mario-Maker-Spielstand gefunden.",
         ["WiiUFtpNoSmmAroma"] = "Verbunden, aber der FTP-Server zeigt nur die SD-Karte und das laufende Spiel. In den ftpiiu-Plugin-Einstellungen (L + Unten + Minus auf dem GamePad) \"Allow access to system files\" einschalten oder Super Mario Maker starten und erneut verbinden.",
         ["WiiUFtpSeeLog"] = "Im Log steht jeder geprüfte Ordner.",
+        ["WiiUFtpWaiting"] = "Warte auf die Wii U unter {0}:{1}... (Versuch {2})",
+        ["WiiUFtpGaveUp"] = "Die Wii U unter {0}:{1} hat {2} Minuten lang nicht geantwortet. Konsole einschalten, FTP-Server starten und unter Einstellungen > Wii U FTP auf Verbinden klicken.",
         ["WiiUFtpFound"] = "{0} SMM1-Spielstand/-stände gefunden: {1}",
         ["WiiUFtpFailed"] = "Wii U FTP: {0}",
         ["WiiUFtpLoading"] = "Lade {0} von der Wii U: {1}",

@@ -32,6 +32,11 @@ public partial class MainWindow
     private bool _isLoadingCoursebotSource;
     private bool _ftpBusy;
     private bool _coursebotUiLoaded;
+    private bool _lastFtpUnreachable;
+    private bool _ftpAutoConnectDone;
+    private CancellationTokenSource? _ftpAutoConnectCts;
+    private static readonly TimeSpan FtpAutoConnectWindow = TimeSpan.FromMinutes(3);
+    private static readonly TimeSpan FtpAutoConnectInterval = TimeSpan.FromSeconds(10);
 
     private bool IsFtpSource => GetCoursebotSource() == "ftp";
 
@@ -148,10 +153,64 @@ public partial class MainWindow
 
     private async void WiiUFtpConnectButton_OnClick(object? sender, RoutedEventArgs e)
     {
+        _ftpAutoConnectCts?.Cancel(); // a manual connect replaces the waiting at startup
         _ftpClient = null; // pick up a changed password
         if (await FindFtpProfilesAsync() && IsFtpSource)
         {
             RefreshCemuLevels();
+        }
+    }
+
+    /// <summary>
+    /// Startup only: keeps trying to reach the console for a while (it may still be booting or the FTP plugin not
+    /// started yet). Gives up after <see cref="FtpAutoConnectWindow"/>; then the user connects under Settings.
+    /// Stops at once when the console answers but has no save, since waiting won't change that.
+    /// </summary>
+    private async Task<bool> AutoConnectFtpAsync()
+    {
+        _ftpAutoConnectCts?.Cancel();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeCts.Token);
+        _ftpAutoConnectCts = cts;
+        var started = DateTime.UtcNow;
+        try
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                SetStatus(string.Format(CultureInfo.InvariantCulture, T("WiiUFtpWaiting"),
+                    _settings.WiiUFtp.Host, _settings.WiiUFtp.Port, attempt));
+                if (await FindFtpProfilesAsync())
+                {
+                    return true;
+                }
+
+                if (!_lastFtpUnreachable || cts.IsCancellationRequested)
+                {
+                    return false;
+                }
+
+                if (DateTime.UtcNow - started >= FtpAutoConnectWindow)
+                {
+                    var gaveUp = string.Format(CultureInfo.InvariantCulture, T("WiiUFtpGaveUp"),
+                        _settings.WiiUFtp.Host, _settings.WiiUFtp.Port, (int)FtpAutoConnectWindow.TotalMinutes);
+                    AppLog.Info(gaveUp, "WiiU FTP");
+                    WiiUFtpStatusText.Text = gaveUp;
+                    SetStatus(gaveUp);
+                    return false;
+                }
+
+                await Task.Delay(FtpAutoConnectInterval, cts.Token);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        finally
+        {
+            if (ReferenceEquals(_ftpAutoConnectCts, cts))
+            {
+                _ftpAutoConnectCts = null;
+            }
         }
     }
 
@@ -166,7 +225,8 @@ public partial class MainWindow
         _store.SaveSettings(_settings);
         if (IsFtpSource)
         {
-            RefreshCemuLevels();
+            // Refreshing refills this combo box; Avalonia throws when that happens inside its SelectionChanged.
+            Dispatcher.UIThread.Post(RefreshCemuLevels);
         }
     }
 
@@ -181,6 +241,7 @@ public partial class MainWindow
         }
 
         _store.SaveSettings(_settings);
+        _lastFtpUnreachable = false;
         WiiUFtpStatusText.Text = string.Format(CultureInfo.InvariantCulture, T("WiiUFtpConnecting"), client.Host, client.Port);
         WiiUFtpConnectButton.IsEnabled = false;
         try
@@ -208,6 +269,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
+            _lastFtpUnreachable = WiiUFtpClient.IsUnreachable(ex);
             AppLog.Warning($"Wii U FTP search on {client.Host}:{client.Port} failed: {ex.Message}", "WiiU FTP", ex);
             WiiUFtpStatusText.Text = string.Format(CultureInfo.InvariantCulture, T("WiiUFtpFailed"), ex.Message);
             return false;
@@ -224,15 +286,23 @@ public partial class MainWindow
         try
         {
             var selected = SelectedFtpProfile;
-            WiiUFtpProfileComboBox.ItemsSource = _ftpProfiles.ToList();
+            if (WiiUFtpProfileComboBox.ItemsSource is not IEnumerable<WiiUSaveProfile> shown || !shown.SequenceEqual(_ftpProfiles))
+            {
+                WiiUFtpProfileComboBox.ItemsSource = _ftpProfiles.ToList();
+            }
+
             WiiUFtpProfileComboBox.SelectedItem = selected;
             WiiUFtpProfileComboBox.IsEnabled = _ftpProfiles.Count > 1;
             if (IsFtpSource)
             {
-                ProfileComboBox.Items.Clear();
-                foreach (var profile in _ftpProfiles)
+                if (!ProfileComboBox.Items.OfType<WiiUSaveProfile>().SequenceEqual(_ftpProfiles) ||
+                    ProfileComboBox.Items.Count != _ftpProfiles.Count)
                 {
-                    ProfileComboBox.Items.Add(profile);
+                    ProfileComboBox.Items.Clear();
+                    foreach (var profile in _ftpProfiles)
+                    {
+                        ProfileComboBox.Items.Add(profile);
+                    }
                 }
 
                 ProfileComboBox.SelectedItem = selected;
@@ -256,7 +326,10 @@ public partial class MainWindow
         RefreshCemuButton.IsEnabled = false;
         try
         {
-            if (_ftpProfiles.Count == 0 && !await FindFtpProfilesAsync())
+            // The first load after start waits for the console; later refreshes try once.
+            var firstLoad = !_ftpAutoConnectDone;
+            _ftpAutoConnectDone = true;
+            if (_ftpProfiles.Count == 0 && !await (firstLoad ? AutoConnectFtpAsync() : FindFtpProfilesAsync()))
             {
                 ShowCoursebotFolder("", null);
                 return;
