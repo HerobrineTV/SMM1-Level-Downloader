@@ -94,6 +94,8 @@ Sprite sheets from [The Spriters Resource](https://www.spriters-resource.com/wii
 - [Course Style Icons](https://www.spriters-resource.com/wii_u/supermariomaker/asset/70841/) - ripped by Hiccup, with NWPlayer123
 - [Gamestyle Icons](https://www.spriters-resource.com/wii_u/supermariomaker/asset/608753/) - ripped by tixchris486
 
+Custom Course Viewer sprites by [ThePalmetto](https://github.com/ThePalmetto), from their [smm-course-viewer pull requests](https://github.com/leomaurodesenv/smm-course-viewer/pulls?q=author%3AThePalmetto) (`Assets/CourseViewer/custom`): Shoe Goomba and Stiletto, Spiny and Buzzy Shellmets, Angry Wiggler body, P Switch (SMB1/NSMBU) and the door card symbols. The cannon angles, wing positions and Wiggler layout follow the same pull requests.
+
 ### Repo Views:
 ![Visitor Count](https://profile-counter.glitch.me/HerobrineTV_SMM1/count.svg)
 

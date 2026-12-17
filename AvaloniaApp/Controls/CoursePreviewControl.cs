@@ -1093,6 +1093,11 @@ public sealed class CoursePreviewControl : Control
         var rotateDirectionalObject = IsDirectionalObject(obj);
         var rotation = GetObjectRotation(obj);
         var flip = !rotateDirectionalObject && ShouldFlipHorizontally(obj);
+        // Enemies on a right-hand wall or the ceiling are mirrored after turning, so they still face their way.
+        if (obj.Type is 25 or 28 or 40 && ((obj.Flags >> 25) & 3) is 0 or 2)
+        {
+            flip = !flip;
+        }
         var center = GetObjectRotationPivot(obj, cells, courseHeight);
         IDisposable? transform = Math.Abs(rotation) > double.Epsilon
             ? context.PushTransform(Matrix.CreateTranslation(-center.X, -center.Y) *
@@ -1101,22 +1106,14 @@ public sealed class CoursePreviewControl : Control
             : null;
         using (transform)
         {
-            if (pipeLayer != PipeDrawLayer.Outlet)
-            {
-                DrawWings(context, course, obj, courseHeight);
-            }
-
-            if (obj.Type == 45 && SpriteAssets.NormalizeMode(course.Mode) is "M1" or "M3")
-            {
-                // Goomba's Shoe: the Goomba sits in the shoe, half a tile up (SMW/NSMBU show a Yoshi egg instead).
-                DrawCellSprite(context, bitmap, sourceSize, obj, new SpriteCell(0, 0.45, 1, 1), courseHeight, flip, course);
-            }
-
             foreach (var rawCell in cells)
             {
                 var cell = AdjustCell(course, obj, rawCell);
-                var cellBitmap = cell.Tint == SpriteTint.None ? bitmap : SpriteAssets.GetTintedSheet(course, cell.Tint) ?? bitmap;
-                var source = new Rect(cell.SourceX * sourceSize, cell.SourceY * sourceSize, sourceSize, sourceSize);
+                var custom = cell.Custom == null ? null : SpriteAssets.GetCustom(cell.Custom);
+                var cellBitmap = custom ?? bitmap;
+                var source = custom != null
+                    ? new Rect(0, 0, custom.PixelSize.Width, custom.PixelSize.Height)
+                    : new Rect(cell.SourceX * sourceSize, cell.SourceY * sourceSize, sourceSize, sourceSize);
                 var size = Math.Max(1, obj.Size);
                 var destX = obj.Size == 1
                     ? (obj.X + cell.X) * Tile
@@ -1125,6 +1122,12 @@ public sealed class CoursePreviewControl : Control
                     ? courseHeight - ((obj.Y + cell.Y + 1) * Tile)
                     : courseHeight - ((obj.Y + (cell.Y * size) + 2) * Tile);
                 var dest = new Rect(destX, destY, Tile * size, Tile * size);
+                if (custom != null && custom.PixelSize.Height != custom.PixelSize.Width)
+                {
+                    // Taller custom sprites (shoe with its Goomba) keep their aspect and stand on the cell's bottom.
+                    var height = dest.Width * custom.PixelSize.Height / custom.PixelSize.Width;
+                    dest = new Rect(dest.X, dest.Bottom - height, dest.Width, height);
+                }
                 if (dest.Right < 0 || dest.Left > course.WidthBlocks * Tile || dest.Bottom < 0 || dest.Top > courseHeight)
                 {
                     continue;
@@ -1142,6 +1145,11 @@ public sealed class CoursePreviewControl : Control
                     DrawSpriteImage(context, cellBitmap, source, dest, flip);
                 }
             }
+
+            if (pipeLayer != PipeDrawLayer.Outlet)
+            {
+                DrawWings(context, course, obj, courseHeight);
+            }
         }
 
         if (obj.Type == 55)
@@ -1150,66 +1158,84 @@ public sealed class CoursePreviewControl : Control
         }
     }
 
-    /// <summary>Draws one extra sprite cell of an object (same placement rules as its own cells).</summary>
-    private static void DrawCellSprite(DrawingContext context, Bitmap bitmap, int sourceSize, CourseObjectPreview obj,
-        SpriteCell cell, double courseHeight, bool flip, CoursePreview course)
-    {
-        var size = Math.Max(1, obj.Size);
-        var destX = obj.Size == 1
-            ? (obj.X + cell.X) * Tile
-            : (obj.X + (cell.X * size) - (2 - Math.Ceiling(obj.Width / 2.0))) * Tile;
-        var destY = obj.Size == 1
-            ? courseHeight - ((obj.Y + cell.Y + 1) * Tile)
-            : courseHeight - ((obj.Y + (cell.Y * size) + 2) * Tile);
-        var cellBitmap = cell.Tint == SpriteTint.None ? bitmap : SpriteAssets.GetTintedSheet(course, cell.Tint) ?? bitmap;
-        DrawSpriteImage(context, cellBitmap,
-            new Rect(cell.SourceX * sourceSize, cell.SourceY * sourceSize, sourceSize, sourceSize),
-            new Rect(destX, destY, Tile * size, Tile * size), flip);
-    }
-
-    /// <summary>Per course style and theme changes to a sprite cell.</summary>
+    /// <summary>
+    /// Per course style and theme changes to a sprite cell, and the custom sprites for variants the
+    /// sheets lack (from ThePalmetto's smm-course-viewer pull requests).
+    /// </summary>
     private static SpriteCell AdjustCell(CoursePreview course, CourseObjectPreview obj, SpriteCell cell)
     {
         var mode = SpriteAssets.NormalizeMode(course.Mode);
-        // SMB1/SMB3 Buzzy Beetles are black outside and blue-grey in dark areas (underground, castle, ghost house).
-        if (obj.Type == 28 && mode is "M1" or "M3" && cell is { SourceX: 4, SourceY: 4 } &&
-            course.ThemeName is not ("underground" or "castle" or "ghostHouse"))
+        var folder = SpriteAssets.CustomFolder(mode);
+        var retro = mode is "M1" or "M3";
+        var dark = course.ThemeName is "underground" or "castle" or "ghostHouse";
+
+        if (obj.Type == 52 && mode == "WU")
         {
-            return cell with { SourceX = 3 };
+            // NSMBU Wiggler: a little further left, head higher, flower is part of the head sprite.
+            var shift = ShouldFlipHorizontally(obj) ? 0.25 : -0.25;
+            if (cell is { SourceX: 8, SourceY: 4 })
+            {
+                return cell with { Opacity = 0 };
+            }
+
+            cell = cell with { X = cell.X + shift, Y = cell.SourceY == 5 ? cell.Y + 0.25 : cell.Y };
         }
 
-        // Stiletto (shaken Goomba's Shoe): no sprite in the sheets, so the shoe is drawn in red.
-        if (obj.Type == 45 && obj.SubType == 1 && mode is "M1" or "M3")
+        switch (obj.Type)
         {
-            return cell with { Tint = SpriteTint.Red };
+            // Shellmet: the empty shell a shaken Spiny / Buzzy Beetle becomes.
+            case 25 when obj.SubType == 1:
+                return cell with { Custom = $"{folder}/spiny-shelmet.png" };
+            case 28 when obj.SubType == 1:
+                return cell with { Custom = retro ? $"{folder}/buzzy-shelmet-{(dark ? "green" : "black")}.png" : $"{folder}/buzzy-shelmet.png" };
+            // SMB1/SMB3: black Buzzy Beetles outside, blue-grey in dark areas.
+            case 28 when retro && !dark && cell is { SourceX: 4, SourceY: 4 }:
+                return cell with { SourceX = 3 };
+            // Goomba's Shoe / Stiletto with the Goomba in it (SMW/NSMBU show Yoshi's egg instead).
+            case 45 when retro:
+                return cell with { Custom = $"{folder}/{(obj.SubType == 1 ? "stiletto" : "shoe")}-goomba.png" };
+            // Angry Wiggler body segments.
+            case 52 when obj.SubType == 1 && cell is { SourceX: 9, SourceY: 4 }:
+                return cell with { Custom = mode switch
+                {
+                    "M1" => "smb1/angry-wiggler-body-smb1.png",
+                    "M3" => "smb3/angry-wiggler-body-smb3.png",
+                    "MW" => "smw/angry-wiggler-body-smw.png",
+                    _ => "nsmbu/angry-wiggler-body-nsmb.png"
+                } };
+            // P Switch (not the P Door) in SMB1 and NSMBU.
+            case 18 when obj.SubType == 0 && mode is "M1" or "WU":
+                return cell with { Custom = $"{folder}/p-switch.png" };
+            // SMB1/SMB3 dark themes use the green palette for these.
+            case 15 when retro && dark && cell.SourceX == 13:
+                return cell with { SourceY = 1 };
+            case 57 when retro && dark && cell.SourceY == 7:
+                return cell with { SourceX = 6 };
+            case 61 when retro && dark && cell is { SourceX: 11, SourceY: 7 }:
+                return cell with { SourceX = 12 };
+            default:
+                return cell;
         }
-
-        return cell;
     }
 
     /// <summary>
-    /// Doors come in pairs (up to four per area); the editor marks each pair with a card suit.
-    /// Bits 21-22 of the flags are the pair, bit 20 which door of the pair.
+    /// Doors come in pairs (up to four per area); the editor marks each pair with a card symbol on the
+    /// lower tile. Bits 20-22 of the flags are the door index, two per pair.
     /// </summary>
     private static void DrawDoorSuit(DrawingContext context, CourseObjectPreview door, double courseHeight)
     {
-        var pair = (int)((door.Flags >> 21) & 3);
-        var (glyph, color) = pair switch
+        var pair = (int)((door.Flags >> 20) & 7) >> 1;
+        var symbol = SpriteAssets.GetCustom($"symbols/{pair switch { 0 => "spade", 1 => "club", 2 => "heart", _ => "diamond" }}.png");
+        if (symbol == null)
         {
-            0 => ("♠", Colors.Black),
-            1 => ("♥", Color.Parse("#E02020")),
-            2 => ("♦", Color.Parse("#E02020")),
-            _ => ("♣", Colors.Black)
-        };
+            return;
+        }
+
         var size = Math.Max(1, door.Size);
-        var badge = Tile * 0.62 * size;
-        var centerX = (door.X + 0.5 * size) * Tile;
-        var top = courseHeight - ((door.Y + 2 * size) * Tile) + Tile * 0.18 * size;
-        var rect = new Rect(centerX - badge / 2, top, badge, badge);
-        context.DrawRectangle(Brushes.White, new Pen(new SolidColorBrush(Color.FromArgb(200, 0, 0, 0)), 1), rect, badge / 4);
-        var text = new FormattedText(glyph, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-            Typeface.Default, badge * 0.85, new SolidColorBrush(color));
-        context.DrawText(text, new Point(rect.Center.X - text.Width / 2, rect.Center.Y - text.Height / 2));
+        var edge = Tile * 0.8 * size;
+        var left = door.X * Tile + (Tile * size - edge) / 2;
+        var top = courseHeight - ((door.Y + size) * Tile) + (Tile * size - edge) / 2;
+        context.DrawImage(symbol, new Rect(0, 0, symbol.PixelSize.Width, symbol.PixelSize.Height), new Rect(left, top, edge, edge));
     }
 
     /// <summary>
@@ -1235,10 +1261,10 @@ public sealed class CoursePreviewControl : Control
         {
             // Spike Top walks on every surface; Spiny and Buzzy Beetle also hang from ceilings.
             40 => surface,
-            // Shaken Spiny/Buzzy Beetle is the empty shell (shellmet): shown upside down.
-            25 or 28 => obj.SubType == 1 ? surface + Math.PI : surface,
-            // Cannon: bits 22-24 aim it in five 45 degree steps across its surface, 0 = left, 2 = straight out.
-            47 => surface + ((int)((obj.Flags >> 22) & 7) - 2) * Math.PI / 4,
+            25 or 28 => surface,
+            // Cannon: bits 22-24 aim it; on the floor 0 up-left, 1 up, 2 up-right, 3 right, 4 left
+            // (ThePalmetto's smm-course-viewer cannon fix), turned with its surface.
+            47 => surface + (((obj.Flags >> 22) & 7) switch { 0 => -45, 2 => 45, 3 => 90, 4 => -90, _ => 0 }) * Math.PI / 180,
             // Burner: bits 3-4 are the flame direction, 0 up, 1 right, 2 down, 3 left.
             54 => ((obj.Flags >> 3) & 3) * Math.PI / 2,
             _ => 0
@@ -1565,24 +1591,10 @@ public sealed class CoursePreviewControl : Control
         return $"direction:{GetDirectionalObjectDirection(obj)}, flags22:{(obj.Flags >> 22) & 7}, childFlags22:{(obj.ChildFlags >> 22) & 7}, transform:{obj.Transform}";
     }
 
-    /// <summary>
-    /// Things in a pipe come out of its opening: up for an upright pipe, turned for pipes that point
-    /// right (direction 0), left (1) or down (3).
-    /// </summary>
+    /// <summary>Things in a pipe sit upright in its opening, whichever way the pipe points.</summary>
     private static double GetPipeChildRotation(CourseObjectPreview pipe, CourseObjectPreview child)
     {
-        if (IsDirectionalObject(child))
-        {
-            return GetDirectionalObjectRotation(child);
-        }
-
-        return GetPipeDirection(pipe) switch
-        {
-            0 => Math.PI / 2,
-            1 => -Math.PI / 2,
-            3 => Math.PI,
-            _ => 0
-        };
+        return IsDirectionalObject(child) ? GetDirectionalObjectRotation(child) : 0;
     }
 
     private static Point GetObjectRenderCenter(CourseObjectPreview obj, IReadOnlyList<SpriteCell> cells, double courseHeight)
@@ -1706,21 +1718,127 @@ public sealed class CoursePreviewControl : Control
             return;
         }
 
-        if (!TryGetTileBounds(GetBaseRenderedTileRects(obj), out var body))
+        var layout = WingLayouts.Get(SpriteAssets.NormalizeMode(course.Mode), obj);
+        if (layout == null)
         {
             return;
         }
 
-        // The wings sit on the upper back of the sprite and overlap it a little, they don't float beside it.
         var sourceSize = SpriteAssets.GetSourceTileSize(course.Mode, block: false);
-        var size = Math.Min(2, Math.Max(1, obj.Size));
-        var wing = Tile * size;
-        var overlap = wing * 0.45;
-        var top = courseHeight - ((body.Y + body.Height) * Tile) - wing * 0.35;
-        var left = body.X * Tile - wing + overlap;
-        var right = (body.X + body.Width) * Tile - overlap;
-        DrawWingCell(context, bitmap, sourceSize, LeftWingCell, new Rect(left, top, wing, wing));
-        DrawWingCell(context, bitmap, sourceSize, RightWingCell, new Rect(right, top, wing, wing));
+        var (count, scale, leftX, rightX, y) = layout.Value;
+        var wing = Tile * scale;
+        var top = courseHeight - ((obj.Y + y + scale) * Tile);
+        if (count == 2)
+        {
+            DrawWingCell(context, bitmap, sourceSize, LeftWingCell, new Rect((obj.X + leftX) * Tile, top, wing, wing));
+        }
+
+        DrawWingCell(context, bitmap, sourceSize, RightWingCell, new Rect((obj.X + rightX) * Tile, top, wing, wing));
+    }
+
+    /// <summary>
+    /// Where wings go, per object, size and course style, in tiles from the object's own tile.
+    /// Calibrated by ThePalmetto for smm-course-viewer (wing rendering pull request): enemies get one
+    /// wing on their back, items and blocks two.
+    /// </summary>
+    private static class WingLayouts
+    {
+        private sealed record Rule(int[] Types, int? SubType, double Scale, double LeftX, double RightX, double Y);
+
+        private static readonly HashSet<int> OneWing = [1, 3, 15, 25, 28, 39, 40, 45, 46, 52, 56, 58, 61, 62];
+        private static readonly HashSet<int> TwoWings = [0, 2, 4, 5, 6, 8, 10, 11, 12, 18, 19, 20, 21, 22, 23, 29, 30, 33, 34, 35, 44, 48, 57, 60, 63];
+
+        private static Rule One(int[] types, double scale, double rightX, double y, int? subType = null) => new(types, subType, scale, 0, rightX, y);
+        private static Rule Two(int[] types, double scale, double leftX, double rightX, double y, int? subType = null) => new(types, subType, scale, leftX, rightX, y);
+
+        private static readonly Rule[] NormalOne =
+        [
+            One([25, 28, 40], 1, 0.5, 0.2), One([45], 1, 0.7, 0.1, 0), One([1], 1, 0.5, 0.8),
+            One([15, 39, 58, 61], 1, 0.7, 0.5), One([45], 1, 0.7, 0.5, 1), One([52, 56], 1, 0.7, 0.3),
+            One([46], 1, 0.6, 0.8), One([3], 1, 0.8, 0.55), One([62], 1, 0.1, 1.1, 0), One([62], 1, 1.3, 0.7, 1)
+        ];
+
+        private static readonly Rule[] NormalTwo =
+        [
+            Two([4, 5, 6, 8, 10, 18, 19, 20, 21, 22, 23, 29, 33, 34, 35, 44, 60], 1, -1, 1, 0.2),
+            Two([2], 1, -0.9, 0.9, 0.1), Two([12], 1, -1.7, 0.7, 0.7), Two([30], 1, -0.8, 0.8, -0.3),
+            Two([0], 1, -0.9, 0.9, 0.3), Two([11], 1, -3, 2, 0.3), Two([57], 1, -0.9, 0.9, 0), Two([48], 1, -0.9, 0.9, 0.7)
+        ];
+
+        private static readonly Rule[] EnlargedOne =
+        [
+            One([25, 28, 40], 2, 0, 0.1), One([15, 56], 2, 0.1, 0.5), One([52], 2, 0.6, 0.7, 0), One([52], 2, 0.4, 0.3, 1),
+            One([61], 2, 0.6, 0.7), One([39], 2, 0.6, 1), One([58], 2, 0.7, 0.6), One([45], 2, 0.5, 0.3, 0),
+            One([45], 2, 0.2, 0.8, 1), One([1], 2, 0, 1.5), One([46], 2, 0.2, 1.5), One([62], 2, 1.4, 1.3, 1),
+            One([62], 2, 0.2, 2.2, 0), One([3], 1, 0.5, 0.7)
+        ];
+
+        private static readonly Rule[] EnlargedTwo =
+        [
+            Two([0], 2, -2.9, 0.9, 0.5), Two([48], 2, -2.6, 0.6, 1.3), Two([60], 2, -2.6, 0.6, 0.4),
+            Two([57], 2, -2.8, 0.8, 0), Two([2], 2, -2.9, 0.9, 0.2), Two([12], 2, -3.5, 1.5, 1.4)
+        ];
+
+        private static readonly Dictionary<string, Rule[]> StyleRules = new()
+        {
+            ["M1/enlarged/1"] = [One([62], 2, 0.2, 2.5, 0), One([3], 1, 0.5, 1), One([39], 2, 0.7, 1.3), One([56], 2, 0, 0.9)],
+            ["M1/enlarged/2"] = [Two([12], 2, -3.5, 1.5, 1.8)],
+            ["MW/normal/1"] = [One([62], 1, 0.2, 1.6, 0), One([62], 1, 1.5, 0.7, 1)],
+            ["MW/normal/2"] = [Two([45], 1, -0.9, 0.9, 0.2), Two([48], 1, -0.8, 0.8, 1)],
+            ["MW/enlarged/1"] = [One([62], 2, 0.2, 3, 0), One([62], 2, 1.7, 1.5, 1), One([52], 2, 0.6, 0.7, 1), One([46], 2, 0.5, 1.4)],
+            ["MW/enlarged/2"] = [Two([60], 2, -3.0, 1, 0.5), Two([48], 2, -2.6, 0.6, 2), Two([45], 2, -2.8, 0.8, 0.5)],
+            ["WU/normal/1"] =
+            [
+                One([62], 1.5, 0.1, 1.3, 0), One([52], 1, 0.6, 0.2), One([61, 15], 1, 0.6, 0.1), One([46], 1, 0.8, 0.4),
+                One([58], 1, 0.6, 0.2), One([0], 1, 0.6, 0.2), One([1], 1, 0.7, 0.4), One([25, 28, 40], 1, 0.4, 0)
+            ],
+            ["WU/normal/2"] =
+            [
+                Two([4, 5, 6, 10, 18, 19, 20, 21, 22, 23, 29, 33, 34, 35, 44, 60], 1, -0.9, 0.9, -0.1), Two([8], 1, -0.9, 0.9, 0.1),
+                Two([2], 1, -0.9, 0.9, 0.1), Two([48], 1, -0.8, 0.6, 0.7, 1), Two([48], 1, -0.7, 0.7, 0.7, 0)
+            ],
+            ["WU/enlarged/1"] =
+            [
+                One([62], 3, 0.2, 2.8, 0), One([62], 2, 1.6, 1.3, 1), One([61], 2.5, 0.5, 0.2), One([15], 2.2, 0, -0.1),
+                One([46], 2.2, 0.4, 0.7), One([58], 2, 0.4, 0.3), One([0], 2.2, 0.2, 0.2), One([56], 2.5, -0.2, -0.2),
+                One([52], 1.5, 0.3, 0.3)
+            ],
+            ["WU/enlarged/2"] =
+            [
+                Two([12], 2, -3.2, 1.2, 1), Two([45], 2, -2.4, 0.4, -0.1), Two([2], 2, -2.6, 0.6, -0.3),
+                Two([57], 2, -2.5, 0.5, -0.5), Two([48], 2, -2.5, 0.2, 1.5, 1), Two([48], 2, -2.3, 0.3, 1.5, 0)
+            ]
+        };
+
+        public static (int Count, double Scale, double LeftX, double RightX, double Y)? Get(string mode, CourseObjectPreview obj)
+        {
+            var count = mode is "MW" or "WU" && obj.Type == 45 ? 2
+                : mode == "WU" && obj.Type == 0 ? 1
+                : OneWing.Contains(obj.Type) ? 1
+                : TwoWings.Contains(obj.Type) ? 2
+                : 0;
+            if (count == 0)
+            {
+                return null;
+            }
+
+            // Hammer Bro's big variant is marked by its width.
+            var enlarged = obj.Size > 1 || (obj.Type == 3 && obj.Width > 1);
+            var key = $"{mode}/{(enlarged ? "enlarged" : "normal")}/{count}";
+            var rules = enlarged ? (count == 1 ? EnlargedOne : EnlargedTwo) : (count == 1 ? NormalOne : NormalTwo);
+            var rule = (StyleRules.TryGetValue(key, out var styleRules) ? styleRules.FirstOrDefault(Matches) : null)
+                       ?? rules.FirstOrDefault(Matches);
+            if (rule != null)
+            {
+                return (count, rule.Scale, rule.LeftX, rule.RightX, rule.Y);
+            }
+
+            return enlarged
+                ? count == 1 ? (1, 2, 0, 0.6, 0.7) : (2, 2, -3.5, 1.5, 1.4)
+                : count == 1 ? (1, 1, 0, 1.3, 0.7) : (2, 1, -0.9, 0.9, 0);
+
+            bool Matches(Rule r) => r.Types.Contains(obj.Type) && (r.SubType == null || r.SubType == obj.SubType);
+        }
     }
 
     private static void DrawWingCell(DrawingContext context, Bitmap bitmap, int sourceSize, SpriteCell cell, Rect dest)
@@ -2129,54 +2247,40 @@ public sealed class CoursePreviewControl : Control
             }
         }
 
-        /// <summary>The monster sheet of the course style, recoloured (cached).</summary>
-        public static Bitmap? GetTintedSheet(CoursePreview course, SpriteTint tint)
+        /// <summary>
+        /// Single sprites the sheets lack (Stiletto, shellmets, angry Wiggler body, card symbols...),
+        /// from custom/ (made by ThePalmetto for smm-course-viewer). Path is relative to custom/.
+        /// </summary>
+        public static Bitmap? GetCustom(string relativePath)
         {
-            var path = $"{AssetRoot}/monster/{NormalizeMode(course.Mode)}.png";
-            var key = $"{path}#{tint}";
-            if (Cache.TryGetValue(key, out var cached))
+            var path = $"{AssetRoot}/custom/{relativePath}";
+            if (Cache.TryGetValue(path, out var cached))
             {
                 return cached;
             }
 
-            WriteableBitmap? bitmap = null;
+            Bitmap? bitmap;
             try
             {
                 using var stream = AssetLoader.Open(new Uri(path));
-                bitmap = WriteableBitmap.Decode(stream);
-                using var buffer = bitmap.Lock();
-                var rgba = buffer.Format == global::Avalonia.Platform.PixelFormat.Rgba8888;
-                var bytes = new byte[buffer.RowBytes * buffer.Size.Height];
-                System.Runtime.InteropServices.Marshal.Copy(buffer.Address, bytes, 0, bytes.Length);
-                for (var i = 0; i + 3 < bytes.Length; i += 4)
-                {
-                    var r = rgba ? bytes[i] : bytes[i + 2];
-                    var g = bytes[i + 1];
-                    var b = rgba ? bytes[i + 2] : bytes[i];
-                    (r, g, b) = Recolor(tint, r, g, b);
-                    bytes[rgba ? i : i + 2] = r;
-                    bytes[i + 1] = g;
-                    bytes[rgba ? i + 2 : i] = b;
-                }
-
-                System.Runtime.InteropServices.Marshal.Copy(bytes, 0, buffer.Address, bytes.Length);
+                bitmap = new Bitmap(stream);
             }
             catch
             {
-                bitmap?.Dispose();
                 bitmap = null;
             }
 
-            Cache[key] = bitmap;
+            Cache[path] = bitmap;
             return bitmap;
         }
 
-        // Channels only get swapped or scaled down, so premultiplied alpha stays valid.
-        private static (byte R, byte G, byte B) Recolor(SpriteTint tint, byte r, byte g, byte b) => tint switch
+        /// <summary>Folder of the custom sprites for a course style.</summary>
+        public static string CustomFolder(string mode) => NormalizeMode(mode) switch
         {
-            SpriteTint.Red => (Math.Max(r, g), (byte)(Math.Min(r, g) * 0.6), (byte)(b * 0.6)),
-            SpriteTint.Angry => (Math.Max(r, g), (byte)(g * 0.25), (byte)(b * 0.35)),
-            _ => (r, g, b)
+            "M1" => "smb1",
+            "M3" => "smb3",
+            "MW" => "smw",
+            _ => "nsmbu"
         };
 
         public static int GetSourceTileSize(string mode, bool block)
@@ -2294,17 +2398,7 @@ public sealed class CoursePreviewControl : Control
         int SourceX,
         int SourceY,
         double Opacity = 1,
-        SpriteTint Tint = SpriteTint.None);
-
-    /// <summary>Recoloured copies of a sheet, for variants that have no sprite of their own.</summary>
-    private enum SpriteTint
-    {
-        None,
-        // Green shoe -> red Stiletto.
-        Red,
-        // Yellow Wiggler body -> red Angry Wiggler body.
-        Angry
-    }
+        string? Custom = null);
 
     private static class SpriteMap
     {
@@ -2662,14 +2756,16 @@ public sealed class CoursePreviewControl : Control
         /// </summary>
         private static IEnumerable<SpriteCell> WigglerCells(CourseObjectPreview obj)
         {
+            // Segment offsets from ThePalmetto's smm-course-viewer Wiggler fix; AdjustCell swaps in the
+            // angry body sprite and shifts NSMBU Wigglers (whose head already carries the flower).
             var angry = obj.SubType == 1;
             var behind = ShouldFlipHorizontally(obj) ? -1 : 1;
-            for (var segment = 4; segment >= 1; segment--)
+            foreach (var (x, y) in new[] { (0.35, 0.20), (0.33, 0.10), (0.17, 0.05) })
             {
-                yield return new SpriteCell(behind * segment * 0.7, 0, 9, 4, Tint: angry ? SpriteTint.Angry : SpriteTint.None);
+                yield return new SpriteCell(behind * x, y, 9, 4);
             }
 
-            yield return new SpriteCell(0, 0, angry ? 9 : 8, 5);
+            yield return new SpriteCell(0, 0.10, angry ? 9 : 8, 5);
             if (!angry)
             {
                 yield return new SpriteCell(0, 1, 8, 4);
