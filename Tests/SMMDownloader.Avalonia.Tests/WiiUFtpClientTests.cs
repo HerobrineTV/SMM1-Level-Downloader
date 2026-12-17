@@ -61,6 +61,42 @@ public sealed class WiiUFtpClientTests
     }
 
     [Fact]
+    public async Task RetriesWhenTheDataConnectionFails()
+    {
+        using var server = new FakeFtpServer();
+        server.AddFile("/a/save.dat", Save);
+        server.FailNextTransfers = 2; // like the Wii U running out of data sockets
+
+        var data = await new WiiUFtpClient("127.0.0.1", server.Port, null, null).DownloadAsync("/a/save.dat", CancellationToken.None);
+
+        Assert.Equal(Save, data);
+    }
+
+    [Fact]
+    public async Task MissingFileIsNotRetried()
+    {
+        using var server = new FakeFtpServer();
+        server.AddFile("/a/x.bin", Save);
+
+        Assert.Null(await new WiiUFtpClient("127.0.0.1", server.Port, null, null).DownloadAsync("/a/missing.bin", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task OfflineConsoleIsReportedAsUnreachable()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop(); // nothing listens there now
+
+        var ex = await Assert.ThrowsAnyAsync<Exception>(() =>
+            new WiiUFtpClient("127.0.0.1", port, null, null).FindSmmSavesAsync(CancellationToken.None));
+
+        Assert.True(WiiUFtpClient.IsUnreachable(ex), ex.ToString());
+        Assert.False(WiiUFtpClient.IsTransient(ex));
+    }
+
+    [Fact]
     public void ParsesFullPathsAndListLines()
     {
         var names = WiiUFtpClient.ParseNameList(
@@ -82,6 +118,9 @@ public sealed class WiiUFtpClientTests
         }
 
         public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+
+        /// <summary>How many of the next NLST/RETR/STOR are answered with 425 instead of opening the data connection.</summary>
+        public int FailNextTransfers;
 
         public void AddFile(string path, byte[] data)
         {
@@ -199,6 +238,13 @@ public sealed class WiiUFtpClientTests
         private async Task TransferAsync(string cmd, string path, TcpListener pasv, StreamWriter writer)
         {
             byte[]? data = null;
+            if (Interlocked.Decrement(ref FailNextTransfers) >= 0)
+            {
+                pasv.Stop();
+                await writer.WriteLineAsync("425 Can't open data connection");
+                return;
+            }
+
             if (cmd == "NLST")
             {
                 if (!IsDirectory(path)) { pasv.Stop(); await writer.WriteLineAsync("550 not found"); return; }
