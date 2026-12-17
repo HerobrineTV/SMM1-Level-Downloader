@@ -1874,13 +1874,6 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        if (IsFtpSource)
-        {
-            // Course files are only mirrored from the Wii U; replacing them there isn't supported yet.
-            SetStatus(T("WiiUFtpReplaceUnsupported"));
-            return;
-        }
-
         var replacementFolder = ResolveDownloadedCourseFolder(_selectedCemuReplacementLevel);
         if (replacementFolder == null)
         {
@@ -1896,11 +1889,17 @@ public sealed partial class MainWindow : Window
 
         var confirmed = await ShowConfirmDialogAsync(
             T("ReplaceCemuLevelTitle"),
-            string.Format(CultureInfo.InvariantCulture, T("ReplaceCemuLevelWarning"), cemuLevel.Name, _selectedCemuReplacementLevel.Name),
+            string.Format(CultureInfo.InvariantCulture, T("ReplaceCemuLevelWarning"), cemuLevel.Name, _selectedCemuReplacementLevel.Name) + FtpGameRunningNote(),
             T("Replace"),
             T("Cancel"));
         if (!confirmed)
         {
+            return;
+        }
+
+        if (IsFtpSource)
+        {
+            await ReplaceFtpCourseAsync(cemuLevel, _selectedCemuReplacementLevel, replacementFolder);
             return;
         }
 
@@ -3953,10 +3952,36 @@ public sealed partial class MainWindow : Window
         WorldRecordMiiBorder.IsVisible = false;
     }
 
+    /// <summary>
+    /// After the Coursebot list was reloaded (refresh, Wii U download finished, Cemu re-patch): a course page that is
+    /// open stays open when its course is still there; otherwise it closes and the tabs come back.
+    /// </summary>
+    private void KeepOrResetCemuLevelPage()
+    {
+        var openFolder = CemuLevelPage.IsVisible ? _selectedCemuNode?.Level?.Folder : null;
+        var match = string.IsNullOrWhiteSpace(openFolder)
+            ? null
+            : _cemuNodes.FirstOrDefault(node => node.Level != null &&
+                                                string.Equals(node.Level.Folder, openFolder, StringComparison.OrdinalIgnoreCase));
+        if (match != null)
+        {
+            _selectedCemuNode = match;
+            return;
+        }
+
+        ResetCemuSelectedLevelDetails();
+    }
+
     private void ResetCemuSelectedLevelDetails()
     {
         _selectedCemuNode = null;
         _selectedCemuReplacementLevel = null;
+        if (CemuLevelPage.IsVisible && !ProfilePage.IsVisible && !LevelViewerPage.IsVisible)
+        {
+            // Hiding the course page without bringing the tabs back left an empty window (only the background).
+            MainTabs.IsVisible = true;
+        }
+
         CemuLevelPage.IsVisible = false;
         CemuPagePreviewCanvas.Course = null;
         CemuReplaceResultsListBox.SelectedItem = null;
@@ -5073,7 +5098,9 @@ public sealed partial class MainWindow : Window
         ["CemuKillWarning"] = "Ending Cemu loses anything not saved in the game.",
         ["CemuKillAll"] = "End all Cemu processes",
         ["CemuKillFailed"] = "Cemu could not be ended. Close it yourself and try again.",
-        ["WiiUFtpReplaceUnsupported"] = "Replacing courses only works with Cemu for now; on the Wii U only the Coursebot order and unlocks can be changed.",
+        ["WiiUFtpUploadingCourse"] = "Uploading {0} to the Wii U: {1}",
+        ["WiiUFtpCourseReplaced"] = "Replaced the course on the Wii U ({0}). Backup of the old course: {1}",
+        ["WiiUFtpGameRunningHint"] = "Close Super Mario Maker on the Wii U before changing courses, otherwise the game can overwrite the changes when it saves.",
         ["WiiUFtpHost"] = "Host or IP address",
         ["WiiUFtpPort"] = "Port",
         ["WiiUFtpUser"] = "Username (optional)",
@@ -5388,7 +5415,9 @@ public sealed partial class MainWindow : Window
         ["CemuKillWarning"] = "Beim Beenden geht alles verloren, was im Spiel noch nicht gespeichert ist.",
         ["CemuKillAll"] = "Alle Cemu-Prozesse beenden",
         ["CemuKillFailed"] = "Cemu ließ sich nicht beenden. Bitte selbst schließen und erneut versuchen.",
-        ["WiiUFtpReplaceUnsupported"] = "Level ersetzen geht vorerst nur mit Cemu; auf der Wii U lassen sich nur Coursebot-Reihenfolge und Unlocks ändern.",
+        ["WiiUFtpUploadingCourse"] = "Lade {0} auf die Wii U hoch: {1}",
+        ["WiiUFtpCourseReplaced"] = "Level auf der Wii U ersetzt ({0}). Sicherung des alten Levels: {1}",
+        ["WiiUFtpGameRunningHint"] = "Schließe Super Mario Maker auf der Wii U, bevor du Level änderst, sonst kann das Spiel die Änderungen beim Speichern überschreiben.",
         ["WiiUFtpHost"] = "Host oder IP-Adresse",
         ["WiiUFtpPort"] = "Port",
         ["WiiUFtpUser"] = "Benutzername (optional)",

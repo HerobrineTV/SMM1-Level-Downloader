@@ -118,7 +118,7 @@ public partial class MainWindow
         }
 
         UpdateCemuTabEmptyState(cemuDirectory);
-        ResetCemuSelectedLevelDetails();
+        KeepOrResetCemuLevelPage();
         _ = LoadCemuCardDetailsAsync(_cemuNodes.ToList());
         LoadSaveEditor();
         ApplyCoursebotView();
@@ -517,12 +517,6 @@ public partial class MainWindow
             return;
         }
 
-        if (IsFtpSource)
-        {
-            SetStatus(T("WiiUFtpReplaceUnsupported"));
-            return;
-        }
-
         // The slot gets the lowest course folder that neither exists nor is listed in save.dat.
         var used = GetCourseFolderIndexes(_coursebotProfilePath);
         var free = Enumerable.Range(0, SmmSaveFile.SlotCount)
@@ -550,10 +544,11 @@ public partial class MainWindow
         var replacement = _selectedCemuReplacementLevel!;
         var confirmed = await ShowConfirmDialogAsync(
             T("CoursebotAddTitle"),
-            string.Format(CultureInfo.InvariantCulture, T("CoursebotAddWarning"), replacement.Name, position + 1),
+            string.Format(CultureInfo.InvariantCulture, T("CoursebotAddWarning"), replacement.Name, position + 1) + FtpGameRunningNote(),
             T("Add"),
             T("Cancel"));
-        if (!confirmed || !await EnsureCemuClosedAsync())
+        var ftp = IsFtpSource;
+        if (!confirmed || (!ftp && !await EnsureCemuClosedAsync()))
         {
             return;
         }
@@ -564,11 +559,25 @@ public partial class MainWindow
             _cemuSaveService.CreateCourse(slotLevel.Folder, replacementFolder);
             var folderName = Path.GetFileName(slotLevel.Folder);
             var folderIndex = int.Parse(folderName.AsSpan(6), CultureInfo.InvariantCulture);
+            if (ftp)
+            {
+                // Course files first, then save.dat: a course folder that save.dat doesn't list yet is harmless.
+                try
+                {
+                    await UploadFtpCourseFolderAsync(slotLevel.Folder);
+                }
+                catch
+                {
+                    Directory.Delete(slotLevel.Folder, recursive: true); // keep the mirror equal to the console
+                    throw;
+                }
+            }
+
             await ApplySaveEditAsync(
                 save => save.MoveToPosition(folderIndex, position),
                 () => string.Format(CultureInfo.InvariantCulture, T("CoursebotAdded"), replacement.Name, position + 1));
             _pendingNewSlotPosition = null;
-            RefreshCemuLevels();
+            ReloadCoursebotAfterCourseChange();
             LoadSavedLevels();
             var node = _cemuNodes.FirstOrDefault(candidate =>
                 string.Equals(candidate.Level?.Folder, slotLevel.Folder, StringComparison.OrdinalIgnoreCase));
@@ -580,6 +589,98 @@ public partial class MainWindow
         catch (Exception ex)
         {
             ReportError(ex.Message, ex);
+        }
+    }
+
+    /// <summary>Extra line for confirm dialogs that write to the console.</summary>
+    private string FtpGameRunningNote() => IsFtpSource ? "\n\n" + T("WiiUFtpGameRunningHint") : "";
+
+    /// <summary>Reloads the Coursebot from disk after a course changed; for FTP from the mirror, without a new download.</summary>
+    private void ReloadCoursebotAfterCourseChange()
+    {
+        if (IsFtpSource && SelectedFtpProfile is { } profile)
+        {
+            ShowCoursebotFolder(GetFtpMirrorPath(profile), null);
+            return;
+        }
+
+        RefreshCemuLevels();
+    }
+
+    /// <summary>Uploads one course folder of the local mirror to the same folder on the console.</summary>
+    private async Task UploadFtpCourseFolderAsync(string folder)
+    {
+        var profile = SelectedFtpProfile ?? throw new InvalidOperationException(T("WiiUFtpNoSmm"));
+        var client = CreateFtpClient() ?? throw new InvalidOperationException(T("WiiUFtpNoHost"));
+        var folderName = Path.GetFileName(folder);
+        var progress = new Progress<string>(file =>
+            SetStatus(string.Format(CultureInfo.InvariantCulture, T("WiiUFtpUploadingCourse"), folderName, file)));
+        await client.UploadCourseAsync(profile, folderName, folder, progress, _lifetimeCts.Token);
+        AppLog.Info($"Uploaded {folderName} to {profile.RemotePath} on {client.Host}.", "WiiU FTP");
+    }
+
+    /// <summary>
+    /// Wii U version of replacing a course: backs up and replaces the course in the local mirror, uploads it, and
+    /// puts the mirror back if the upload fails. save.dat stays as it is (same folder, same slot).
+    /// </summary>
+    private async Task ReplaceFtpCourseAsync(LevelInfo consoleLevel, LevelInfo replacement, string replacementFolder)
+    {
+        var folder = consoleLevel.Folder;
+        string? backupFolder = null;
+        try
+        {
+            _standardSoundService.EnsureCourseSoundFile(replacementFolder);
+            backupFolder = _cemuSaveService.BackupAndReplace(consoleLevel, replacement, replacementFolder);
+            await UploadFtpCourseFolderAsync(folder);
+        }
+        catch (Exception ex)
+        {
+            if (backupFolder != null)
+            {
+                RestoreFolder(backupFolder, folder);
+                try
+                {
+                    // Some files may already be on the console: put the old course back there too.
+                    await UploadFtpCourseFolderAsync(folder);
+                }
+                catch (Exception restoreError)
+                {
+                    AppLog.Warning($"Could not put {folder} back on the console: {restoreError.Message}", "WiiU FTP", restoreError);
+                }
+            }
+
+            ReportError(string.Format(CultureInfo.InvariantCulture, T("WiiUFtpFailed"), ex.Message), ex);
+            return;
+        }
+
+        _thumbnailLoader.InvalidateCourseThumbnail(folder);
+        _thumbnailLoader.InvalidateCourseThumbnail(backupFolder);
+        ReloadCoursebotAfterCourseChange();
+        LoadSavedLevels();
+        var node = _cemuNodes.FirstOrDefault(candidate =>
+            string.Equals(candidate.Level?.Folder, folder, StringComparison.OrdinalIgnoreCase));
+        if (node?.Level != null)
+        {
+            _selectedCemuNode = node;
+            OpenCemuLevelPage(node.Level);
+            LoadCemuReplaceResults(CemuReplaceSearchTextBox.Text?.Trim() ?? "");
+        }
+
+        SetStatus(string.Format(CultureInfo.InvariantCulture, T("WiiUFtpCourseReplaced"),
+            SelectedFtpProfile?.DisplayName ?? "", backupFolder));
+    }
+
+    /// <summary>Makes <paramref name="target"/> an exact copy of the files in <paramref name="source"/> again.</summary>
+    private static void RestoreFolder(string source, string target)
+    {
+        foreach (var file in Directory.GetFiles(target))
+        {
+            File.Delete(file);
+        }
+
+        foreach (var file in Directory.GetFiles(source))
+        {
+            File.Copy(file, Path.Combine(target, Path.GetFileName(file)), true);
         }
     }
 

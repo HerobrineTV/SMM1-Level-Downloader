@@ -97,6 +97,37 @@ public sealed class WiiUFtpClientTests
     }
 
     [Fact]
+    public async Task UploadsACourseFolderAndRemovesFilesItDoesNotHave()
+    {
+        using var server = new FakeFtpServer();
+        const string user = "/fs/vol/save/80000001";
+        server.AddFile($"{user}/save.dat", Save);
+        server.AddFile($"{user}/course003/course_data_sub.cdt", Save); // old course had a sub area, the new one not
+        var local = Directory.CreateTempSubdirectory("ftpcourse").FullName;
+        try
+        {
+            byte[] main = [9, 8, 7];
+            File.WriteAllBytes(Path.Combine(local, "course_data.cdt"), main);
+            File.WriteAllBytes(Path.Combine(local, "thumbnail0.tnl"), [5]);
+            var client = new WiiUFtpClient("127.0.0.1", server.Port, null, null);
+            var profile = new WiiUSaveProfile("EU", "1018dd00", "80000001", user);
+
+            await client.UploadCourseAsync(profile, "course003", local, null, CancellationToken.None);
+            await client.UploadCourseAsync(profile, "course004", local, null, CancellationToken.None); // new folder
+
+            Assert.Equal(main, await client.DownloadAsync($"{user}/course003/course_data.cdt", CancellationToken.None));
+            Assert.Null(await client.DownloadAsync($"{user}/course003/course_data_sub.cdt", CancellationToken.None));
+            Assert.Equal(main, await client.DownloadAsync($"{user}/course004/course_data.cdt", CancellationToken.None));
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                client.UploadCourseAsync(profile, "../save.dat", local, null, CancellationToken.None));
+        }
+        finally
+        {
+            Directory.Delete(local, true);
+        }
+    }
+
+    [Fact]
     public void ParsesFullPathsAndListLines()
     {
         var names = WiiUFtpClient.ParseNameList(
@@ -224,6 +255,11 @@ public sealed class WiiUFtpClientTests
                     case "STOR":
                         await TransferAsync(cmd, Resolve(cwd, arg), pasv!, writer);
                         pasv = null;
+                        break;
+                    case "MKD":
+                        var dir = Resolve(cwd, arg);
+                        if (IsDirectory(dir)) await writer.WriteLineAsync("550 exists");
+                        else { AddFile(dir + "/.keep", []); await writer.WriteLineAsync("257 created"); }
                         break;
                     case "DELE":
                         lock (_files) _files.Remove(Resolve(cwd, arg));

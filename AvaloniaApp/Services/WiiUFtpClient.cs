@@ -55,8 +55,8 @@ public sealed class WiiUFtpClient
     // The Aroma ftpiiu plugin's folder for the save of the game that is running right now (system files off).
     private const string RunningTitleSaveRoot = "/fs/vol/save";
 
-    private static readonly string[] CourseFiles =
-        ["course_data.cdt", "course_data_sub.cdt", "thumbnail0.tnl", "thumbnail1.tnl"];
+    public static readonly string[] CourseFiles =
+        ["course_data.cdt", "course_data_sub.cdt", "thumbnail0.tnl", "thumbnail1.tnl", "sound.bwv"];
 
     public WiiUFtpClient(string host, int port, string? user, string? password)
     {
@@ -397,6 +397,73 @@ public sealed class WiiUFtpClient
         }
 
         return Hash(save);
+    }
+
+    /// <summary>
+    /// Writes a course folder (e.g. course081) of the save on the console from <paramref name="localFolder"/>:
+    /// creates the folder if needed, uploads every course file that exists locally, deletes the ones that don't,
+    /// and reads each upload back to compare its hash. save.dat is not touched here.
+    /// </summary>
+    public async Task UploadCourseAsync(
+        WiiUSaveProfile profile,
+        string folderName,
+        string localFolder,
+        IProgress<string>? progress,
+        CancellationToken ct)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(folderName, "^course[0-9]{3}$"))
+        {
+            throw new ArgumentException($"Not a course folder: {folderName}", nameof(folderName));
+        }
+
+        var remoteFolder = $"{profile.RemotePath}/{folderName}";
+        await MakeDirectoryAsync(remoteFolder, ct);
+        foreach (var file in CourseFiles)
+        {
+            ct.ThrowIfCancellationRequested();
+            var local = Path.Combine(localFolder, file);
+            var remote = $"{remoteFolder}/{file}";
+            if (!File.Exists(local))
+            {
+                await DeleteAsync(remote, ct);
+                continue;
+            }
+
+            progress?.Report(file);
+            var data = await File.ReadAllBytesAsync(local, ct);
+            for (var attempt = 1; ; attempt++)
+            {
+                await UploadAsync(remote, data, ct);
+                var back = await DownloadAsync(remote, ct);
+                if (back != null && Hash(back) == Hash(data))
+                {
+                    break;
+                }
+
+                if (attempt == 2)
+                {
+                    throw new IOException($"{folderName}/{file} on the console does not match after uploading twice.");
+                }
+            }
+        }
+    }
+
+    /// <summary>Creates a folder; one that already exists is fine.</summary>
+    private async Task MakeDirectoryAsync(string path, CancellationToken ct)
+    {
+        try
+        {
+            await WithRetryAsync(async () =>
+            {
+                var request = CreateRequest(path, WebRequestMethods.Ftp.MakeDirectory);
+                using var response = (FtpWebResponse)await request.GetResponseAsync().WaitAsync(ct);
+                return true;
+            }, ct);
+        }
+        catch (WebException ex) when (ex.Response is FtpWebResponse { StatusCode: FtpStatusCode.ActionNotTakenFileUnavailable })
+        {
+            // 550: usually "already exists". If it really failed, the upload right after reports it.
+        }
     }
 
     /// <summary>
