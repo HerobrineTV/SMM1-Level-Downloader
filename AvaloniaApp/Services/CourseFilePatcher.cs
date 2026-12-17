@@ -76,6 +76,50 @@ public static class CourseFilePatcher
         UpdateCrc(courseData);
     }
 
+    /// <summary>
+    /// True when a course file lacks the level ID, the downloaded flag or the given Mii, or its CRC is wrong,
+    /// i.e. when <see cref="Patch"/> would change it.
+    /// </summary>
+    public static bool NeedsPatch(byte[] courseData, long levelId, byte[]? miiStoreData)
+    {
+        if (courseData.Length != CourseFileLength)
+        {
+            return false;
+        }
+
+        return ReadLevelId(courseData) != levelId ||
+               courseData[DownloadedFlagOffset] == 0 ||
+               (miiStoreData != null &&
+                !courseData.AsSpan(MiiOffset, MiiStoreDataLength).SequenceEqual(miiStoreData.AsSpan(0, MiiStoreDataLength))) ||
+               !HasValidCrc(courseData);
+    }
+
+    /// <summary>True when any course file in the folder needs <see cref="PatchFolder"/>.</summary>
+    public static bool FolderNeedsPatch(string courseFolder, long levelId, byte[]? miiStoreData)
+    {
+        foreach (var name in CourseFileNames)
+        {
+            var path = Path.Combine(courseFolder, name);
+            if (File.Exists(path) && NeedsPatch(File.ReadAllBytes(path), levelId, miiStoreData))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static long ReadLevelId(byte[] courseData)
+    {
+        long levelId = 0;
+        for (var i = 0; i < LevelIdLength; i++)
+        {
+            levelId = (levelId << 8) | courseData[LevelIdOffset + i];
+        }
+
+        return levelId;
+    }
+
     public static bool HasValidCrc(byte[] courseData)
     {
         return courseData.Length > CrcStart &&
