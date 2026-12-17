@@ -3191,8 +3191,16 @@ public sealed partial class MainWindow : Window
                     continue;
                 }
 
+                // Own courses keep the name and Mii from their own file.
+                var ownCourse = !CourseHeaderReader.ReadFromFolder(level.Folder).IsDownloaded &&
+                                CourseFilePatcher.TryDecodeMiiStoreData(level.CreatorMiiData) != null;
+                var ownCreator = level.Creator;
                 ApplyApiMetadata(level, apiLevel);
-                if (!string.IsNullOrWhiteSpace(apiLevel.Creator))
+                if (ownCourse)
+                {
+                    level.Creator = ownCreator;
+                }
+                else if (!string.IsNullOrWhiteSpace(apiLevel.Creator))
                 {
                     node.CreatorText = apiLevel.Creator;
                 }
@@ -3240,18 +3248,21 @@ public sealed partial class MainWindow : Window
     private LevelInfo EnrichCemuLevelWithSavedMetadata(LevelInfo cemuLevel)
     {
         var cemuFolder = cemuLevel.Folder;
-        var savedLevel = FindSavedMetadataForCemuLevel(cemuLevel);
+        var header = CourseHeaderReader.ReadFromFolder(cemuFolder);
+        var savedLevel = FindSavedMetadataForCemuLevel(cemuLevel, header);
         if (savedLevel == null)
         {
             return cemuLevel;
         }
 
+        // The Mii in the course file is the real creator; only fall back to saved metadata when it has none.
+        var headerMii = CourseFilePatcher.TryDecodeMiiStoreData(header.CreatorMiiData) != null;
         return new LevelInfo
         {
             Url = savedLevel.Url,
             Name = string.IsNullOrWhiteSpace(savedLevel.Name) ? cemuLevel.Name : savedLevel.Name,
-            Creator = savedLevel.Creator,
-            CreatorMiiData = savedLevel.CreatorMiiData,
+            Creator = headerMii && !header.IsDownloaded ? cemuLevel.Creator : savedLevel.Creator,
+            CreatorMiiData = headerMii ? header.CreatorMiiData : savedLevel.CreatorMiiData,
             LevelId = savedLevel.LevelId,
             CreatorId = savedLevel.CreatorId,
             Clears = savedLevel.Clears,
@@ -3270,8 +3281,15 @@ public sealed partial class MainWindow : Window
         };
     }
 
-    private LevelInfo? FindSavedMetadataForCemuLevel(LevelInfo cemuLevel)
+    private LevelInfo? FindSavedMetadataForCemuLevel(LevelInfo cemuLevel, CourseHeaderInfo header)
     {
+        // Own courses are not flagged as downloaded; they only match a saved course with the same
+        // (uploaded) id, never one that merely shares the name ("My Course" and the like).
+        if (!header.IsDownloaded && cemuLevel.LevelId <= 0)
+        {
+            return null;
+        }
+
         var savedLevels = JsonStore.ToLevelList(_store.LoadDownloaded())
             .Concat(JsonStore.ToLevelList(LoadLevelFile(_paths.BackuppedFile)))
             .ToList();
@@ -3285,9 +3303,18 @@ public sealed partial class MainWindow : Window
             }
         }
 
+        if (!header.IsDownloaded)
+        {
+            return null;
+        }
+
         return savedLevels.FirstOrDefault(level =>
             !string.IsNullOrWhiteSpace(level.Name) &&
-            string.Equals(level.Name, cemuLevel.Name, StringComparison.OrdinalIgnoreCase));
+            string.Equals(level.Name, cemuLevel.Name, StringComparison.OrdinalIgnoreCase) &&
+            (string.IsNullOrWhiteSpace(header.CreatorMiiName) ||
+             string.IsNullOrWhiteSpace(level.Creator) ||
+             string.Equals(level.Creator, header.CreatorMiiName, StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(level.CreatorMiiData, header.CreatorMiiData, StringComparison.Ordinal)));
     }
 
     private void AddSearchResult(LevelInfo level)
