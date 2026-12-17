@@ -1133,6 +1133,12 @@ public sealed class CoursePreviewControl : Control
                     continue;
                 }
 
+                if (obj.Type == 47 && custom == null)
+                {
+                    DrawCannonCell(context, cellBitmap, source, dest, flip, obj, SpriteAssets.NormalizeMode(course.Mode));
+                    continue;
+                }
+
                 if (cell.Opacity < 1)
                 {
                     using (context.PushOpacity(cell.Opacity))
@@ -1262,13 +1268,46 @@ public sealed class CoursePreviewControl : Control
             // Spike Top walks on every surface; Spiny and Buzzy Beetle also hang from ceilings.
             40 => surface,
             25 or 28 => surface,
-            // Cannon: bits 22-24 aim it; on the floor 0 up-left, 1 up, 2 up-right, 3 right, 4 left
-            // (ThePalmetto's smm-course-viewer cannon fix), turned with its surface.
-            47 => surface + (((obj.Flags >> 22) & 7) switch { 0 => -45, 2 => 45, 3 => 90, 4 => -90, _ => 0 }) * Math.PI / 180,
+            // Cannon: the mount stands on its surface, the barrel is aimed on top (GetCannonAim).
+            47 => surface,
             // Burner: bits 3-4 are the flame direction, 0 up, 1 right, 2 down, 3 left.
             54 => ((obj.Flags >> 3) & 3) * Math.PI / 2,
             _ => 0
         };
+    }
+
+    /// <summary>
+    /// Cannon barrel angle relative to its mount (clockwise, radians). Bits 22-24: 0 up-left, 1 up,
+    /// 2 up-right, 3 right, 4 left, seen on the floor (ThePalmetto's smm-course-viewer cannon fix).
+    /// </summary>
+    private static double GetCannonAim(CourseObjectPreview obj) =>
+        (((obj.Flags >> 22) & 7) switch { 0 => -45, 2 => 45, 3 => 90, 4 => -90, _ => 0 }) * Math.PI / 180;
+
+    /// <summary>
+    /// Draws a cannon tile in two parts: the mount (lower part, the "feet") stays on its surface,
+    /// the barrel above the pivot ring turns around that ring.
+    /// </summary>
+    private static void DrawCannonCell(DrawingContext context, Bitmap bitmap, Rect source, Rect dest, bool flip,
+        CourseObjectPreview obj, string mode)
+    {
+        // Height of the pivot ring inside the tile, from the top.
+        var pivot = mode == "WU" ? 0.6 : 0.47;
+        var sourceSplit = source.Y + source.Height * pivot;
+        var destSplit = dest.Y + dest.Height * pivot;
+        var mountSource = new Rect(source.X, sourceSplit, source.Width, source.Bottom - sourceSplit);
+        var mountDest = new Rect(dest.X, destSplit, dest.Width, dest.Bottom - destSplit);
+        var barrelSource = new Rect(source.X, source.Y, source.Width, sourceSplit - source.Y);
+        var barrelDest = new Rect(dest.X, dest.Y, dest.Width, destSplit - dest.Y);
+        var center = new Point(dest.Center.X, destSplit);
+        var aim = GetCannonAim(obj);
+        using (context.PushTransform(Matrix.CreateTranslation(-center.X, -center.Y) *
+                                     Matrix.CreateRotation(aim) *
+                                     Matrix.CreateTranslation(center.X, center.Y)))
+        {
+            DrawSpriteImage(context, bitmap, barrelSource, barrelDest, flip);
+        }
+
+        DrawSpriteImage(context, bitmap, mountSource, mountDest, flip);
     }
 
     /// <summary>Burners turn around their base tile; everything else around the middle of its sprite.</summary>
