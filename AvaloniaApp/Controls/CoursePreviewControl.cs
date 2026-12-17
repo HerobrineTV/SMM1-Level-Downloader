@@ -1309,6 +1309,10 @@ public sealed class CoursePreviewControl : Control
         using (context.PushTransform(Matrix.CreateTranslation(-center.X, -center.Y) *
                                      Matrix.CreateRotation(aim) *
                                      Matrix.CreateTranslation(center.X, center.Y)))
+        // Round the barrel off around the pivot so its cut edge has no corners sticking out when turned.
+        using (context.PushGeometryClip(new CombinedGeometry(GeometryCombineMode.Union,
+                   new RectangleGeometry(new Rect(dest.X, dest.Y, dest.Width, destSplit - dest.Y - dest.Height * 0.25)),
+                   new EllipseGeometry(new Rect(dest.X, center.Y - dest.Height * 0.25, dest.Width, dest.Height * 0.5)))))
         {
             DrawSpriteImage(context, bitmap, barrelSource, barrelDest, flip);
         }
@@ -2779,7 +2783,8 @@ public sealed class CoursePreviewControl : Control
                 case 51: return Cells(new SpriteCell(0, 0, 15, 0));
                 case 52: return WigglerCells(obj);
                 // Burner; the shaken variant starts switched off (no flame).
-                case 54: return obj.SubType == 1 ? Cells(new SpriteCell(0, 0, 9, 6)) : Cells(new SpriteCell(0, 0, 9, 6)).Concat(Extend(1, 3, 10, 7, 0, 1));
+                // The flame comes first so the burner is drawn over its root.
+                case 54: return obj.SubType == 1 ? Cells(new SpriteCell(0, 0, 9, 6)) : Cells(Extend(1, 3, 10, 7, 0, 1)).Concat(Cells(new SpriteCell(0, 0, 9, 6)));
                 case 55: return Cells(Extend(1, 2, (((obj.Flags >> 18) & 3) == 1) ? 5 : (((obj.Flags >> 18) & 3) == 2) ? 6 : 11, (((obj.Flags >> 18) & 3) is 1 or 2) ? 17 : 6));
                 case 56: return Cells(new SpriteCell(0, 0, 8, obj.SubType == 1 ? 7 : 6));
                 case 57: return Cells(new SpriteCell(0, 0, obj.SubType == 1 ? 6 : 7, 7));
