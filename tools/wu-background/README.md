@@ -37,3 +37,20 @@ python -c "from PIL import Image; import numpy as np; a=np.asarray(Image.open('t
 `make_tileable.py` crossfades the extra 160 px on the right into the left edge
 (over grass and sky only), so the panel repeats without a seam. A `*_x3.png`
 preview shows three copies.
+
+## Other themes
+
+Each theme comes from its own model rip on The Models Resource. Like the game, the
+renders treat the model as depth layers: an orthographic camera, with each layer
+scaled by its own factor (nearer layers are bigger). Every layer repeats with a
+period that fits the frame, so the result tiles.
+
+- `blender_layers.py`: generic layered renderer, `build(cfg)` / `render(cfg, out, H, samples)`.
+  This renderer made underground, underwater, airship and ghost house.
+- `render_castle.py`: castle scene with flames, soft window light and desaturated columns.
+  `castle_post.py` adds the lava glow and downscales the render to 1080 px.
+  `flame.png` is the flame card.
+- `water_post.py`: recolours the underwater render to the water gradient from in-game screenshots.
+- `dae_to_obj.py`: Blender 5 can no longer import COLLADA, so this converts the ghost house `.dae` to OBJ.
+
+The viewer sets each theme's height in tiles in `WuBackgroundTiles` (`CoursePreviewControl.cs`).
