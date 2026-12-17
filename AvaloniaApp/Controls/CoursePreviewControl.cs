@@ -279,9 +279,36 @@ public sealed class CoursePreviewControl : Control
             }
         }
 
+        DrawCastleLava(context, course, width, height);
+
         if (debugTileRegions)
         {
             DrawDebugTileRegions(context, course, height);
+        }
+    }
+
+    /// <summary>
+    /// Castle courses have the game style's lava along the bottom row, drawn in front of every object.
+    /// The lava surface tile sits in each monster sheet at tile (15, 9).
+    /// </summary>
+    private static void DrawCastleLava(DrawingContext context, CoursePreview course, double width, double courseHeight)
+    {
+        if (course.ThemeName != "castle")
+        {
+            return;
+        }
+
+        var sheet = SpriteAssets.GetSheet(course, block: false);
+        if (sheet == null)
+        {
+            return;
+        }
+
+        var ts = SpriteAssets.GetSourceTileSize(course.Mode, block: false);
+        var y = courseHeight - Tile;
+        for (var x = 0.0; x < width; x += Tile)
+        {
+            DrawSheetTiles(context, sheet, ts, 15, 9, 1, 1, new Rect(x, y, Tile, Tile));
         }
     }
 
@@ -373,18 +400,42 @@ public sealed class CoursePreviewControl : Control
         InvalidateVisual();
     }
 
+    /// <summary>
+    /// Height in tiles of the rendered NSMBU backgrounds, measured against in-game screenshots
+    /// (in the overworld the mountain top sits about 18 tiles above the ground).
+    /// </summary>
+    private static readonly Dictionary<string, double> WuBackgroundTiles = new()
+    {
+        ["overworld"] = 22.5,
+        ["castle"] = 27,
+        ["water"] = 27,
+        ["underground"] = 26,
+        ["ghostHouse"] = 17,
+        ["airship"] = 27,
+    };
+
+    /// <summary>Tiles of an NSMBU background that sit below the course bottom (the game shows the overworld panorama with its nearest hills cut off).</summary>
+    private static readonly Dictionary<string, double> WuBackgroundSink = new() { ["overworld"] = 2.5 };
+
+    /// <summary>NSMBU backgrounds that the game repeats upwards instead of ending in a sky.</summary>
+    private static readonly HashSet<string> WuBackgroundRepeatUp = new() { "underground" };
+
     private static void DrawCourseBackground(DrawingContext context, CoursePreview course, double width, double height)
     {
         var themeName = course.ThemeName;
         var background = SpriteAssets.GetBackground(course);
         if (background != null)
         {
-            // Backgrounds are 16 px per tile like the game; anchor them to the
+            // Sprite backgrounds are 16 px per tile like the game. The NSMBU renders are
+            // high resolution and say how many tiles tall they are. Anchor them to the
             // bottom of the course and repeat them horizontally.
-            var scale = Tile / 16.0;
+            var scale = SpriteAssets.NormalizeMode(course.Mode) == "WU" && WuBackgroundTiles.TryGetValue(themeName, out var tiles)
+                ? Tile * tiles / background.Size.Height
+                : Tile / 16.0;
             var imageWidth = background.Size.Width * scale;
             var imageHeight = background.Size.Height * scale;
-            var imageTop = height - imageHeight;
+            var sink = SpriteAssets.NormalizeMode(course.Mode) == "WU" && WuBackgroundSink.TryGetValue(themeName, out var sinkTiles) ? sinkTiles * Tile : 0;
+            var imageTop = height - imageHeight + sink;
             if (background.Size.Height <= 64)
             {
                 // Small swatches from the sprite sheets (solid colours, the SMB3
@@ -404,18 +455,32 @@ public sealed class CoursePreviewControl : Control
                 return;
             }
 
+            var repeatUp = SpriteAssets.NormalizeMode(course.Mode) == "WU" && WuBackgroundRepeatUp.Contains(themeName);
             for (var x = 0.0; x < width; x += imageWidth)
             {
+                if (repeatUp)
+                {
+                    for (var y = imageTop; y > -imageHeight; y -= imageHeight)
+                    {
+                        context.DrawImage(
+                            background,
+                            new Rect(0, 0, background.Size.Width, background.Size.Height),
+                            new Rect(x, y, imageWidth + 1, imageHeight));
+                    }
+
+                    continue;
+                }
+
                 if (imageTop > 0)
                 {
                     // Extend the top row of the image up to the course top.
-                    context.DrawImage(background, new Rect(0, 0, background.Size.Width, 1), new Rect(x, 0, imageWidth, imageTop + 1));
+                    context.DrawImage(background, new Rect(0, 0, background.Size.Width, 1), new Rect(x, 0, imageWidth + 1, imageTop + 1));
                 }
 
                 context.DrawImage(
                     background,
                     new Rect(0, 0, background.Size.Width, background.Size.Height),
-                    new Rect(x, imageTop, imageWidth, imageHeight));
+                    new Rect(x, imageTop, imageWidth + 1, imageHeight));
             }
 
             return;
@@ -1164,7 +1229,7 @@ public sealed class CoursePreviewControl : Control
         DrawHillDots(smallHillX + (2 * Tile) - (2 * pixel), smallHillY + (1.5 * Tile), 2 * Tile);
         DrawHillDots(lowerHillX + (3 * Tile) - pixel, lowerHillY + (hillHeight * Tile), 2 * Tile);
 
-        // Vertical sawtooth edge: the 5x1 strip at (11, 11) rotated 90° counterclockwise.
+        // Vertical sawtooth edge: the 5x1 strip at (11, 11) rotated 90ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â° counterclockwise.
         var sawX = (widthBlocks - 19.5) * Tile;
         var stripHeight = 5 * Tile;
         using (context.PushClip(new Rect(sawX, 0, Tile, courseHeight)))
@@ -1337,8 +1402,8 @@ public sealed class CoursePreviewControl : Control
 
     private static double GetDirectionalObjectRotation(CourseObjectPreview obj)
     {
-        // One-way walls have four orientations (90° steps); arrow signs and
-        // checkpoint flags have eight (45° steps). Rotation is clockwise.
+        // One-way walls have four orientations (90ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â° steps); arrow signs and
+        // checkpoint flags have eight (45ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â° steps). Rotation is clockwise.
         var step = obj.Type == 67 ? Math.PI / 2 : Math.PI / 4;
         return GetDirectionalObjectDirection(obj) * step;
     }
@@ -1904,7 +1969,7 @@ public sealed class CoursePreviewControl : Control
             return 16;
         }
 
-        private static string NormalizeMode(string mode)
+        public static string NormalizeMode(string mode)
         {
             return mode is "M1" or "M3" or "MW" or "WU" ? mode : "M1";
         }

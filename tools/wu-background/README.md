@@ -1,0 +1,56 @@
+# NSMBU (WU) course viewer backgrounds
+
+The NSMBU style has no flat background sheet: the game draws a 3D model. These
+scripts turn a Blender scene of that model into the tileable PNG the course
+viewer uses (`AvaloniaApp/Assets/CourseViewer/background/WU-<theme>.png`).
+
+## Overworld
+
+Source: ThePalmetto's Blender scene `Overworld.blend` (built on KartMakerBrosU's
+model rip), with the textures from the rip next to it. `render_overworld.py`
+keeps the scene's own materials and adds what a repeating background needs:
+
+- textures relinked to the rip folder (`TEX` at the top of the script)
+- transmission switched off (the OBJ import made every material glass-like)
+- ground strips repeated sideways and a floor plane, so the edges are only grass
+- a sky gradient measured from ThePalmetto's render instead of the finite sky plane
+- clouds limited to the frame, the nearest bush row removed
+- an equirectangular panorama camera in Cycles
+
+In Blender 5.x, with `Overworld.blend` open, run from the Python console:
+
+```
+ns = {}; exec(open('render_overworld.py').read(), ns)
+ns['setup'](ns['DEFAULT_P'])
+ns['render']('render.png', 3744, 864, 128)
+```
+
+Then halve it, make it tileable and move the start so the course begins
+just before the mountain:
+
+```
+python -c "from PIL import Image; Image.open('render.png').convert('RGB').resize((1872,432),Image.LANCZOS).save('half.png')"
+python make_tileable.py half.png tiled.png 1712 160
+python -c "from PIL import Image; import numpy as np; a=np.asarray(Image.open('tiled.png')); Image.fromarray(np.concatenate([a[:,250:],a[:,:250]],1)).save('WU-overworld.png')"
+```
+
+`make_tileable.py` crossfades the extra 160 px on the right into the left edge
+(over grass and sky only), so the panel repeats without a seam. A `*_x3.png`
+preview shows three copies.
+
+## Other themes
+
+Each theme comes from its own model rip on The Models Resource. Like the game, the
+renders treat the model as depth layers: an orthographic camera, with each layer
+scaled by its own factor (nearer layers are bigger). Every layer repeats with a
+period that fits the frame, so the result tiles.
+
+- `blender_layers.py`: generic layered renderer, `build(cfg)` / `render(cfg, out, H, samples)`.
+  This renderer made underground, underwater, airship and ghost house.
+- `render_castle.py`: castle scene with flames, soft window light and desaturated columns.
+  `castle_post.py` adds the lava glow and downscales the render to 1080 px.
+  `flame.png` is the flame card.
+- `water_post.py`: recolours the underwater render to the water gradient from in-game screenshots.
+- `dae_to_obj.py`: Blender 5 can no longer import COLLADA, so this converts the ghost house `.dae` to OBJ.
+
+The viewer sets each theme's height in tiles in `WuBackgroundTiles` (`CoursePreviewControl.cs`).
