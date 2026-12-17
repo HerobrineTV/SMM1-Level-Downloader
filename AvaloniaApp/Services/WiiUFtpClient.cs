@@ -5,12 +5,19 @@ using System.Security.Cryptography;
 
 namespace SMMDownloader.Avalonia.Services;
 
-/// <summary>An SMM1 save found on a Wii U, e.g. region EU, user 80000001.</summary>
-public sealed record WiiUSaveProfile(string Region, string TitleId, string User, string RemotePath)
+/// <summary>An SMM1 save found on a Wii U, e.g. region EU, user 80000001, on the internal storage or USB.</summary>
+public sealed record WiiUSaveProfile(string Region, string TitleId, string User, string RemotePath, string Storage = "")
 {
-    public string DisplayName => $"{Region} · {User}";
-    public string Key => $"{TitleId}/{User}";
+    public string DisplayName => Storage.Length == 0 ? $"{Region} · {User}" : $"{Region} · {User} ({Storage})";
+    public string Key => Storage.Length == 0 ? $"{TitleId}/{User}" : $"{Storage}:{TitleId}/{User}";
     public override string ToString() => DisplayName;
+}
+
+/// <summary>Result of the save search: the saves found and, line by line, what was checked on the console.</summary>
+public sealed record WiiUSaveSearchResult(IReadOnlyList<WiiUSaveProfile> Profiles, IReadOnlyList<string> Report, IReadOnlyList<string> RootEntries)
+{
+    /// <summary>True when the console only exposes the Aroma ftpiiu plugin's restricted folders.</summary>
+    public bool LooksLikeRestrictedAroma { get; init; }
 }
 
 /// <summary>
@@ -20,22 +27,33 @@ public sealed record WiiUSaveProfile(string Region, string TitleId, string User,
 /// </summary>
 public sealed class WiiUFtpClient
 {
-    // SMM1 save title ids by region (lower case as the console lists them).
+    // SMM1 save title ids by region (00050000-1018DB00 JPN, -1018DC00 USA, -1018DD00 EUR; see the WiiUBrew title database).
     private static readonly (string Region, string TitleId)[] SmmTitles =
     [
         ("EU", "1018dd00"),
-        ("US", "1018db00"),
-        ("JP", "1018da00")
+        ("US", "1018dc00"),
+        ("JP", "1018db00")
     ];
 
-    // Where different FTP servers expose the console's internal storage.
-    private static readonly string[] SaveRoots =
+    // Where different FTP servers expose the console's save folders. The Aroma ftpiiu plugin uses /fs/vol/...
+    // (and only with "Allow access to system files" on), FTPiiU Everywhere uses /storage_mlc and /storage_usb.
+    private static readonly (string Storage, string Path)[] SaveRoots =
     [
-        "/storage_mlc/usr/save/00050000",
-        "/storage_mlc01/usr/save/00050000",
-        "/vol/storage_mlc01/usr/save/00050000",
-        "/mlc/usr/save/00050000"
+        ("", "/fs/vol/storage_mlc01/usr/save/00050000"),
+        ("", "/storage_mlc/usr/save/00050000"),
+        ("", "/storage_mlc01/usr/save/00050000"),
+        ("", "/vol/storage_mlc01/usr/save/00050000"),
+        ("", "/mlc/usr/save/00050000"),
+        ("USB", "/fs/vol/storage_usb01/usr/save/00050000"),
+        ("USB", "/fs/vol/storage_usb02/usr/save/00050000"),
+        ("USB", "/storage_usb/usr/save/00050000"),
+        ("USB", "/storage_usb01/usr/save/00050000"),
+        ("USB", "/vol/storage_usb01/usr/save/00050000"),
+        ("USB", "/usb/usr/save/00050000")
     ];
+
+    // The Aroma ftpiiu plugin's folder for the save of the game that is running right now (system files off).
+    private const string RunningTitleSaveRoot = "/fs/vol/save";
 
     private static readonly string[] CourseFiles =
         ["course_data.cdt", "course_data_sub.cdt", "thumbnail0.tnl", "thumbnail1.tnl"];
@@ -58,21 +76,54 @@ public sealed class WiiUFtpClient
     {
         try
         {
-            var request = CreateRequest(path.TrimEnd('/') + "/", WebRequestMethods.Ftp.ListDirectory);
-            using var response = (FtpWebResponse)await request.GetResponseAsync().WaitAsync(ct);
-            using var reader = new StreamReader(response.GetResponseStream());
-            var text = await reader.ReadToEndAsync(ct);
-            return text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
-                .Select(line => line.Trim().TrimEnd('/'))
-                .Select(line => line.Contains('/') ? line[(line.LastIndexOf('/') + 1)..] : line)
-                .Where(name => name is not ("." or ".." or ""))
-                .ToList();
+            return await ListOrThrowAsync(path, ct);
         }
         catch (WebException ex) when (ex.Response is FtpWebResponse { StatusCode: FtpStatusCode.ActionNotTakenFileUnavailable })
         {
             return [];
         }
     }
+
+    /// <summary>
+    /// Lists a directory for the save search: any FTP error reply (550, 553, 501, ...) just means "not here" and is
+    /// returned as text, so one refused folder does not end the search. Network errors still throw.
+    /// </summary>
+    private async Task<(IReadOnlyList<string> Names, string? Error)> TryListAsync(string path, CancellationToken ct)
+    {
+        try
+        {
+            return (await ListOrThrowAsync(path, ct), null);
+        }
+        catch (WebException ex) when (ex.Response is FtpWebResponse response)
+        {
+            var reply = (response.StatusDescription ?? "").Trim();
+            return ([], reply.Length > 0 ? reply : ((int)response.StatusCode).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+    }
+
+    private async Task<IReadOnlyList<string>> ListOrThrowAsync(string path, CancellationToken ct)
+    {
+        var request = CreateRequest(path.TrimEnd('/') + "/", WebRequestMethods.Ftp.ListDirectory);
+        using var response = (FtpWebResponse)await request.GetResponseAsync().WaitAsync(ct);
+        using var reader = new StreamReader(response.GetResponseStream());
+        var text = await reader.ReadToEndAsync(ct);
+        return ParseNameList(text);
+    }
+
+    /// <summary>Parses an NLST reply. Some servers send full paths or a LIST-style line; only the name is kept.</summary>
+    public static IReadOnlyList<string> ParseNameList(string text) =>
+        text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Trim())
+            .Select(line => LooksLikeListLine(line) ? line[(line.LastIndexOf(' ') + 1)..] : line)
+            .Select(line => line.TrimEnd('/'))
+            .Select(line => line.Contains('/') ? line[(line.LastIndexOf('/') + 1)..] : line)
+            .Where(name => name is not ("." or ".." or ""))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+    // "drwxrwxrwx 1 root root 0 Jan 1 00:00 name": a server that answers NLST like LIST.
+    private static bool LooksLikeListLine(string line) =>
+        System.Text.RegularExpressions.Regex.IsMatch(line, @"^[dl-][rwxsStT-]{9}\S*\s+\S");
 
     public async Task<byte[]?> DownloadAsync(string path, CancellationToken ct)
     {
@@ -103,18 +154,36 @@ public sealed class WiiUFtpClient
         using var response = (FtpWebResponse)await request.GetResponseAsync().WaitAsync(ct);
     }
 
-    /// <summary>Looks for SMM1 saves (all regions, all users) on the console.</summary>
-    public async Task<IReadOnlyList<WiiUSaveProfile>> FindSmmSavesAsync(CancellationToken ct)
+    /// <summary>
+    /// Looks for SMM1 saves (all regions, all users, internal storage and USB) on the console.
+    /// The result also says what was checked, so an empty search can be explained.
+    /// </summary>
+    public async Task<WiiUSaveSearchResult> FindSmmSavesAsync(CancellationToken ct)
     {
+        var report = new List<string>();
+
+        // The root listing proves the login works; a failure here is a real connection problem and is thrown.
+        var rootEntries = await ListOrThrowAsync("/", ct);
+        report.Add($"/ -> {Describe(rootEntries)}");
+
         var found = new List<WiiUSaveProfile>();
-        foreach (var root in SaveRoots)
+        var internalFound = false;
+        foreach (var (storage, root) in SaveRoots)
         {
-            var titles = await ListAsync(root, ct);
+            // Once internal saves were found under one layout, other layouts of the same storage are aliases.
+            if (storage.Length == 0 && internalFound)
+            {
+                continue;
+            }
+
+            var (titles, error) = await TryListAsync(root, ct);
+            report.Add($"{root} -> {(error ?? Describe(titles))}");
             if (titles.Count == 0)
             {
                 continue;
             }
 
+            var before = found.Count;
             foreach (var (region, titleId) in SmmTitles)
             {
                 var title = titles.FirstOrDefault(name => string.Equals(name, titleId, StringComparison.OrdinalIgnoreCase));
@@ -123,25 +192,105 @@ public sealed class WiiUFtpClient
                     continue;
                 }
 
-                var userRoot = $"{root}/{title}/user";
-                foreach (var user in await ListAsync(userRoot, ct))
-                {
-                    var files = await ListAsync($"{userRoot}/{user}", ct);
-                    if (files.Any(name => string.Equals(name, "save.dat", StringComparison.OrdinalIgnoreCase)))
-                    {
-                        found.Add(new WiiUSaveProfile(region, titleId, user, $"{userRoot}/{user}"));
-                    }
-                }
+                await AddUsersAsync($"{root}/{title}/user", region, titleId, storage, found, report, ct);
             }
 
-            if (found.Count > 0)
+            if (storage.Length == 0 && found.Count > before)
             {
-                break;
+                internalFound = true;
             }
         }
 
-        return found;
+        // Aroma ftpiiu without "Allow access to system files": only the running game's save is reachable.
+        var restricted = found.Count == 0 && IsRestrictedAromaRoot(rootEntries) && !await CanSeeSystemFilesAsync(ct);
+        if (found.Count == 0)
+        {
+            await AddRunningTitleSaveAsync(found, report, ct);
+        }
+
+        // Same save reachable under two USB layouts: keep the first.
+        var unique = found
+            .GroupBy(profile => profile.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .ToList();
+        return new WiiUSaveSearchResult(unique, report, rootEntries) { LooksLikeRestrictedAroma = restricted };
     }
+
+    private async Task AddUsersAsync(
+        string userRoot,
+        string region,
+        string titleId,
+        string storage,
+        List<WiiUSaveProfile> found,
+        List<string> report,
+        CancellationToken ct)
+    {
+        var (users, error) = await TryListAsync(userRoot, ct);
+        report.Add($"{userRoot} -> {(error ?? Describe(users))}");
+        foreach (var user in users.Where(name => !string.Equals(name, "common", StringComparison.OrdinalIgnoreCase)))
+        {
+            var (files, fileError) = await TryListAsync($"{userRoot}/{user}", ct);
+            if (files.Any(name => string.Equals(name, "save.dat", StringComparison.OrdinalIgnoreCase)))
+            {
+                report.Add($"{userRoot}/{user} -> save.dat found");
+                found.Add(new WiiUSaveProfile(region, titleId, user, $"{userRoot}/{user}", storage));
+            }
+            else
+            {
+                report.Add($"{userRoot}/{user} -> {fileError ?? "no save.dat"}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// /fs/vol/save is the save of the game running right now. It only counts as SMM1 when a user folder holds
+    /// save.dat next to courseNNN folders, so another running game's save is never picked up.
+    /// </summary>
+    private async Task AddRunningTitleSaveAsync(List<WiiUSaveProfile> found, List<string> report, CancellationToken ct)
+    {
+        var (entries, error) = await TryListAsync(RunningTitleSaveRoot, ct);
+        report.Add($"{RunningTitleSaveRoot} -> {(error ?? Describe(entries))}");
+        if (entries.Count == 0)
+        {
+            return;
+        }
+
+        var userRoot = entries.Any(name => string.Equals(name, "user", StringComparison.OrdinalIgnoreCase))
+            ? $"{RunningTitleSaveRoot}/user"
+            : RunningTitleSaveRoot;
+        var (users, _) = userRoot == RunningTitleSaveRoot ? (entries, null) : await TryListAsync(userRoot, ct);
+        foreach (var user in users.Where(name => !string.Equals(name, "common", StringComparison.OrdinalIgnoreCase)))
+        {
+            var (files, _) = await TryListAsync($"{userRoot}/{user}", ct);
+            var isSmm = files.Any(name => string.Equals(name, "save.dat", StringComparison.OrdinalIgnoreCase))
+                        && files.Any(IsCourseFolderName);
+            report.Add($"{userRoot}/{user} -> {(isSmm ? "SMM1 save of the running game" : "not an SMM1 save")}");
+            if (isSmm)
+            {
+                found.Add(new WiiUSaveProfile("?", "running", user, $"{userRoot}/{user}", "running game"));
+            }
+        }
+    }
+
+    private static bool IsCourseFolderName(string name) =>
+        name.Length == 9 && name.StartsWith("course", StringComparison.OrdinalIgnoreCase) && name[6..].All(char.IsAsciiDigit);
+
+    // Aroma ftpiiu shows /fs (and maybe a few virtual folders); FTPiiU Everywhere shows storage_mlc etc. at the root.
+    private static bool IsRestrictedAromaRoot(IReadOnlyList<string> rootEntries) =>
+        rootEntries.Any(name => string.Equals(name, "fs", StringComparison.OrdinalIgnoreCase));
+
+    private async Task<bool> CanSeeSystemFilesAsync(CancellationToken ct)
+    {
+        var (entries, _) = await TryListAsync("/fs/vol", ct);
+        return entries.Any(name => name.StartsWith("storage_", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string Describe(IReadOnlyList<string> names) => names.Count switch
+    {
+        0 => "empty",
+        <= 12 => string.Join(", ", names),
+        _ => $"{string.Join(", ", names.Take(12))}, ... ({names.Count} entries)"
+    };
 
     /// <summary>
     /// Copies save.dat and every course folder's course and thumbnail files into <paramref name="localFolder"/>
