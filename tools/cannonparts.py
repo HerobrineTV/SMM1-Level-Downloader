@@ -17,13 +17,14 @@ root, out = sys.argv[1], sys.argv[2]
 
 
 def retro_foot_mask(t, px, mode):
-    """16 px styles: base rows 11-15, plus the bolt bracket (cols 5-10 from row 4) in SMB3/SMW."""
+    """16 px styles: the base (rows 14-15), plus the bolt bracket (cols 5-10 from row 4) in
+    SMB3/SMW. The tapering rows 11-13 above the base are the barrel's rounded back end."""
     mask = set()
     for y in range(t):
         for x in range(t):
             if px[x, y][3] < 128:
                 continue
-            if y >= 11:
+            if y >= 14:
                 mask.add((x, y))
             elif mode in ("M3", "MW") and 4 <= y and 5 <= x <= 10:
                 mask.add((x, y))
@@ -116,11 +117,12 @@ for mode, folder, t in[("M1", "smb1", 16), ("M3", "smb3", 16), ("MW", "smw", 16)
         if mode == "WU":
             fill_column_gaps(barrel, mask, t)
         else:
-            fill_row_gaps(barrel, mask, t, 11)
-            # Close the barrel's bottom with its outline (the colour of its left edge).
+            fill_row_gaps(barrel, mask, t, 14)
+            # Close the back end with the outline colour (the barrel's left edge).
             outline = px[1, 10]
-            for x in range(1, t - 1):
-                bpx[x, 11] = outline
+            for x in range(t):
+                if bpx[x, 13][3] >= 128:
+                    bpx[x, 13] = outline
 
         os.makedirs(os.path.join(out, folder), exist_ok=True)
         barrel.save(os.path.join(out, folder, f"cannon-{color}-barrel.png"))
