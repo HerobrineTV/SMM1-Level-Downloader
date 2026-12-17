@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using SMMDownloader.Avalonia.Models;
 
 namespace SMMDownloader.Avalonia.Services;
 
@@ -31,8 +32,8 @@ public sealed class SmmSaveFile
     private const int NotifyOtherCreatorsOffset = 0x4338;
     private const int NotifyMyCoursesOffset = 0x4339;
 
-    /// <summary>Editor part ids are 0..PartCount-1 (a fully unlocked save lists all 65).</summary>
-    public const int PartCount = 65;
+    /// <summary>Number of real editor parts (see <see cref="EditorPart.All"/>); a fully unlocked save lists all of them.</summary>
+    public static int PartCount => EditorPart.All.Count;
 
     private readonly byte[] _data;
     private readonly string _backupDirectory;
@@ -136,7 +137,7 @@ public sealed class SmmSaveFile
         var parts = new List<int>();
         foreach (var value in _data.AsSpan(PartsOffset, PartsLength))
         {
-            if (value < PartCount && !parts.Contains(value))
+            if (EditorPart.IsKnown(value) && !parts.Contains(value))
             {
                 parts.Add(value);
             }
@@ -153,8 +154,12 @@ public sealed class SmmSaveFile
     /// </summary>
     public void SetPart(int part, bool unlocked)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(part);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(part, PartCount);
+        if (!EditorPart.IsKnown(part))
+        {
+            // Unknown ids can crash the game (0x20 and 0x22 do), so never write them.
+            throw new ArgumentOutOfRangeException(nameof(part), part, "Not a known editor part id.");
+        }
+
         var parts = GetUnlockedParts().ToList();
         if (unlocked == parts.Contains(part))
         {

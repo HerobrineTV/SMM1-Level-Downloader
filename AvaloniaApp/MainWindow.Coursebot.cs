@@ -540,15 +540,16 @@ public partial class MainWindow
                 }
 
                 var unlockedParts = _saveFile.GetUnlockedParts();
-                for (var part = 0; part < SmmSaveFile.PartCount; part++)
+                var german = string.Equals(_settings.Language, "de", StringComparison.OrdinalIgnoreCase);
+                foreach (var part in EditorPart.All)
                 {
-                    var name = string.Format(CultureInfo.InvariantCulture, T("SaveEditorPartName"), part);
+                    var name = german ? part.German : part.English;
                     _parts.Add(new CostumeUnlock
                     {
-                        Bit = part,
+                        Bit = part.Id,
                         Name = name,
                         LabelText = name,
-                        IsUnlocked = unlockedParts.Contains(part)
+                        IsUnlocked = unlockedParts.Contains(part.Id)
                     });
                 }
 

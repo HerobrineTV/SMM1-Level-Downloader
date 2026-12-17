@@ -51,6 +51,15 @@ public sealed class SmmSaveFileTests : IDisposable
     }
 
     [Fact]
+    public void Unknown_part_ids_are_ignored_and_never_written()
+    {
+        var save = CreateSave();
+        Assert.Throws<ArgumentOutOfRangeException>(() => save.SetPart(0x20, true));
+        Assert.Equal(60, SmmSaveFile.PartCount);
+        Assert.Equal(60, SMMDownloader.Avalonia.Models.EditorPart.All.Select(part => part.Id).Distinct().Count());
+    }
+
+    [Fact]
     public void Options_round_trip()
     {
         var save = CreateSave();
