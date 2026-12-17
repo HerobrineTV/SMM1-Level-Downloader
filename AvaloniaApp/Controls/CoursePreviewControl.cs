@@ -1187,6 +1187,12 @@ public sealed class CoursePreviewControl : Control
             cell = cell with { X = cell.X + shift, Y = cell.SourceY == 5 ? cell.Y + 0.25 : cell.Y };
         }
 
+        // NSMBU burner: the flame sprite fades out at its bottom, so it is moved down onto the nozzle.
+        if (obj.Type == 54 && mode == "WU" && cell.SourceX == 10)
+        {
+            return cell with { Y = cell.Y - 0.4 };
+        }
+
         switch (obj.Type)
         {
             // Shellmet: the empty shell a shaken Spiny / Buzzy Beetle becomes.
