@@ -134,7 +134,9 @@ public partial class MainWindow
         _ftpProfiles.FirstOrDefault(profile => profile.Key == _settings.WiiUFtp.Profile) ?? _ftpProfiles.FirstOrDefault();
 
     private string GetFtpMirrorPath(WiiUSaveProfile profile) =>
-        Path.Combine(_paths.DataDirectory, "WiiUFtp", profile.TitleId, profile.User);
+        profile.Storage.Length == 0
+            ? Path.Combine(_paths.DataDirectory, "WiiUFtp", profile.TitleId, profile.User)
+            : Path.Combine(_paths.DataDirectory, "WiiUFtp", profile.Storage.Replace(' ', '-'), profile.TitleId, profile.User);
 
     private async void WiiUFtpConnectButton_OnClick(object? sender, RoutedEventArgs e)
     {
@@ -175,13 +177,19 @@ public partial class MainWindow
         WiiUFtpConnectButton.IsEnabled = false;
         try
         {
-            _ftpProfiles = (await client.FindSmmSavesAsync(_lifetimeCts.Token)).ToList();
+            var search = await client.FindSmmSavesAsync(_lifetimeCts.Token);
+            _ftpProfiles = search.Profiles.ToList();
             FillFtpProfileLists();
+            var report = string.Join(Environment.NewLine, search.Report.Select(line => "  " + line));
             if (_ftpProfiles.Count == 0)
             {
-                WiiUFtpStatusText.Text = T("WiiUFtpNoSmm");
+                AppLog.Warning($"No SMM1 save found over FTP on {client.Host}:{client.Port}. Checked:{Environment.NewLine}{report}", "WiiU FTP");
+                WiiUFtpStatusText.Text = T(search.LooksLikeRestrictedAroma ? "WiiUFtpNoSmmAroma" : "WiiUFtpNoSmm")
+                                         + " " + T("WiiUFtpSeeLog");
                 return false;
             }
+
+            AppLog.Info($"Found {_ftpProfiles.Count} SMM1 save(s) over FTP on {client.Host}:{client.Port}:{Environment.NewLine}{report}", "WiiU FTP");
 
             // Round-trip a test file with a hash check before anything real is written.
             WiiUFtpStatusText.Text = T("WiiUFtpTesting");
@@ -192,6 +200,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
+            AppLog.Warning($"Wii U FTP search on {client.Host}:{client.Port} failed: {ex.Message}", "WiiU FTP", ex);
             WiiUFtpStatusText.Text = string.Format(CultureInfo.InvariantCulture, T("WiiUFtpFailed"), ex.Message);
             return false;
         }
