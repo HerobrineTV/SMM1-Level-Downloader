@@ -31,6 +31,7 @@ public partial class MainWindow
     private bool _isLoadingCostumes;
     private bool _isLoadingCoursebotSource;
     private bool _ftpBusy;
+    private bool _coursebotUiLoaded;
 
     private bool IsFtpSource => GetCoursebotSource() == "ftp";
 
@@ -47,6 +48,7 @@ public partial class MainWindow
         WiiUFtpHostTextBox.Text = _settings.WiiUFtp.Host;
         WiiUFtpPortUpDown.Value = _settings.WiiUFtp.Port;
         WiiUFtpUserTextBox.Text = _settings.WiiUFtp.User;
+        _coursebotUiLoaded = true;
         ApplyCoursebotView();
     }
 
@@ -55,6 +57,12 @@ public partial class MainWindow
 
     private void SaveCoursebotSettingsFromUi()
     {
+        // Before InitializeCoursebot filled the fields they are empty; reading them would wipe the saved connection.
+        if (!_coursebotUiLoaded)
+        {
+            return;
+        }
+
         _settings.CoursebotSource = GetCoursebotSource();
         _settings.WiiUFtp.Host = WiiUFtpHostTextBox.Text?.Trim() ?? "";
         _settings.WiiUFtp.Port = (int)(WiiUFtpPortUpDown.Value ?? 21);

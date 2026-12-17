@@ -2186,6 +2186,14 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        // While the settings are put into the UI, the other fields still hold their old values: reading them back
+        // here would overwrite the loaded settings (this lost the Wii U FTP host on every start).
+        if (_isLoadingSettings)
+        {
+            ApplyLanguage();
+            return;
+        }
+
         SaveSettingsFromUi();
         ApplyLanguage();
         _store.SaveSettings(_settings);
