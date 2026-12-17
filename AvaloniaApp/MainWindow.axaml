@@ -893,7 +893,11 @@
           <Border Grid.Row="0" Classes="panel" Padding="20,14">
             <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="10">
               <StackPanel Spacing="4" VerticalAlignment="Center">
-                <TextBlock x:Name="SaveEditorUnlockTitle" Text="Mystery Mushroom costumes" Classes="sectionTitle" />
+                <TabStrip x:Name="SaveEditorSectionStrip" SelectedIndex="0" FontSize="16" SelectionChanged="SaveEditorSectionStrip_OnSelectionChanged">
+                  <TabStripItem x:Name="SaveEditorCostumesTab" Content="Mystery Mushroom costumes" />
+                  <TabStripItem x:Name="SaveEditorPartsTab" Content="Editor parts" />
+                  <TabStripItem x:Name="SaveEditorOptionsTab" Content="Options" />
+                </TabStrip>
                 <TextBlock x:Name="SaveEditorUnlockStatus" Classes="dsCaption" TextWrapping="Wrap" />
               </StackPanel>
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -912,7 +916,19 @@
           <Border Grid.Row="1" Classes="panel" Padding="16">
             <Grid RowDefinitions="Auto,*" RowSpacing="10">
               <TextBlock x:Name="SaveEditorStatusText" Classes="dsCaption" TextWrapping="Wrap" />
-              <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="SaveEditorOptionsPanel" Grid.Row="1" Spacing="12" IsVisible="False">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                  <TextBlock x:Name="SaveEditorControlsLabel" Text="Controls" VerticalAlignment="Center" />
+                  <ComboBox x:Name="SaveEditorControlsComboBox" MinWidth="200" SelectionChanged="SaveEditorOption_OnChanged">
+                    <ComboBoxItem x:Name="SaveEditorControlsDashJump" Content="Dash / Jump" />
+                    <ComboBoxItem x:Name="SaveEditorControlsJumpDash" Content="Jump / Dash" />
+                  </ComboBox>
+                </StackPanel>
+                <CheckBox x:Name="SaveEditor3DAudioCheckBox" Content="GamePad 3D audio" IsCheckedChanged="SaveEditorOption_OnChanged" />
+                <CheckBox x:Name="SaveEditorNotifyOthersCheckBox" Content="Notifications about other creators" IsCheckedChanged="SaveEditorOption_OnChanged" />
+                <CheckBox x:Name="SaveEditorNotifyMineCheckBox" Content="Notifications about my courses" IsCheckedChanged="SaveEditorOption_OnChanged" />
+              </StackPanel>
+              <ScrollViewer x:Name="SaveEditorListScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <ItemsControl x:Name="CostumeItemsControl">
                   <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
