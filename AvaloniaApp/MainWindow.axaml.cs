@@ -162,6 +162,7 @@ public sealed partial class MainWindow : Window
         _settings = _store.LoadSettings();
         EnsureStartupCourseSounds();
         InitializeDataBackedUi();
+        InitializeSettingsCategories();
         InitializeContribution();
         Dispatcher.UIThread.Post(PrewarmTabs, DispatcherPriority.Background);
         ResetPrereleaseWarningOptOutIfStableRelease();
@@ -2963,6 +2964,7 @@ public sealed partial class MainWindow : Window
         ApplyThumbnailPreviewTexts();
         ApplyContributionTexts();
         ApplyAutostartTexts();
+        ApplySettingsSearchTexts();
         OpenProxyFileButton.Content = T("OpenProxyFile");
         AdvancedSettingsTitle.Text = T("AdvancedSettings");
         ApiEndpointLabel.Text = T("ApiEndpoint");

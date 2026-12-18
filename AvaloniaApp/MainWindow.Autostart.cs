@@ -10,7 +10,7 @@ public partial class MainWindow
 
     private void LoadAutostartIntoUi()
     {
-        AutostartPanel.IsVisible = _autostart.IsSupported;
+        ApplySettingsFilter();
         if (!_autostart.IsSupported)
         {
             return;

@@ -958,18 +958,28 @@
         <ScrollViewer Margin="0,12,0,0"
                       VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Spacing="14" MaxWidth="840">
+          <StackPanel x:Name="SettingsPanels" Spacing="14" MaxWidth="840">
             <Border Classes="panel">
-              <StackPanel Spacing="6">
+              <StackPanel Spacing="10">
                 <TextBlock x:Name="SettingsTitle" Text="Settings" Classes="sectionTitle" />
                 <TextBlock x:Name="SettingsDescriptionText"
                            Text="Adjust application behavior and maintenance options."
                            Classes="muted"
                            TextWrapping="Wrap" />
+                <!-- the search looks through every category, the category buttons only filter -->
+                <TextBox x:Name="SettingsSearchBox"
+                         Watermark="Search settings"
+                         TextChanged="SettingsSearchBox_OnTextChanged"
+                         KeyDown="SettingsSearchBox_OnKeyDown" />
+                <WrapPanel x:Name="SettingsCategoryBar" ItemSpacing="8" LineSpacing="8" />
+                <TextBlock x:Name="SettingsNoResultText"
+                           Classes="muted"
+                           IsVisible="False"
+                           Text="No setting matches." />
               </StackPanel>
             </Border>
 
-            <Border Classes="panel">
+            <Border Classes="panel" Tag="general">
               <StackPanel Spacing="12">
                 <TextBlock x:Name="GeneralSettingsTitle"
                            Text="General"
@@ -1026,7 +1036,7 @@
               </StackPanel>
             </Border>
             <!-- Wii U FTP: modded consoles as a Coursebot source -->
-            <Border Classes="panel">
+            <Border Classes="panel" Tag="wiiu">
               <StackPanel Spacing="12">
                 <TextBlock x:Name="WiiUFtpTitle"
                            Text="Wii U FTP"
@@ -1056,7 +1066,7 @@
             </Border>
 
             <!-- Backup: ZIP of the downloaded courses and data files, manual with reminder or automatic -->
-            <Border Classes="panel">
+            <Border Classes="panel" Tag="wiiu">
               <StackPanel Spacing="12">
                 <TextBlock x:Name="BackupTitle"
                            Text="Backup"
@@ -1100,7 +1110,7 @@
               </StackPanel>
             </Border>
 
-            <Border Classes="panel">
+            <Border Classes="panel" Tag="downloads">
               <StackPanel Spacing="12">
                 <TextBlock x:Name="DownloadSettingsTitle"
                            Text="Downloads"
@@ -1152,7 +1162,7 @@
               </StackPanel>
             </Border>
 
-            <Border Classes="panel">
+            <Border Classes="panel" Tag="support">
               <StackPanel Spacing="12">
                 <TextBlock x:Name="ContributeTitle"
                            Text="Support the project"
@@ -1172,7 +1182,7 @@
               </StackPanel>
             </Border>
 
-            <Border x:Name="AutostartPanel" Classes="panel">
+            <Border x:Name="AutostartPanel" Classes="panel" Tag="general">
               <StackPanel Spacing="12">
                 <TextBlock x:Name="AutostartTitle"
                            Text="Autostart"
@@ -1189,7 +1199,7 @@
               </StackPanel>
             </Border>
 
-            <Border Classes="panel">
+            <Border Classes="panel" Tag="advanced">
               <StackPanel Spacing="12">
                 <TextBlock x:Name="DebugSettingsTitle"
                            Text="Debug Mode"
@@ -1230,7 +1240,7 @@
               </StackPanel>
             </Border>
 
-            <Border Classes="panel">
+            <Border Classes="panel" Tag="advanced">
               <StackPanel Spacing="12">
                 <TextBlock x:Name="AdvancedSettingsTitle"
                            Text="Advanced"

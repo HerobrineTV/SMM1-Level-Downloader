@@ -176,6 +176,7 @@ public partial class MainWindow
     private void ContributedBadge_OnClick(object? sender, global::Avalonia.Interactivity.RoutedEventArgs e)
     {
         MainTabs.SelectedItem = SettingsTab;
+        ShowSettingsCategory("support");
         ContributeTitle.BringIntoView();
     }
 
