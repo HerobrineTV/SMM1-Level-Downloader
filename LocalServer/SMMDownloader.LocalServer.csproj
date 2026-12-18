@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Local Super Mario Maker (Wii U) server for Cemu. Protocol logic follows the MIT licensed
+       SmmServer (github.com/SmmServer) and NintendoClients by Kinnay (github.com/kinnay/NintendoClients),
+       see THIRD-PARTY-NOTICES.md. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>SMMDownloader.LocalServer</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SMMDownloader.LocalServer.Tests" />
+  </ItemGroup>
+
+</Project>
