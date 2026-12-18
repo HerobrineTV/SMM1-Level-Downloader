@@ -9,7 +9,7 @@ using SMMDownloader.Avalonia.Services.Thumbnails;
 namespace SMMDownloader.Avalonia;
 
 /// <summary>
-/// Opt-in "Support the project": while the app is open, fetch up to 3 levels per minute that the level
+/// Opt-in "Support the project": while the app is open, fetch the chosen number of levels per minute (1 to 30) that the level
 /// database lacks and send them to the project's server. Off by default; asked once after the update.
 /// </summary>
 public partial class MainWindow
@@ -19,7 +19,7 @@ public partial class MainWindow
     private volatile bool _anyDownloadRunning;
 
     private static string ContributionUserAgent =>
-        $"SMM1-Level-Downloader/{CurrentReleaseTag} (+https://github.com/HerobrineTV/SMM1-Level-Downloader; opt-in contribution, at most 3 levels per minute)";
+        $"SMM1-Level-Downloader/{CurrentReleaseTag} (+https://github.com/HerobrineTV/SMM1-Level-Downloader; opt-in contribution, at most 25 archive lookups per minute)";
 
     /// <summary>Needs the loaded settings and the preview budget (InitializeThumbnailPreview).</summary>
     private void InitializeContribution()
@@ -129,6 +129,7 @@ public partial class MainWindow
             _settings.Contribute.UploadDownloads = uploadDownloads.IsChecked == true;
             _settings.Contribute.LevelsPerMinute = Math.Clamp((int)(rate.Value ?? 3), 1, 30);
             LoadContributionSettingsIntoUi();
+            ShowContributeHint();
         }
 
         SetContributionEnabled(joined);
@@ -226,6 +227,10 @@ public partial class MainWindow
         UploadAllDownloadsButton.IsEnabled = _settings.Contribute.Enabled && _settings.Contribute.UploadDownloads && !_checkingDownloads;
     }
 
+    /// <summary>The settings text names the chosen levels per minute.</summary>
+    private void ShowContributeHint() =>
+        ContributeHint.Text = string.Format(ContributionCulture, TC("Hint"), Math.Clamp(_settings.Contribute.LevelsPerMinute, 1, 30));
+
     private void ContributeRateUpDown_OnValueChanged(object? sender, NumericUpDownValueChangedEventArgs e)
     {
         if (!IsInitialized || _isLoadingSettings || e.NewValue is not { } value)
@@ -235,6 +240,7 @@ public partial class MainWindow
 
         _settings.Contribute.LevelsPerMinute = Math.Clamp((int)value, 1, 30);
         _store.SaveSettings(_settings);
+        ShowContributeHint();
         _contribution?.Apply();
     }
 
@@ -381,7 +387,7 @@ public partial class MainWindow
         UploadAllDownloadsButton.Content = TC("BackfillButton");
         global::Avalonia.Controls.ToolTip.SetTip(UploadAllDownloadsButton, TC("BackfillHint"));
         global::Avalonia.Controls.ToolTip.SetTip(UploadDownloadsCheckBox, TC("UploadDownloadsHint"));
-        ContributeHint.Text = TC("Hint");
+        ShowContributeHint();
         DonateOverlay.SetContributeTexts(TC("CheckBox"), TC("DonateHint"), TC("DonateMore"));
         if (_contribution != null)
         {
@@ -416,7 +422,7 @@ public partial class MainWindow
         ["AutostartHint"] = "Opens minimised in the taskbar, so contributing to the database and the background tasks run without you starting it. Only for your user, no admin rights needed.",
         ["AutostartFailed"] = "The system did not allow the autostart entry; see the log for details.",
         ["CheckBox"] = "Help fill the level database",
-        ["Hint"] = "While the downloader is open, it fetches up to 3 levels per minute that the level database does not have yet from the Internet Archive and sends them to the project's server, which checks them and adds their details (style, theme, objects, course file) for everyone. Levels you download yourself are sent along too if the database still lacks them. Your own downloads and thumbnails always come first: it pauses while you download and stops at once if the archive asks to slow down. Course files are only kept in memory and never saved. To recognise misuse, the server gives this installation an id and receives a salted hash of your computer's machine id; nothing else about you is sent. Off by default, you can turn it off here at any time.",
+        ["Hint"] = "While the downloader is open, it fetches up to {0} levels per minute that the level database does not have yet from the Internet Archive and sends them to the project's server, which checks them and adds their details (style, theme, objects, course file) for everyone. Levels you download yourself are sent along too if the database still lacks them. Your own downloads and thumbnails always come first: it pauses while you download and stops at once if the archive asks to slow down. Course files are only kept in memory and never saved. To recognise misuse, the server gives this installation an id and receives a salted hash of your computer's machine id; nothing else about you is sent. Off by default, you can turn it off here at any time.",
         ["StateOff"] = "Not taking part.",
         ["StateStarting"] = "Starting...",
         ["StateWorking"] = "Taking part.",
@@ -458,7 +464,7 @@ public partial class MainWindow
         ["AutostartHint"] = "Öffnet sich minimiert in der Taskleiste, damit der Datenbank-Beitrag und die Hintergrundaufgaben laufen, ohne dass du ihn starten musst. Nur für deinen Benutzer, keine Adminrechte nötig.",
         ["AutostartFailed"] = "Das System hat den Autostart-Eintrag nicht erlaubt, Details stehen im Log.",
         ["CheckBox"] = "Beim Füllen der Level-Datenbank helfen",
-        ["Hint"] = "Solange der Downloader offen ist, holt er bis zu 3 Level pro Minute, die der Level-Datenbank noch fehlen, aus dem Internet Archive und schickt sie an den Server des Projekts. Der prüft sie und trägt ihre Details (Stil, Thema, Objekte, Leveldatei) für alle ein. Level, die du selbst herunterlädst, werden ebenfalls mitgeschickt, wenn sie der Datenbank noch fehlen. Eigene Downloads und Thumbnails haben immer Vorrang: Während du lädst, pausiert es, und wenn das Archiv bremst, hört es sofort auf. Leveldateien liegen nur im Arbeitsspeicher und werden nie gespeichert. Um Missbrauch zu erkennen, bekommt diese Installation vom Server eine ID, und der Server erhält einen gesalzenen Hash der Maschinen-ID deines Computers. Sonst wird nichts über dich gesendet. Standardmäßig aus, du kannst es hier jederzeit abschalten.",
+        ["Hint"] = "Solange der Downloader offen ist, holt er bis zu {0} Level pro Minute, die der Level-Datenbank noch fehlen, aus dem Internet Archive und schickt sie an den Server des Projekts. Der prüft sie und trägt ihre Details (Stil, Thema, Objekte, Leveldatei) für alle ein. Level, die du selbst herunterlädst, werden ebenfalls mitgeschickt, wenn sie der Datenbank noch fehlen. Eigene Downloads und Thumbnails haben immer Vorrang: Während du lädst, pausiert es, und wenn das Archiv bremst, hört es sofort auf. Leveldateien liegen nur im Arbeitsspeicher und werden nie gespeichert. Um Missbrauch zu erkennen, bekommt diese Installation vom Server eine ID, und der Server erhält einen gesalzenen Hash der Maschinen-ID deines Computers. Sonst wird nichts über dich gesendet. Standardmäßig aus, du kannst es hier jederzeit abschalten.",
         ["StateOff"] = "Nimmt nicht teil.",
         ["StateStarting"] = "Startet...",
         ["StateWorking"] = "Hilft mit.",
