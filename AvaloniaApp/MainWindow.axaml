@@ -1257,7 +1257,7 @@
               </StackPanel>
             </Border>
 
-            <Border x:Name="AutostartPanel" Classes="panel" Tag="general">
+            <Border x:Name="AutostartPanel" Classes="panel" Tag="support">
               <StackPanel Spacing="12">
                 <TextBlock x:Name="AutostartTitle"
                            Text="Autostart"
