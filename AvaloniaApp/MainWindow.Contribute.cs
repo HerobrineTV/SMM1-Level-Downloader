@@ -41,10 +41,18 @@ public partial class MainWindow
         // Normal downloads go along when the database has no details or no course file for the level yet.
         _downloadService.PackedCourseDownloaded += (level, packed) =>
         {
-            if (_settings.Contribute.Enabled && !(level.ArchiveStatus == 1 && level.HasCourseFile == true))
+            if (!_settings.Contribute.Enabled)
             {
-                _contribution?.SubmitDownloaded(level.LevelId, packed);
+                return;
             }
+
+            if (level.ArchiveStatus == 1 && level.HasCourseFile == true)
+            {
+                AppLog.Info($"Level {level.LevelId}: not sent, the database already has its course file.", AppLog.ApiServerSource);
+                return;
+            }
+
+            _contribution?.SubmitDownloaded(level.LevelId, packed);
         };
 
         // Downloads always come first; the dictionary is only read on the UI thread.

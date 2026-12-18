@@ -55,6 +55,7 @@ public partial class MainWindow
         NotificationsOverlay.OpenLogText = T("OpenLog");
         NotificationsOverlay.DeleteText = T("Delete");
         LogOverlay.OpenLogText = T("OpenLog");
+        LogOverlay.ApiFilterText = AppLog.ApiServerSource;
         LogOverlay.DeleteText = T("Delete");
         NotificationToastOpenLogButton.Content = T("OpenLog");
         LogSettingsTitle.Text = T("LogTitle");

@@ -70,6 +70,7 @@
             <Button x:Name="FilterInfoButton" Classes="dsChip" Tag="info" Click="FilterButton_OnClick" />
             <Button x:Name="FilterWarningButton" Classes="dsChip" Tag="warning" Click="FilterButton_OnClick" />
             <Button x:Name="FilterErrorButton" Classes="dsChip" Tag="error" Click="FilterButton_OnClick" />
+            <Button x:Name="FilterApiButton" Classes="dsChip" Tag="api" Click="FilterButton_OnClick" IsVisible="False" />
           </StackPanel>
         </Grid>
         <Border Grid.Row="2"

@@ -131,6 +131,11 @@ public sealed class ContributionService : IDisposable
             if (_downloads.Count < MaxQueuedDownloads && _downloads.All(d => d.LevelId != levelId))
             {
                 _downloads.Enqueue((levelId, packed));
+                AppLog.Info($"Level {levelId}: downloaded course queued for the database ({_downloads.Count} waiting, 3 per minute).", AppLog.ApiServerSource);
+            }
+            else if (_downloads.Count >= MaxQueuedDownloads)
+            {
+                AppLog.Info($"Level {levelId}: not sent, {MaxQueuedDownloads} downloads are already waiting.", AppLog.ApiServerSource);
             }
         }
     }
@@ -311,6 +316,7 @@ public sealed class ContributionService : IDisposable
             {
                 var raw = result.Capture!.Raw;
                 var upload = await _api.UploadAsync(_settings.InstanceId, _settings.Token, lease.LeaseId, raw, ct).ConfigureAwait(false);
+                LogAnswer(lease.LevelId, $"archived course uploaded ({raw.Length / 1024} KB{(lease.Purpose == "verify" ? ", check" : "")})", upload.Status, upload.Value, upload.Message);
                 // The file was only held in memory for the upload; drop it right away.
                 Array.Clear(raw);
                 _backoff = FirstBackoff;
@@ -373,7 +379,9 @@ public sealed class ContributionService : IDisposable
 
     private async Task<TimeSpan?> SubmitAsync(long levelId, byte[] packed, CancellationToken ct)
     {
+        var size = packed.Length;
         var result = await _api.SubmitAsync(_settings.InstanceId, _settings.Token, levelId, packed, ct).ConfigureAwait(false);
+        LogAnswer(levelId, $"downloaded course sent ({size / 1024} KB)", result.Status, result.Value, result.Message);
         switch (result.Status)
         {
             case ContributionCallStatus.Ok:
@@ -410,9 +418,27 @@ public sealed class ContributionService : IDisposable
         }
     }
 
+    /// <summary>The server's answer to an upload, a sent download or a report, in the log's "API Server" category.</summary>
+    private static void LogAnswer(long levelId, string what, ContributionCallStatus status, string? value, string? message)
+    {
+        var answer = status == ContributionCallStatus.Ok
+            ? $"OK, {(string.IsNullOrEmpty(value) ? "no status" : value)}"
+            : $"{status}{(string.IsNullOrEmpty(message) ? "" : ": " + message)}";
+        var line = $"Level {levelId}: {what} → {answer}";
+        if (status is ContributionCallStatus.Ok or ContributionCallStatus.LeaseGone)
+        {
+            AppLog.Info(line, AppLog.ApiServerSource);
+        }
+        else
+        {
+            AppLog.Warning(line, AppLog.ApiServerSource);
+        }
+    }
+
     private async Task ReportAsync(ContributionLease lease, string status, CancellationToken ct)
     {
         var r = await _api.ReportAsync(_settings.InstanceId, _settings.Token, lease.LeaseId, status, ct).ConfigureAwait(false);
+        LogAnswer(lease.LevelId, $"report '{status}'", r.Status, r.Value, r.Message);
         if (r.Status is not (ContributionCallStatus.Ok or ContributionCallStatus.LeaseGone))
         {
             AppLog.Info($"Level {lease.LevelId}: report '{status}' not delivered ({r.Status}); the server frees it after the lease time.", "Contribute");

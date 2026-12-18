@@ -61,6 +61,17 @@ public partial class FeedOverlay : UserControl
         set => SetValue(DeleteTextProperty, value);
     }
 
+    /// <summary>Label of the "API Server" filter; null hides it (the notifications have no such entries).</summary>
+    public string? ApiFilterText
+    {
+        get => FilterApiButton.Content as string;
+        set
+        {
+            FilterApiButton.Content = value;
+            FilterApiButton.IsVisible = value != null;
+        }
+    }
+
     /// <summary>Rows get a delete button.</summary>
     public bool AllowDelete { get; set; }
 
@@ -210,6 +221,7 @@ public partial class FeedOverlay : UserControl
         "info" => entry.IsInfo,
         "warning" => entry.IsWarning,
         "error" => entry.IsError,
+        "api" => entry.Source == SMMDownloader.Avalonia.Services.AppLog.ApiServerSource,
         _ => true
     };
 
@@ -228,7 +240,7 @@ public partial class FeedOverlay : UserControl
     private void SetFilter(string filter)
     {
         _filter = filter;
-        foreach (var button in new[] { FilterAllButton, FilterInfoButton, FilterWarningButton, FilterErrorButton })
+        foreach (var button in new[] { FilterAllButton, FilterInfoButton, FilterWarningButton, FilterErrorButton, FilterApiButton })
         {
             button.Classes.Set("selected", string.Equals(button.Tag as string, filter, StringComparison.Ordinal));
         }

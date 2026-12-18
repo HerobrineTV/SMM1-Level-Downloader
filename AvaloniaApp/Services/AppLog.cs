@@ -18,6 +18,9 @@ public static class AppLog
     /// <summary>Entries of this session, newest first. Only changed on the UI thread.</summary>
     public static ObservableCollection<FeedEntry> Entries { get; } = [];
 
+    /// <summary>Log source (and filter in the log window) for the answers of the project's own API server.</summary>
+    public const string ApiServerSource = "API Server";
+
     /// <summary>Raised on the UI thread for every entry with level <see cref="FeedLevel.Error"/>.</summary>
     public static event Action<FeedEntry>? ErrorLogged;
 
