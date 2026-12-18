@@ -19,12 +19,7 @@ public partial class MainWindow
         foreach (var category in SettingsCategories)
         {
             var button = new Button { Tag = category, Classes = { "dsFilterButton" } };
-            button.Click += (_, _) =>
-            {
-                _settingsCategory = category;
-                SettingsSearchBox.Text = "";
-                ApplySettingsFilter();
-            };
+            button.Click += (_, _) => ShowSettingsCategory(category);
             _settingsCategoryButtons[category] = button;
             SettingsCategoryBar.Children.Add(button);
         }
@@ -38,6 +33,18 @@ public partial class MainWindow
         _settingsCategory = category;
         SettingsSearchBox.Text = "";
         ApplySettingsFilter();
+        if (category == "support") RefreshDatabaseProgress();
+    }
+
+    private DateTime _databaseProgressLoaded = DateTime.MinValue;
+
+    /// <summary>The overall database progress in the support category, loaded at most once a minute.</summary>
+    private void RefreshDatabaseProgress()
+    {
+        if (DateTime.UtcNow - _databaseProgressLoaded < TimeSpan.FromMinutes(1)) return;
+        _databaseProgressLoaded = DateTime.UtcNow;
+        DatabaseProgressBar.IsVisible = true;
+        _ = ShowDatabaseProgressAsync(DatabaseProgressText, DatabaseProgressBar);
     }
 
     private IEnumerable<Border> SettingsSections() =>

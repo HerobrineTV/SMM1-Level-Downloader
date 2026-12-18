@@ -1254,6 +1254,10 @@
                 <TextBlock x:Name="ContributeStatusText"
                            TextWrapping="Wrap"
                            Foreground="{DynamicResource DsTextBrush}" />
+                <StackPanel Spacing="6">
+                  <ProgressBar x:Name="DatabaseProgressBar" Minimum="0" Maximum="100" Height="8" IsIndeterminate="True" />
+                  <TextBlock x:Name="DatabaseProgressText" Classes="dsCaption" TextWrapping="Wrap" />
+                </StackPanel>
               </StackPanel>
             </Border>
 
