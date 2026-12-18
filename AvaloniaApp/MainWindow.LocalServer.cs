@@ -166,7 +166,7 @@ public sealed partial class MainWindow
     {
         LocalServerTab.Header = LS("LocalServerTab");
         LocalServerTitle.Text = LS("LocalServerTitle");
-        LocalServerIntro.Text = LS("LocalServerIntro");
+        LocalServerIntro.Text = LS("LocalServerIntro") + " " + LS("LocalServerCredits");
         LocalServerAutoStartCheckBox.Content = LS("LocalServerAutoStart");
         LocalServerCemuTitle.Text = "Cemu";
         LocalServerCemuHintText.Text = LS("LocalServerCemuHint");
@@ -263,7 +263,8 @@ public sealed partial class MainWindow
         ["LocalServerCoursesHint"] = "Course files come from the Wayback Machine at most 10 per minute together with thumbnail previews, so lists only show courses that are already cached. A course ID search in the game fetches the course on demand.",
         ["LocalServerLogTitle"] = "Log",
         ["LocalServerShowInGame"] = "Show in game",
-        ["LocalServerShownInGame"] = "{0} course(s) will appear in Course World highlights."
+        ["LocalServerShownInGame"] = "{0} course(s) will appear in Course World highlights.",
+        ["LocalServerCredits"] = "Based on SmmServer (MIT) and Kinnay's NintendoClients (MIT)."
     };
 
     private static readonly Dictionary<string, string> LocalServerGerman = new()
@@ -296,6 +297,7 @@ public sealed partial class MainWindow
         ["LocalServerCoursesHint"] = "Kursdateien kommen aus der Wayback Machine, zusammen mit den Vorschaubildern höchstens 10 pro Minute. Listen zeigen deshalb nur schon gespeicherte Kurse. Eine Kurs-ID-Suche im Spiel lädt den Kurs bei Bedarf.",
         ["LocalServerLogTitle"] = "Protokoll",
         ["LocalServerShowInGame"] = "Im Spiel anzeigen",
-        ["LocalServerShownInGame"] = "{0} Kurs(e) erscheinen in den Highlights der Kurswelt."
+        ["LocalServerShownInGame"] = "{0} Kurs(e) erscheinen in den Highlights der Kurswelt.",
+        ["LocalServerCredits"] = "Basiert auf SmmServer (MIT) und Kinnays NintendoClients (MIT)."
     };
 }
