@@ -126,7 +126,7 @@ public sealed class CourseCatalog : IDisposable
 
     private IEnumerable<CourseEntry> Playable => Store.All.Where(IsPlayable);
 
-    public TimeSpan FreshWait { get; init; } = TimeSpan.FromSeconds(3);
+    public TimeSpan FreshWait { get; init; } = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// Random levels from the database that are not cached yet, downloaded for a console list request.
@@ -272,7 +272,7 @@ public sealed class CourseCatalog : IDisposable
                 try { file = await LocalFiles(level.Id, token); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { _log.Warn($"local file for {level.Id}: {ex.Message}"); }
             }
-            file ??= FromApi(level);
+            file ??= await FromApiAsync(level, token);
             file ??= await _wayback.FetchAsync(level.Id, level.Url, priority, token);
             if (file == null)
             {
@@ -295,19 +295,35 @@ public sealed class CourseCatalog : IDisposable
         }
     }
 
-    /// <summary>Some levels carry their course file in the API answer (course_data_ash, base64); no archive request needed then.</summary>
-    private static byte[]? FromApi(ApiLevel level)
+    /// <summary>
+    /// Thumbnails for a course built from database data: the app's cached originals, or pictures it renders
+    /// from the course. Null: only original course files are used.
+    /// </summary>
+    public Func<ApiLevel, byte[], CancellationToken, Task<CourseThumbnails?>>? Thumbnails { get; set; }
+
+    /// <summary>
+    /// The database stores the main course data (course_data_ash) of many levels. Without a sub area in use,
+    /// the course file is built from it, so no archive download is needed.
+    /// </summary>
+    private async Task<byte[]?> FromApiAsync(ApiLevel level, CancellationToken token)
     {
+        if (Thumbnails == null) return null;
         var text = level.Raw?["course_data_ash"] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue<string>(out var s) ? s : null;
         if (string.IsNullOrEmpty(text)) return null;
         try
         {
-            var bytes = Convert.FromBase64String(text);
-            CoursePackage.Parse(bytes);
-            return bytes;
+            var mainAsh = Convert.FromBase64String(text);
+            var main = CourseBuilder.DecodeMain(mainAsh);
+            if (main == null || CourseBuilder.UsesSubArea(main)) return null;
+            var thumbnails = await Thumbnails(level, main, token);
+            if (thumbnails == null) return null;
+            var file = CourseBuilder.Build(mainAsh, main, thumbnails);
+            _log.Debug($"course {level.Id} built from database data");
+            return file;
         }
-        catch (Exception ex) when (ex is FormatException or InvalidDataException)
+        catch (Exception ex) when (ex is FormatException or InvalidDataException or InvalidOperationException)
         {
+            _log.Debug($"course {level.Id} could not be built from database data: {ex.Message}");
             return null;
         }
     }

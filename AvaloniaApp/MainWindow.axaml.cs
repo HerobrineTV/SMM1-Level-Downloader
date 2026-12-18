@@ -390,6 +390,13 @@ public sealed partial class MainWindow : Window
         base.OnClosed(e);
     }
 
+    private void SearchTextBox_OnKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Enter or Key.Return) || !SearchButton.IsEnabled) return;
+        e.Handled = true;
+        SearchButton_OnClick(SearchButton, new RoutedEventArgs(Button.ClickEvent));
+    }
+
     private async void SearchButton_OnClick(object? sender, RoutedEventArgs e)
     {
         SetSearchRunning(true);

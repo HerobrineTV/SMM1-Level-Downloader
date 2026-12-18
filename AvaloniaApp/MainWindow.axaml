@@ -104,6 +104,7 @@
               </Grid>
               <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                 <TextBox x:Name="SearchTextBox"
+                         KeyDown="SearchTextBox_OnKeyDown"
                          Watermark="Level name, level ID, creator name or creator ID" />
                 <Button x:Name="SearchButton" Grid.Column="1" Classes="dsPrimary" Click="SearchButton_OnClick">
                   <StackPanel Orientation="Horizontal" Spacing="7">

@@ -65,6 +65,7 @@ public sealed partial class MainWindow
         var log = new ServerLog();
         log.Written += entry => Dispatcher.UIThread.Post(() => AddLocalServerLog(entry));
         var server = new LocalSmmServer(LocalServerOptions, log, new PreviewArchiveBudget(_previewPolicy));
+        server.Catalog.Thumbnails = LocalServerThumbnailsAsync;
         try
         {
             server.Start();
