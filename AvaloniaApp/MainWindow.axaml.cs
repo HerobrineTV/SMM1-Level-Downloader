@@ -165,6 +165,7 @@ public sealed partial class MainWindow : Window
         InitializeDataBackedUi();
         InitializeSettingsCategories();
         InitializeContribution();
+        InitializeDonateContributeSwitch();
         Dispatcher.UIThread.Post(PrewarmTabs, DispatcherPriority.Background);
         ResetPrereleaseWarningOptOutIfStableRelease();
         await ShowPrereleaseWarningIfNeededAsync();

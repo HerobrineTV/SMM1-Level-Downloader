@@ -105,6 +105,29 @@
           </Button>
         </StackPanel>
         <TextBlock x:Name="NoteText" Classes="dsCaption" TextWrapping="Wrap" />
+        <Border Height="1" Background="{DynamicResource DsBorderBrush}" Margin="0,2" />
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <StackPanel Spacing="2" VerticalAlignment="Center">
+            <TextBlock x:Name="ContributeTitleText" Classes="donateName" FontSize="14" TextWrapping="Wrap" />
+            <TextBlock x:Name="ContributeHintText" Classes="dsCaption" TextWrapping="Wrap" />
+            <Button x:Name="ContributeMoreButton"
+                    Classes="dsGhost"
+                    Padding="0,2"
+                    HorizontalAlignment="Left"
+                    Click="ContributeMoreButton_OnClick">
+              <TextBlock x:Name="ContributeMoreText"
+                         FontSize="12"
+                         TextDecorations="Underline"
+                         Foreground="{DynamicResource DsAccentBrush}" />
+            </Button>
+          </StackPanel>
+          <ToggleSwitch x:Name="ContributeToggle"
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        OnContent=""
+                        OffContent=""
+                        IsCheckedChanged="ContributeToggle_OnChanged" />
+        </Grid>
       </StackPanel>
     </Border>
   </Grid>

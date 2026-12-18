@@ -137,6 +137,7 @@ public partial class MainWindow
         try
         {
             ContributeCheckBox.IsChecked = enabled;
+            DonateOverlay.ContributeEnabled = enabled;
         }
         finally
         {
@@ -159,6 +160,7 @@ public partial class MainWindow
     private void LoadContributionSettingsIntoUi()
     {
         ContributeCheckBox.IsChecked = _settings.Contribute.Enabled;
+        DonateOverlay.ContributeEnabled = _settings.Contribute.Enabled;
         ShowContributedCount(null);
     }
 
@@ -173,11 +175,29 @@ public partial class MainWindow
         ToolTip.SetTip(ContributedBadge, string.Format(TC("BadgeTip"), levels, verified));
     }
 
-    private void ContributedBadge_OnClick(object? sender, global::Avalonia.Interactivity.RoutedEventArgs e)
+    private void ContributedBadge_OnClick(object? sender, global::Avalonia.Interactivity.RoutedEventArgs e) =>
+        ShowContributionSettings();
+
+    private void ShowContributionSettings()
     {
         MainTabs.SelectedItem = SettingsTab;
         ShowSettingsCategory("support");
-        ContributeTitle.BringIntoView();
+        // After the tab switch has laid out, show the whole section, not just its title at the bottom edge.
+        Dispatcher.UIThread.Post(
+            () => (ContributeTitle.Parent?.Parent as Control ?? ContributeTitle).BringIntoView(),
+            DispatcherPriority.Background);
+    }
+
+    /// <summary>The Donate overlay offers the same opt-in as a switch.</summary>
+    private void InitializeDonateContributeSwitch()
+    {
+        DonateOverlay.ContributeEnabled = _settings.Contribute.Enabled;
+        DonateOverlay.ContributeChanged += (_, enabled) =>
+        {
+            _settings.Contribute.Asked = true;
+            SetContributionEnabled(enabled);
+        };
+        DonateOverlay.ContributeDetailsRequested += (_, _) => ShowContributionSettings();
     }
 
     private void ShowContributionStatus(ContributionStatus status)
@@ -212,6 +232,7 @@ public partial class MainWindow
         ContributeTitle.Text = TC("Title");
         ContributeCheckBox.Content = TC("CheckBox");
         ContributeHint.Text = TC("Hint");
+        DonateOverlay.SetContributeTexts(TC("CheckBox"), TC("DonateHint"), TC("DonateMore"));
         if (_contribution != null)
         {
             ShowContributionStatus(_contribution.Status);
@@ -259,7 +280,9 @@ public partial class MainWindow
         ["ProgressUnavailable"] = "The current progress could not be loaded.",
         ["Progress"] = "Progress so far: {0:N0} of {1:N0} levels have their details ({2:0.00} %).",
         ["PromptYes"] = "Yes, help",
-        ["PromptNo"] = "No, thanks"
+        ["PromptNo"] = "No, thanks",
+        ["DonateHint"] = "Free way to help: while the app is open, it fetches up to 3 missing levels per minute for the level database.",
+        ["DonateMore"] = "Details in the settings"
     };
 
     private static readonly Dictionary<string, string> ContributeGermanText = new()
@@ -292,6 +315,8 @@ public partial class MainWindow
         ["ProgressUnavailable"] = "Der aktuelle Fortschritt konnte nicht geladen werden.",
         ["Progress"] = "Bisheriger Fortschritt: {0:N0} von {1:N0} Leveln haben ihre Details ({2:0.00} %).",
         ["PromptYes"] = "Ja, mithelfen",
-        ["PromptNo"] = "Nein, danke"
+        ["PromptNo"] = "Nein, danke",
+        ["DonateHint"] = "Kostenlos helfen: Solange die App offen ist, holt sie bis zu 3 fehlende Level pro Minute für die Level-Datenbank.",
+        ["DonateMore"] = "Details in den Einstellungen"
     };
 }

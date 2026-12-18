@@ -21,6 +21,7 @@ public partial class DonateOverlay : UserControl
 
     private Control? _origin;
     private bool _isClosing;
+    private bool _settingContribute;
     private int _animationId;
 
     public DonateOverlay()
@@ -29,6 +30,38 @@ public partial class DonateOverlay : UserControl
     }
 
     public bool IsOpen => IsVisible && !_isClosing;
+
+    /// <summary>The user flipped the "help fill the level database" switch (the opt-in from the settings).</summary>
+    public event EventHandler<bool>? ContributeChanged;
+
+    /// <summary>The user wants the full explanation in the settings.</summary>
+    public event EventHandler? ContributeDetailsRequested;
+
+    /// <summary>Mirrors the opt-in setting without raising <see cref="ContributeChanged"/>.</summary>
+    public bool ContributeEnabled
+    {
+        get => ContributeToggle.IsChecked == true;
+        set
+        {
+            _settingContribute = true;
+            try
+            {
+                ContributeToggle.IsChecked = value;
+            }
+            finally
+            {
+                _settingContribute = false;
+            }
+        }
+    }
+
+    public void SetContributeTexts(string title, string hint, string more)
+    {
+        ContributeTitleText.Text = title;
+        ContributeHintText.Text = hint;
+        ContributeMoreText.Text = more;
+        AutomationProperties.SetName(ContributeToggle, title);
+    }
 
     /// <summary>Texts in the current app language.</summary>
     public void SetTexts(string title, string description, string kofiHint, string sponsorsHint, string note, string close)
@@ -49,7 +82,7 @@ public partial class DonateOverlay : UserControl
         _isClosing = false;
         IsVisible = true;
         UpdateLayout();
-        KofiButton.Focus();
+        Focus();
         Animate(opening: true);
     }
 
@@ -86,6 +119,20 @@ public partial class DonateOverlay : UserControl
     {
         DesktopIntegration.OpenUrl(SponsorsUrl);
         Close();
+    }
+
+    private void ContributeToggle_OnChanged(object? sender, RoutedEventArgs e)
+    {
+        if (!_settingContribute)
+        {
+            ContributeChanged?.Invoke(this, ContributeToggle.IsChecked == true);
+        }
+    }
+
+    private void ContributeMoreButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        Close();
+        ContributeDetailsRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void CloseButton_OnClick(object? sender, RoutedEventArgs e) => Close();
