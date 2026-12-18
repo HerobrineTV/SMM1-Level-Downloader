@@ -23,6 +23,22 @@ tags:
   - name: Search
   - name: Courses
   - name: Status
+  - name: Contribute
+    description: |
+      Used by the SMM1 Level Downloader when the user opted in to "Support the project". The app
+      fetches levels the database lacks from the Wayback Machine itself and uploads the packed
+      course file; this API never downloads anything. Every upload is checked (packed SMM1 course,
+      course data CRC32, course name equals the database name) and some are cross-checked by a
+      second installation. Uploads are parsed in memory only and never written to disk.
+
+      **Authentication.** `POST /contrib/register` returns an installation id and a token; all other
+      calls send `Authorization: Bearer <instanceId>.<token>`.
+
+      **Limits.** Per installation 3 uploads (leased and submitted together) and 6 lease requests per
+      minute, at most 3 open leases; per IP 10 uploads and 20 lease requests. A lease reserves a level
+      for 10 minutes; after that it is free again. All installations together get at most a configured
+      number of levels per minute, and leases pause for 6 hours when several installations report
+      429/503 from the archive.
 paths:
   /searchLevels/{searchParam}/{site}:
     get:
@@ -323,6 +339,196 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/CrawlProgress' }
 
+  /contrib/register:
+    post:
+      tags: [Contribute]
+      summary: Register this installation (or get a new token for it)
+      description: |
+        The same machine hash always maps to the same installation (a reinstall gets its id back with
+        a new token, a blocked installation stays blocked). New installations per IP and day are limited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [machineHash]
+              properties:
+                machineHash: { type: string, pattern: '^[0-9a-f]{64}$', description: 'SHA-256 (hex) of a salted OS machine id.' }
+                instanceId: { type: string, format: uuid, nullable: true, description: 'Known id; with a valid token nothing changes.' }
+                token: { type: string, nullable: true }
+                appVersion: { type: string }
+                platform: { type: string, example: windows }
+      responses:
+        '200':
+          description: Installation id and token.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  instanceId: { type: string, format: uuid }
+                  token: { type: string }
+        '400': { description: machineHash missing or malformed. }
+        '403': { $ref: '#/components/responses/ContribBanned' }
+        '429': { description: Too many new installations from this IP today. }
+
+  /contrib/lease:
+    post:
+      tags: [Contribute]
+      summary: Reserve levels to fetch
+      description: |
+        Returns up to `count` levels (max 3 open per installation) with their archive URL. `purpose`
+        is `fetch` for a level without details or `verify` for a cross-check of a stored level.
+        An empty list comes with `retryAfterSec`, and with `pausedUntil` during a collective pause.
+      security: [{ contribToken: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                count: { type: integer, minimum: 1, maximum: 3, default: 1 }
+      responses:
+        '200':
+          description: Leases (possibly none).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  leases:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        levelid: { type: integer }
+                        leaseId: { type: string, example: 0123456789abcdef0123456789abcdef }
+                        purpose: { type: string, enum: [fetch, verify] }
+                        url: { type: string }
+                        expiresAt: { type: string, format: date-time }
+                  leaseSeconds: { type: integer, example: 600 }
+                  retryAfterSec: { type: integer }
+                  pausedUntil: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/ContribUnknown' }
+        '403': { $ref: '#/components/responses/ContribBanned' }
+        '429': { $ref: '#/components/responses/ContribTooFast' }
+
+  /contrib/upload/{leaseId}:
+    post:
+      tags: [Contribute]
+      summary: Upload the packed course file of a leased level
+      security: [{ contribToken: [] }]
+      parameters:
+        - { name: leaseId, in: path, required: true, schema: { type: string, pattern: '^[0-9a-f]{32}$' } }
+      requestBody:
+        required: true
+        description: The file exactly as the Wayback Machine served it (ASH0 chunks), max 256 KB.
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '200':
+          description: '`stored`, `duplicate` (someone was faster) or `verified` (cross-check).'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [stored, duplicate, verified] }
+        '401': { $ref: '#/components/responses/ContribUnknown' }
+        '403': { $ref: '#/components/responses/ContribBanned' }
+        '404': { description: Lease unknown or held by someone else. }
+        '410': { description: Lease expired. }
+        '422': { $ref: '#/components/responses/ContribRejected' }
+        '429': { $ref: '#/components/responses/ContribTooFast' }
+
+  /contrib/submit/{levelid}:
+    post:
+      tags: [Contribute]
+      summary: Send along a level the user downloaded anyway
+      description: |
+        No lease needed. Stored if the database has no details or no course file for the level yet,
+        otherwise `duplicate`. Same checks and the same upload limit as `/contrib/upload`.
+      security: [{ contribToken: [] }]
+      parameters:
+        - { name: levelid, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '200':
+          description: Stored or already there.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [stored, duplicate] }
+        '401': { $ref: '#/components/responses/ContribUnknown' }
+        '403': { $ref: '#/components/responses/ContribBanned' }
+        '422': { $ref: '#/components/responses/ContribRejected' }
+        '429': { $ref: '#/components/responses/ContribTooFast' }
+
+  /contrib/report/{leaseId}:
+    post:
+      tags: [Contribute]
+      summary: Give a leased level back
+      description: |
+        `not_archived`: the Wayback Machine has no capture (stored as not archived once two
+        installations agree). `failed`: any other failure. `throttled`: the archive answered 429/503.
+      security: [{ contribToken: [] }]
+      parameters:
+        - { name: leaseId, in: path, required: true, schema: { type: string, pattern: '^[0-9a-f]{32}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [not_archived, failed, throttled] }
+      responses:
+        '200':
+          description: Released.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: released }
+        '401': { $ref: '#/components/responses/ContribUnknown' }
+        '404': { description: Lease unknown or held by someone else. }
+
+  /contrib/me:
+    get:
+      tags: [Contribute]
+      summary: Numbers of this installation
+      security: [{ contribToken: [] }]
+      responses:
+        '200':
+          description: Counts.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  instanceId: { type: string, format: uuid }
+                  accepted: { type: integer }
+                  verified: { type: integer }
+                  notArchived: { type: integer }
+                  rejected: { type: integer }
+                  pausedUntil: { type: string, format: date-time, nullable: true }
+                  limits:
+                    type: object
+                    properties:
+                      uploadsPerMin: { type: integer, example: 3 }
+                      leaseSeconds: { type: integer, example: 600 }
+        '401': { $ref: '#/components/responses/ContribUnknown' }
+
   /ping:
     get:
       tags: [Status]
@@ -338,6 +544,11 @@ paths:
                   message: { type: string, example: pong }
 
 components:
+  securitySchemes:
+    contribToken:
+      type: http
+      scheme: bearer
+      description: '`<instanceId>.<token>` from `POST /contrib/register`.'
   parameters:
     searchParam:
       name: searchParam
@@ -401,6 +612,35 @@ components:
       schema: { type: string, enum: [asc, desc], default: desc }
 
   responses:
+    ContribUnknown:
+      description: Unknown installation or token; register again.
+    ContribBanned:
+      description: This installation is blocked.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error: { type: string, example: banned }
+              reason: { type: string }
+    ContribTooFast:
+      description: Too many requests.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error: { type: string }
+              retryAfterSec: { type: integer }
+    ContribRejected:
+      description: The file did not pass the check.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error: { type: string, example: rejected }
+              reason: { type: string, example: course name in the file does not match this level }
     BadRequest:
       description: Invalid parameter.
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
