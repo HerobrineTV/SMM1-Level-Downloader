@@ -109,8 +109,11 @@ public sealed class WaybackPreviewFetcher
         _send = send;
     }
 
-    /// <summary>Transport with redirects, cookies and automatic decompression disabled.</summary>
-    public static WaybackPreviewFetcher CreateDefault()
+    /// <summary>
+    /// Transport with redirects, cookies and automatic decompression disabled. <paramref name="userAgent"/>
+    /// names the app honestly (used by the opt-in contribution); null sends no User-Agent like before.
+    /// </summary>
+    public static WaybackPreviewFetcher CreateDefault(string? userAgent = null)
     {
         var handler = new SocketsHttpHandler
         {
@@ -120,6 +123,11 @@ public sealed class WaybackPreviewFetcher
             ConnectTimeout = HeaderTimeout
         };
         var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        if (!string.IsNullOrEmpty(userAgent))
+        {
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", userAgent);
+        }
+
         return new WaybackPreviewFetcher((request, token) =>
             client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token));
     }

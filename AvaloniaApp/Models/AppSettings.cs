@@ -97,6 +97,36 @@ public sealed class AppSettings
 
     [JsonPropertyName("backup")]
     public BackupSettings Backup { get; set; } = new();
+
+    [JsonPropertyName("contribute")]
+    public ContributeSettings Contribute { get; set; } = new();
+}
+
+/// <summary>Opt-in: fetch a few levels per minute that the database lacks and send them to the project's server.</summary>
+public sealed class ContributeSettings
+{
+    /// <summary>Off by default; only the user turns it on (settings or the one-time question).</summary>
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; }
+
+    /// <summary>The one-time question after the update was answered (either way).</summary>
+    [JsonPropertyName("asked")]
+    public bool Asked { get; set; }
+
+    /// <summary>Installation id handed out by the server; also kept outside the data folder.</summary>
+    [JsonPropertyName("instanceId")]
+    public string InstanceId { get; set; } = "";
+
+    [JsonPropertyName("token")]
+    public string Token { get; set; } = "";
+
+    /// <summary>Levels this installation added to the database, as the server last reported (shown offline too).</summary>
+    [JsonPropertyName("contributedLevels")]
+    public int ContributedLevels { get; set; }
+
+    /// <summary>Stored levels of this installation that a second one confirmed.</summary>
+    [JsonPropertyName("verifiedLevels")]
+    public int VerifiedLevels { get; set; }
 }
 
 /// <summary>Backups of the downloaded courses and data files (ZIP per run into a folder of the user's choice).</summary>

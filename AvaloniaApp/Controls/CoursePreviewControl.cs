@@ -238,6 +238,10 @@ public sealed class CoursePreviewControl : Control
         var pipeContentObjects = drawableObjects
             .Where(obj => IsPipeContentObject(obj, pipes))
             .ToHashSet();
+        var curvedTracks = drawableObjects
+            .Where(obj => obj.Type == 59 && ((obj.Flags >> 22) & 7) >= 4)
+            .GroupBy(obj => obj.LinkId)
+            .ToDictionary(group => group.Key, group => group.First());
 
         // Back to front like the game: air signs, the start arrow, plants on the ground, blocks and terrain,
         // tracks, then enemies, items, checkpoint flags and the rest.
@@ -245,10 +249,14 @@ public sealed class CoursePreviewControl : Control
         {
             foreach (var obj in drawableObjects)
             {
-                if (GetDrawLayer(obj) != layer || pipeContentObjects.Contains(obj))
+                // Tracks (59) are drawn by DrawTracks; their sheet cell is only an endpoint marker.
+                if (obj.Type == 59 || GetDrawLayer(obj) != layer || pipeContentObjects.Contains(obj))
                 {
                     continue;
                 }
+
+                // Objects riding a curved track sit at the middle of its arc.
+                using var onCurve = context.PushTransform(Matrix.CreateTranslation(GetCurvedTrackOffset(obj, curvedTracks, height)));
 
                 if (TryDrawSpecialObject(context, course, obj, height))
                 {
@@ -265,13 +273,8 @@ public sealed class CoursePreviewControl : Control
         DrawObjectsOf(DrawLayer.Terrain, PipeDrawLayer.GroundDecoration);
         DrawObjectsOf(DrawLayer.Terrain, PipeDrawLayer.GroundBase);
         DrawTracks(context, drawableObjects.Where(obj => obj.Type == 59).ToList(), height);
-        DrawObjectsOf(DrawLayer.Object);
 
-        foreach (var pipe in pipes)
-        {
-            DrawCourseObject(context, course, pipe, height, PipeDrawLayer.Outlet);
-        }
-
+        // Objects in pipes come out of the opening: they go behind the pipes.
         foreach (var pipeContent in pipeContentObjects)
         {
             if (TryFindPipeForContent(pipeContent, pipes, out var pipe))
@@ -286,6 +289,13 @@ public sealed class CoursePreviewControl : Control
             {
                 DrawPipeChild(context, course, pipe, pipeChild, height);
             }
+        }
+
+        DrawObjectsOf(DrawLayer.Object);
+
+        foreach (var pipe in pipes)
+        {
+            DrawCourseObject(context, course, pipe, height, PipeDrawLayer.Outlet);
         }
 
         DrawCastleLava(context, course, width, height);
@@ -1639,10 +1649,9 @@ public sealed class CoursePreviewControl : Control
     }
 
     /// <summary>Things in a pipe sit upright in its opening, whichever way the pipe points.</summary>
-    private static double GetPipeChildRotation(CourseObjectPreview pipe, CourseObjectPreview child)
-    {
-        return IsDirectionalObject(child) ? GetDirectionalObjectRotation(child) : 0;
-    }
+    /// <summary>Objects in a pipe stand on its opening, so they turn with the pipe (0 right, 1 left, 2 up, 3 down).</summary>
+    private static double GetPipeChildRotation(CourseObjectPreview pipe) =>
+        GetPipeDirection(pipe) switch { 0 => Math.PI / 2, 1 => -Math.PI / 2, 3 => Math.PI, _ => 0 };
 
     private static Point GetObjectRenderCenter(CourseObjectPreview obj, IReadOnlyList<SpriteCell> cells, double courseHeight)
     {
@@ -1689,14 +1698,26 @@ public sealed class CoursePreviewControl : Control
         var maxY = cells.Max(cell => (cell.Y * size) + size);
         var sourceWidth = Math.Max(1, maxX - minX);
         var sourceHeight = Math.Max(1, maxY - minY);
+        // The object is drawn upright (as if the pipe pointed up), standing a quarter tile inside the
+        // pipe's opening, then turned with the pipe. The pipe is drawn over its feet.
         var target = GetPipeOutletPlacement(pipe);
-        var targetCenterX = target.X + (target.Width / 2);
-        var targetCenterY = target.Y + (target.Height / 2);
-        var originX = targetCenterX - (sourceWidth / 2) - minX;
-        var originY = targetCenterY - (sourceHeight / 2) - minY;
+        var outward = GetPipeDirection(pipe) switch { 0 => new Vector(1, 0), 1 => new Vector(-1, 0), 3 => new Vector(0, -1), _ => new Vector(0, 1) };
+        // Items (coins, power-ups, springs, switches) stay upright and sit just outside the opening.
+        var isItem = child.Type is 8 or 10 or 18 or 19 or 20 or 33 or 34 or 35 or 44;
+        var rotation = isItem ? 0 : GetPipeChildRotation(pipe);
+        var inset = isItem ? -0.5 : 0.25;
+        var pivotX = target.X + (target.Width / 2) + (outward.X * (0.5 - inset));
+        var pivotY = target.Y + (target.Height / 2) + (outward.Y * (0.5 - inset));
+        if (isItem)
+        {
+            // Centre the item on the point half a tile out of the opening.
+            pivotY -= sourceHeight / 2.0;
+        }
+
+        var originX = pivotX - (sourceWidth / 2) - minX;
+        var originY = pivotY - minY;
         var rotateDirectionalObject = IsDirectionalObject(child);
-        var rotation = GetPipeChildRotation(pipe, child);
-        var center = new Point(targetCenterX * Tile, courseHeight - (targetCenterY * Tile));
+        var center = new Point(pivotX * Tile, courseHeight - (pivotY * Tile));
         IDisposable? transform = Math.Abs(rotation) > double.Epsilon
             ? context.PushTransform(Matrix.CreateTranslation(-center.X, -center.Y) *
                                     Matrix.CreateRotation(rotation) *
@@ -1907,6 +1928,38 @@ public sealed class CoursePreviewControl : Control
         return obj.Type == 29;
     }
 
+    /// <summary>
+    /// Pixel offset that moves an object riding a curved track from its stored tile to the middle
+    /// of the track's arc (the course file keeps the tile the object was placed on).
+    /// </summary>
+    private static Vector GetCurvedTrackOffset(CourseObjectPreview obj, IReadOnlyDictionary<int, CourseObjectPreview> curvedTracks,
+        double courseHeight)
+    {
+        if (obj.Type == 59 || !IsOnTrack(obj) || !curvedTracks.TryGetValue(obj.LinkId, out var track))
+        {
+            return default;
+        }
+
+        var (arcCenter, startAngle, endAngle) = GetTrackArc(track, courseHeight);
+        var middle = (startAngle + endAngle) / 2;
+        var target = arcCenter + new Vector(Math.Cos(middle) * 2 * Tile, Math.Sin(middle) * 2 * Tile);
+        var current = new Point((obj.X + obj.Width / 2.0) * Tile, courseHeight - ((obj.Y + obj.Height / 2.0) * Tile));
+        return target - current;
+    }
+
+    /// <summary>Centre (in pixels) and angles of a curved track's quarter circle, radius two tiles.</summary>
+    private static (Point Center, double Start, double End) GetTrackArc(CourseObjectPreview track, double courseHeight)
+    {
+        var center = new Point((track.RawX / 160.0 + 1) * Tile, courseHeight - ((track.RawY / 160.0 + 1) * Tile));
+        return ((track.Flags >> 22) & 7) switch
+        {
+            4 => (center + new Vector(Tile, -Tile), Math.PI / 2, Math.PI),
+            5 => (center + new Vector(-Tile, Tile), -Math.PI / 2, 0.0),
+            6 => (center + new Vector(Tile, Tile), Math.PI, Math.PI * 1.5),
+            _ => (center + new Vector(-Tile, -Tile), 0.0, Math.PI / 2)
+        };
+    }
+
     private static void DrawTracks(DrawingContext context, IReadOnlyList<CourseObjectPreview> tracks, double courseHeight)
     {
         if (tracks.Count == 0)
@@ -1967,13 +2020,7 @@ public sealed class CoursePreviewControl : Control
         }
 
         var radius = 2 * Tile;
-        var (arcCenter, startAngle, endAngle) = shape switch
-        {
-            4 => (center + new Vector(Tile, -Tile), Math.PI / 2, Math.PI),
-            5 => (center + new Vector(-Tile, Tile), -Math.PI / 2, 0.0),
-            6 => (center + new Vector(Tile, Tile), Math.PI, Math.PI * 1.5),
-            _ => (center + new Vector(-Tile, -Tile), 0.0, Math.PI / 2)
-        };
+        var (arcCenter, startAngle, endAngle) = GetTrackArc(track, courseHeight);
 
         const int segmentCount = 32;
         var angleStep = (endAngle - startAngle) / segmentCount;
@@ -2085,7 +2132,7 @@ public sealed class CoursePreviewControl : Control
         { Type: 66, SubType: 0 } => DrawLayer.AirSign,
         { Type: 38 } => DrawLayer.StartSign,
         { Type: 59 } => DrawLayer.Object, // tracks are drawn on their own between terrain and objects
-        { IsBlock: true } => DrawLayer.Terrain,
+        { IsBlock: true } when !IsOnTrack(obj) => DrawLayer.Terrain, // blocks riding a track go in front of it
         _ => DrawLayer.Object
     };
 

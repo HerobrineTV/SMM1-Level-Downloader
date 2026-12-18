@@ -13,6 +13,12 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
     private static readonly string[] OutputNames = ["thumbnail0.tnl", "course_data.cdt", "course_data_sub.cdt", "thumbnail1.tnl"];
     private readonly HttpClient _httpClient = new();
 
+    /// <summary>
+    /// The packed archive file of a finished download, right before it is deleted (the opt-in
+    /// contribution sends it along if the level database lacks the level). Raised on a worker thread.
+    /// </summary>
+    public event Action<LevelInfo, byte[]>? PackedCourseDownloaded;
+
     public async Task DownloadAsync(
         LevelInfo level,
         string? packFolder,
@@ -70,6 +76,11 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
                 status.Report("Patching course files...");
                 CourseFilePatcher.PatchFolder(targetDirectory, level.LevelId, level.CreatorMiiData);
             }, cancellationToken);
+
+            if (PackedCourseDownloaded is { } downloaded)
+            {
+                downloaded(level, await File.ReadAllBytesAsync(packedFile, cancellationToken));
+            }
 
             File.Delete(packedFile);
             level.Pack = ResolvePackName(packFolder);

@@ -1,0 +1,322 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using SMMDownloader.Avalonia.Controls;
+using SMMDownloader.Avalonia.Services;
+using SMMDownloader.Avalonia.Services.Contribution;
+using SMMDownloader.Avalonia.Services.Thumbnails;
+
+namespace SMMDownloader.Avalonia;
+
+/// <summary>
+/// Opt-in "Support the project": while the app is open, fetch up to 3 levels per minute that the level
+/// database lacks and send them to the project's server. Off by default; asked once after the update.
+/// </summary>
+public partial class MainWindow
+{
+    private ContributionService? _contribution;
+    private DispatcherTimer? _contributionDownloadWatch;
+    private volatile bool _anyDownloadRunning;
+
+    private static string ContributionUserAgent =>
+        $"SMM1-Level-Downloader/{CurrentReleaseTag} (+https://github.com/HerobrineTV/SMM1-Level-Downloader; opt-in contribution, at most 3 levels per minute)";
+
+    /// <summary>Needs the loaded settings and the preview budget (InitializeThumbnailPreview).</summary>
+    private void InitializeContribution()
+    {
+        if (_contribution != null || _previewCoordinator == null)
+        {
+            return;
+        }
+
+        var fetcher = WaybackPreviewFetcher.CreateDefault(ContributionUserAgent);
+        _contribution = new ContributionService(
+            _settings.Contribute,
+            () => Dispatcher.UIThread.Post(() => _store.SaveSettings(_settings)),
+            new ContributionClient(() => _settings.ApiLink, CurrentReleaseTag),
+            _previewCoordinator.Policy,
+            fetcher.FetchAsync,
+            () => _anyDownloadRunning);
+        _contribution.StatusChanged += status => Dispatcher.UIThread.Post(() => ShowContributionStatus(status));
+        // Normal downloads go along when the database has no details or no course file for the level yet.
+        _downloadService.PackedCourseDownloaded += (level, packed) =>
+        {
+            if (_settings.Contribute.Enabled && !(level.ArchiveStatus == 1 && level.HasCourseFile == true))
+            {
+                _contribution?.SubmitDownloaded(level.LevelId, packed);
+            }
+        };
+
+        // Downloads always come first; the dictionary is only read on the UI thread.
+        _contributionDownloadWatch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _contributionDownloadWatch.Tick += (_, _) => _anyDownloadRunning = _downloadStates.Values.Any(state => state.IsDownloading);
+        _contributionDownloadWatch.Start();
+
+        _contribution.Apply();
+        ShowContributionStatus(_contribution.Status);
+    }
+
+    private void DisposeContribution()
+    {
+        _contributionDownloadWatch?.Stop();
+        _contribution?.Dispose();
+        _contribution = null;
+    }
+
+    /// <summary>Asked once after the update that brought the option (and on a fresh install).</summary>
+    private async Task AskForContributionIfNeededAsync()
+    {
+        if (_settings.Contribute.Asked)
+        {
+            return;
+        }
+
+        var yes = new Button { Content = TC("PromptYes"), Classes = { "dsPrimary" } };
+        var no = new Button { Content = TC("PromptNo") };
+        var progressText = DsDialog.Text(TC("ProgressLoading"));
+        var progressBar = new ProgressBar { Minimum = 0, Maximum = 100, Height = 8, IsIndeterminate = true };
+        var dialog = DsDialog.Create(
+            TC("PromptTitle"),
+            560,
+            [DsDialog.Text(TC("PromptText")), progressText, progressBar, DsDialog.Text(TC("PromptSettingsHint"))],
+            no,
+            yes);
+        _ = ShowDatabaseProgressAsync(progressText, progressBar);
+        yes.Click += (_, _) => dialog.Close(true);
+        no.Click += (_, _) => dialog.Close(false);
+        var join = await dialog.ShowDialog<bool>(this);
+
+        _settings.Contribute.Asked = true;
+        SetContributionEnabled(join);
+    }
+
+    /// <summary>Fills the dialog with the database progress from the API (GET /crawlprogress).</summary>
+    private async Task ShowDatabaseProgressAsync(TextBlock text, ProgressBar bar)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeCts.Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        CrawlProgress? progress = null;
+        try
+        {
+            progress = await _apiClient.GetCrawlProgressAsync(_settings, timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        bar.IsIndeterminate = false;
+        if (progress is not { TotalLevels: > 0 })
+        {
+            text.Text = TC("ProgressUnavailable");
+            bar.IsVisible = false;
+            return;
+        }
+
+        var culture = ContributionCulture;
+        var percent = progress.Processed * 100.0 / progress.TotalLevels;
+        bar.Value = Math.Max(percent, 0.5); // a sliver stays visible at the start
+        text.Text = string.Format(culture, TC("Progress"), progress.Processed, progress.TotalLevels, percent);
+    }
+
+    private void ContributeCheckBox_OnChanged(object? sender, RoutedEventArgs e)
+    {
+        if (!IsInitialized || _isLoadingSettings)
+        {
+            return;
+        }
+
+        _settings.Contribute.Asked = true;
+        SetContributionEnabled(ContributeCheckBox.IsChecked == true);
+    }
+
+    private void SetContributionEnabled(bool enabled)
+    {
+        _settings.Contribute.Enabled = enabled;
+        _store.SaveSettings(_settings);
+        _isLoadingSettings = true;
+        try
+        {
+            ContributeCheckBox.IsChecked = enabled;
+            DonateOverlay.ContributeEnabled = enabled;
+        }
+        finally
+        {
+            _isLoadingSettings = false;
+        }
+
+        AppLog.Info(enabled ? "Contribution to the level database turned on." : "Contribution to the level database turned off.", "Contribute");
+        _contribution?.Apply();
+        if (_contribution != null)
+        {
+            ShowContributionStatus(_contribution.Status);
+        }
+    }
+
+    private System.Globalization.CultureInfo ContributionCulture =>
+        string.Equals(_settings.Language, "de", StringComparison.OrdinalIgnoreCase)
+            ? System.Globalization.CultureInfo.GetCultureInfo("de-DE")
+            : System.Globalization.CultureInfo.GetCultureInfo("en-US");
+
+    private void LoadContributionSettingsIntoUi()
+    {
+        ContributeCheckBox.IsChecked = _settings.Contribute.Enabled;
+        DonateOverlay.ContributeEnabled = _settings.Contribute.Enabled;
+        ShowContributedCount(null);
+    }
+
+    /// <summary>Header badge: levels this installation added to the database (server count, cached for offline).</summary>
+    private void ShowContributedCount(ContributionStats? totals)
+    {
+        var levels = totals?.Accepted ?? _settings.Contribute.ContributedLevels;
+        var verified = totals?.Verified ?? _settings.Contribute.VerifiedLevels;
+        ContributedBadge.IsVisible = _settings.Contribute.Enabled || levels > 0;
+        ContributedBadgeText.Text = string.Format(ContributionCulture,
+            levels == 1 ? TC("BadgeOne") : TC("BadgeMany"), levels);
+        ToolTip.SetTip(ContributedBadge, string.Format(TC("BadgeTip"), levels, verified));
+    }
+
+    private void ContributedBadge_OnClick(object? sender, global::Avalonia.Interactivity.RoutedEventArgs e) =>
+        ShowContributionSettings();
+
+    private void ShowContributionSettings()
+    {
+        MainTabs.SelectedItem = SettingsTab;
+        ShowSettingsCategory("support");
+        // After the tab switch has laid out, show the whole section, not just its title at the bottom edge.
+        Dispatcher.UIThread.Post(
+            () => (ContributeTitle.Parent?.Parent as Control ?? ContributeTitle).BringIntoView(),
+            DispatcherPriority.Background);
+    }
+
+    /// <summary>The Donate overlay offers the same opt-in as a switch.</summary>
+    private void InitializeDonateContributeSwitch()
+    {
+        DonateOverlay.ContributeEnabled = _settings.Contribute.Enabled;
+        DonateOverlay.ContributeChanged += (_, enabled) =>
+        {
+            _settings.Contribute.Asked = true;
+            SetContributionEnabled(enabled);
+        };
+        DonateOverlay.ContributeDetailsRequested += (_, _) => ShowContributionSettings();
+    }
+
+    private void ShowContributionStatus(ContributionStatus status)
+    {
+        var line = status.State switch
+        {
+            ContributionState.Off => TC("StateOff"),
+            ContributionState.Starting => TC("StateStarting"),
+            ContributionState.Working => TC("StateWorking"),
+            ContributionState.Yielding => TC("StateYielding"),
+            ContributionState.Paused => status.Until is { } until
+                ? string.Format(TC("StatePausedUntil"), until.ToLocalTime().ToString("HH:mm"))
+                : TC("StatePaused"),
+            ContributionState.Idle => TC("StateIdle"),
+            ContributionState.NotOffered => TC("StateNotOffered"),
+            ContributionState.Banned => string.Format(TC("StateBanned"), status.Detail ?? "-"),
+            _ => string.Format(TC("StateError"), status.Detail ?? "-")
+        };
+
+        if (status.SessionStored > 0 || status.SessionChecked > 0 || status.Totals != null)
+        {
+            line += " " + string.Format(TC("Counts"), status.SessionStored, status.SessionChecked,
+                status.Totals?.Accepted ?? status.SessionStored);
+        }
+
+        ContributeStatusText.Text = line;
+        ShowContributedCount(status.Totals);
+    }
+
+    private void ApplyContributionTexts()
+    {
+        ContributeTitle.Text = TC("Title");
+        ContributeCheckBox.Content = TC("CheckBox");
+        ContributeHint.Text = TC("Hint");
+        DonateOverlay.SetContributeTexts(TC("CheckBox"), TC("DonateHint"), TC("DonateMore"));
+        if (_contribution != null)
+        {
+            ShowContributionStatus(_contribution.Status);
+        }
+        else
+        {
+            ContributeStatusText.Text = TC("StateOff");
+            ShowContributedCount(null);
+        }
+    }
+
+    private string TC(string key)
+    {
+        var de = string.Equals(_settings.Language, "de", StringComparison.OrdinalIgnoreCase);
+        return de && ContributeGermanText.TryGetValue(key, out var text) ? text : ContributeEnglishText[key];
+    }
+
+    private static readonly Dictionary<string, string> ContributeEnglishText = new()
+    {
+        ["Title"] = "Support the project",
+        ["AutostartTitle"] = "Autostart",
+        ["AutostartCheckBox"] = "Start the downloader when I log in",
+        ["AutostartHint"] = "Opens minimised in the taskbar, so contributing to the database and the background tasks run without you starting it. Only for your user, no admin rights needed.",
+        ["AutostartFailed"] = "The system did not allow the autostart entry; see the log for details.",
+        ["CheckBox"] = "Help fill the level database",
+        ["Hint"] = "While the downloader is open, it fetches up to 3 levels per minute that the level database does not have yet from the Internet Archive and sends them to the project's server, which checks them and adds their details (style, theme, objects, course file) for everyone. Levels you download yourself are sent along too if the database still lacks them. Your own downloads and thumbnails always come first: it pauses while you download and stops at once if the archive asks to slow down. Course files are only kept in memory and never saved. To recognise misuse, the server gives this installation an id and receives a salted hash of your computer's machine id; nothing else about you is sent. Off by default, you can turn it off here at any time.",
+        ["StateOff"] = "Not taking part.",
+        ["StateStarting"] = "Starting...",
+        ["StateWorking"] = "Taking part.",
+        ["StateYielding"] = "Waiting: downloads and thumbnails go first.",
+        ["StatePaused"] = "Paused because the archive asked to slow down.",
+        ["StatePausedUntil"] = "Paused until {0} because the archive asked to slow down.",
+        ["StateIdle"] = "Nothing to do right now, asking again later.",
+        ["StateNotOffered"] = "The server does not accept contributions yet; trying again later.",
+        ["StateBanned"] = "The server no longer accepts contributions from this installation ({0}).",
+        ["StateError"] = "Problem, trying again later ({0}).",
+        ["Counts"] = "This session: {0} new levels, {1} checks. In total: {2} levels.",
+        ["BadgeOne"] = "{0:N0} level contributed",
+        ["BadgeMany"] = "{0:N0} levels contributed",
+        ["BadgeTip"] = "Levels this installation added to the database: {0}. Confirmed by a second installation: {1}. Click for the settings.",
+        ["PromptTitle"] = "Help fill the level database?",
+        ["PromptText"] = "Many levels in the database still lack their details and course file. While the downloader is open, it can fetch up to 3 of them per minute from the Internet Archive and send them to the project's server, along with levels you download yourself that the database lacks. Your own downloads always come first, files are only kept in memory, and the server only gets an id for this installation and a salted hash of your machine id to recognise misuse.",
+        ["PromptSettingsHint"] = "You can change this at any time under Settings > Support the project.",
+        ["ProgressLoading"] = "Loading the database progress...",
+        ["ProgressUnavailable"] = "The current progress could not be loaded.",
+        ["Progress"] = "Progress so far: {0:N0} of {1:N0} levels have their details ({2:0.00} %).",
+        ["PromptYes"] = "Yes, help",
+        ["PromptNo"] = "No, thanks",
+        ["DonateHint"] = "Free way to help: while the app is open, it fetches up to 3 missing levels per minute for the level database.",
+        ["DonateMore"] = "Details in the settings"
+    };
+
+    private static readonly Dictionary<string, string> ContributeGermanText = new()
+    {
+        ["Title"] = "Projekt unterstützen",
+        ["AutostartTitle"] = "Autostart",
+        ["AutostartCheckBox"] = "Downloader beim Anmelden starten",
+        ["AutostartHint"] = "Öffnet sich minimiert in der Taskleiste, damit der Datenbank-Beitrag und die Hintergrundaufgaben laufen, ohne dass du ihn starten musst. Nur für deinen Benutzer, keine Adminrechte nötig.",
+        ["AutostartFailed"] = "Das System hat den Autostart-Eintrag nicht erlaubt, Details stehen im Log.",
+        ["CheckBox"] = "Beim Füllen der Level-Datenbank helfen",
+        ["Hint"] = "Solange der Downloader offen ist, holt er bis zu 3 Level pro Minute, die der Level-Datenbank noch fehlen, aus dem Internet Archive und schickt sie an den Server des Projekts. Der prüft sie und trägt ihre Details (Stil, Thema, Objekte, Leveldatei) für alle ein. Level, die du selbst herunterlädst, werden ebenfalls mitgeschickt, wenn sie der Datenbank noch fehlen. Eigene Downloads und Thumbnails haben immer Vorrang: Während du lädst, pausiert es, und wenn das Archiv bremst, hört es sofort auf. Leveldateien liegen nur im Arbeitsspeicher und werden nie gespeichert. Um Missbrauch zu erkennen, bekommt diese Installation vom Server eine ID, und der Server erhält einen gesalzenen Hash der Maschinen-ID deines Computers. Sonst wird nichts über dich gesendet. Standardmäßig aus, du kannst es hier jederzeit abschalten.",
+        ["StateOff"] = "Nimmt nicht teil.",
+        ["StateStarting"] = "Startet...",
+        ["StateWorking"] = "Hilft mit.",
+        ["StateYielding"] = "Wartet: Downloads und Thumbnails gehen vor.",
+        ["StatePaused"] = "Pausiert, weil das Archiv gebremst hat.",
+        ["StatePausedUntil"] = "Pausiert bis {0}, weil das Archiv gebremst hat.",
+        ["StateIdle"] = "Gerade nichts zu tun, fragt später wieder.",
+        ["StateNotOffered"] = "Der Server nimmt noch keine Beiträge an, versucht es später wieder.",
+        ["StateBanned"] = "Der Server nimmt von dieser Installation keine Beiträge mehr an ({0}).",
+        ["StateError"] = "Problem, versucht es später wieder ({0}).",
+        ["Counts"] = "Diese Sitzung: {0} neue Level, {1} Prüfungen. Insgesamt: {2} Level.",
+        ["BadgeOne"] = "{0:N0} Level beigetragen",
+        ["BadgeMany"] = "{0:N0} Level beigetragen",
+        ["BadgeTip"] = "Level, die diese Installation zur Datenbank beigetragen hat: {0}. Von einer zweiten Installation bestätigt: {1}. Klicken für die Einstellungen.",
+        ["PromptTitle"] = "Beim Füllen der Level-Datenbank helfen?",
+        ["PromptText"] = "Vielen Leveln in der Datenbank fehlen noch Details und Leveldatei. Solange der Downloader offen ist, kann er bis zu 3 davon pro Minute aus dem Internet Archive holen und an den Server des Projekts schicken, dazu Level, die du selbst herunterlädst und die der Datenbank fehlen. Eigene Downloads haben immer Vorrang, Dateien liegen nur im Arbeitsspeicher, und der Server bekommt nur eine ID für diese Installation und einen gesalzenen Hash deiner Maschinen-ID, um Missbrauch zu erkennen.",
+        ["PromptSettingsHint"] = "Du kannst das jederzeit unter Einstellungen > Projekt unterstützen ändern.",
+        ["ProgressLoading"] = "Lade den Fortschritt der Datenbank...",
+        ["ProgressUnavailable"] = "Der aktuelle Fortschritt konnte nicht geladen werden.",
+        ["Progress"] = "Bisheriger Fortschritt: {0:N0} von {1:N0} Leveln haben ihre Details ({2:0.00} %).",
+        ["PromptYes"] = "Ja, mithelfen",
+        ["PromptNo"] = "Nein, danke",
+        ["DonateHint"] = "Kostenlos helfen: Solange die App offen ist, holt sie bis zu 3 fehlende Level pro Minute für die Level-Datenbank.",
+        ["DonateMore"] = "Details in den Einstellungen"
+    };
+}

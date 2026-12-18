@@ -139,6 +139,27 @@ public sealed class LevelApiClient
             : [];
     }
 
+    /// <summary>How far the level database is filled (GET /crawlprogress). Null if the server has no answer.</summary>
+    public async Task<CrawlProgress?> GetCrawlProgressAsync(AppSettings settings, CancellationToken cancellationToken)
+    {
+        var url = $"{settings.ApiLink.TrimEnd('/')}/crawlprogress";
+        try
+        {
+            using var response = await _httpClient.GetAsync(url, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            return await response.Content.ReadFromJsonAsync<CrawlProgress>(cancellationToken);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or NotSupportedException ||
+                                   (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            return null;
+        }
+    }
+
     public Task RegisterFirstStartAsync(AppSettings settings, CancellationToken cancellationToken)
     {
         return RegisterAnalyticsEventAsync($"{AnalyticsApi}/firststart", cancellationToken);
@@ -155,3 +176,8 @@ public sealed class LevelApiClient
         response.EnsureSuccessStatusCode();
     }
 }
+
+public sealed record CrawlProgress(
+    [property: System.Text.Json.Serialization.JsonPropertyName("TotalLevels")] long TotalLevels,
+    [property: System.Text.Json.Serialization.JsonPropertyName("Processed")] long Processed,
+    [property: System.Text.Json.Serialization.JsonPropertyName("PercentDone")] double PercentDone);
