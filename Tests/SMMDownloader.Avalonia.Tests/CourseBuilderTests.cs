@@ -53,6 +53,20 @@ public class CourseBuilderTests
     }
 
     [Fact]
+    public void Stored_sub_area_is_used_unchanged()
+    {
+        var main = MainCdt();
+        var sub = SyntheticCourse.Cdt(seed: 9, objectCount: 4);
+        var subAsh = SyntheticCourse.Ash(sub);
+        var thumbnails = new CourseThumbnails(
+            SyntheticCourse.Tnl(SyntheticCourse.Jpeg(720, 81, SKColors.SkyBlue)),
+            SyntheticCourse.Tnl(SyntheticCourse.Jpeg(320, 240, SKColors.OrangeRed)));
+        var file = CourseBuilder.Build(SyntheticCourse.Ash(main), main, thumbnails, subAsh);
+        var package = CoursePackage.Parse(file);
+        Assert.Equal(subAsh, file.AsSpan(package.Starts[2], package.Lengths[2]).ToArray());
+    }
+
+    [Fact]
     public void Pipe_into_the_sub_area_is_detected()
     {
         var main = MainCdt();

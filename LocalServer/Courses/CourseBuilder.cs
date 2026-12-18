@@ -71,14 +71,25 @@ public static class CourseBuilder
         return tnl;
     }
 
-    /// <summary>The course file: strip, main (as the API stores it), sub, thumbnail; checked like a downloaded one.</summary>
-    public static byte[] Build(byte[] mainAsh, byte[] main, CourseThumbnails thumbnails)
+    /// <summary>
+    /// The course file: strip, main and sub area (as the database stores them; an empty sub area when it has
+    /// none), thumbnail; checked like a downloaded one.
+    /// </summary>
+    public static byte[] Build(byte[] mainAsh, byte[] main, CourseThumbnails thumbnails, byte[]? subAsh = null)
     {
         using var file = new MemoryStream();
         file.Write(Ash0Encoder.Encode(thumbnails.Strip));
         var mainEnd = Ash0.Decode(mainAsh, 0, CoursePackage.CdtSize, out var end) is not null ? end : 0;
         file.Write(mainAsh.AsSpan(0, mainEnd));
-        file.Write(Ash0Encoder.Encode(EmptySubArea(main)));
+        if (subAsh != null)
+        {
+            Ash0.Decode(subAsh, 0, CoursePackage.CdtSize, out var subEnd);
+            file.Write(subAsh.AsSpan(0, subEnd));
+        }
+        else
+        {
+            file.Write(Ash0Encoder.Encode(EmptySubArea(main)));
+        }
         file.Write(Ash0Encoder.Encode(thumbnails.Thumbnail));
         var bytes = file.ToArray();
         CoursePackage.Parse(bytes);

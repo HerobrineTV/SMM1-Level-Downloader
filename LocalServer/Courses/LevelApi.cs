@@ -55,6 +55,10 @@ public sealed class LevelApi
     public Task<ApiLevel?> GetLevelAsync(long id, CancellationToken token) =>
         FirstAsync($"{_baseUrl}/level/{id}", priority: true, token);
 
+    /// <summary>A level with both stored course data members (main and sub area, ASH0, Base64).</summary>
+    public Task<ApiLevel?> GetLevelWithFilesAsync(long id, CancellationToken token) =>
+        FirstAsync($"{_baseUrl}/level/{id}?files=1", priority: true, token);
+
     /// <summary>One random level matching the filter (the API returns a single level per call).</summary>
     public async Task<ApiLevel?> RandomLevelAsync(LevelFilter filter, CancellationToken token)
     {

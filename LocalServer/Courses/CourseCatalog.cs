@@ -302,23 +302,29 @@ public sealed class CourseCatalog : IDisposable
     public Func<ApiLevel, byte[], CancellationToken, Task<CourseThumbnails?>>? Thumbnails { get; set; }
 
     /// <summary>
-    /// The database stores the main course data (course_data_ash) of many levels. Without a sub area in use,
-    /// the course file is built from it, so no archive download is needed.
+    /// The database stores the course data (main and sub area) of many levels: the course file is built
+    /// from it, so no archive download is needed. Without stored sub area data only courses whose pipes do
+    /// not lead into a sub area are built, with an empty one.
     /// </summary>
     private async Task<byte[]?> FromApiAsync(ApiLevel level, CancellationToken token)
     {
         if (Thumbnails == null) return null;
-        var text = level.Raw?["course_data_ash"] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue<string>(out var s) ? s : null;
-        if (string.IsNullOrEmpty(text)) return null;
         try
         {
-            var mainAsh = Convert.FromBase64String(text);
+            var mainAsh = Base64(level, "course_data_ash");
+            if (mainAsh == null) return null;
             var main = CourseBuilder.DecodeMain(mainAsh);
-            if (main == null || CourseBuilder.UsesSubArea(main)) return null;
+            if (main == null) return null;
+
+            // Lists and searches carry only the main area; the sub area comes from the level itself.
+            var subAsh = Base64(level, "course_data_sub_ash");
+            if (subAsh == null && await _api.GetLevelWithFilesAsync(level.Id, token) is { } full) subAsh = Base64(full, "course_data_sub_ash");
+            if (subAsh == null && CourseBuilder.UsesSubArea(main)) return null;
+
             var thumbnails = await Thumbnails(level, main, token);
             if (thumbnails == null) return null;
-            var file = CourseBuilder.Build(mainAsh, main, thumbnails);
-            _log.Debug($"course {level.Id} built from database data");
+            var file = CourseBuilder.Build(mainAsh, main, thumbnails, subAsh);
+            _log.Debug($"course {level.Id} built from database data{(subAsh == null ? " (empty sub area)" : "")}");
             return file;
         }
         catch (Exception ex) when (ex is FormatException or InvalidDataException or InvalidOperationException)
@@ -326,6 +332,12 @@ public sealed class CourseCatalog : IDisposable
             _log.Debug($"course {level.Id} could not be built from database data: {ex.Message}");
             return null;
         }
+    }
+
+    private static byte[]? Base64(ApiLevel level, string field)
+    {
+        var text = level.Raw?[field] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue<string>(out var s) ? s : null;
+        return string.IsNullOrEmpty(text) ? null : Convert.FromBase64String(text);
     }
 
     /// <summary>
