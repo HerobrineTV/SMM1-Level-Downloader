@@ -106,6 +106,7 @@ public sealed partial class MainWindow : Window
 
     public MainWindow()
     {
+        ArchiveUserAgent.Value = $"SMM1-Level-Downloader/{CurrentReleaseTag} (+{ArchiveUserAgent.ProjectUrl})";
         InitializeComponent();
         AppLog.Initialize(Path.Combine(_paths.DataDirectory, "Logs"));
 

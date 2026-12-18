@@ -43,7 +43,7 @@ public partial class MainWindow
 
     private void InitializeThumbnailPreview()
     {
-        var fetcher = WaybackPreviewFetcher.CreateDefault();
+        var fetcher = WaybackPreviewFetcher.CreateDefault(ArchiveUserAgent.Value.TrimEnd(')') + "; previews, at most 10 per minute)");
         _previewCoordinator = new CoursePreviewCoordinator(
             _previewPolicy,
             fetcher.FetchAsync,

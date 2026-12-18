@@ -504,6 +504,7 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
 
     private static void AddWaybackHeaders(HttpRequestMessage request)
     {
+        request.Headers.TryAddWithoutValidation("User-Agent", ArchiveUserAgent.Value);
         request.Headers.TryAddWithoutValidation("Accept", "*/*");
         request.Headers.TryAddWithoutValidation("Accept-Language", "de,en-US;q=0.7,en;q=0.3");
         request.Headers.TryAddWithoutValidation("Pragma", "no-cache");
@@ -558,6 +559,7 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
     private async Task DownloadFileOnceAsync(string url, string outputPath, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.TryAddWithoutValidation("User-Agent", ArchiveUserAgent.Value);
         request.Headers.TryAddWithoutValidation("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8");
         request.Headers.TryAddWithoutValidation("Accept-Language", "de,en-US;q=0.7,en;q=0.3");
         request.Headers.TryAddWithoutValidation("Connection", "keep-alive");

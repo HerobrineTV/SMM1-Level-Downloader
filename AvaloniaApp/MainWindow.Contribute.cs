@@ -19,7 +19,7 @@ public partial class MainWindow
     private volatile bool _anyDownloadRunning;
 
     private static string ContributionUserAgent =>
-        $"SMM1-Level-Downloader/{CurrentReleaseTag} (+https://github.com/HerobrineTV/SMM1-Level-Downloader; opt-in contribution, at most 25 archive lookups per minute)";
+        ArchiveUserAgent.Value.TrimEnd(')') + "; opt-in contribution, at most 25 archive lookups per minute)";
 
     /// <summary>Needs the loaded settings and the preview budget (InitializeThumbnailPreview).</summary>
     private void InitializeContribution()
