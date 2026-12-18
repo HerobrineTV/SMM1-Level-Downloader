@@ -40,6 +40,10 @@ public sealed class AppSettings
     [JsonPropertyName("upscaleThumbnails")]
     public bool UpscaleThumbnails { get; set; } = true;
 
+    /// <summary>Start the local SMM server together with the app.</summary>
+    [JsonPropertyName("localServerAutoStart")]
+    public bool LocalServerAutoStart { get; set; }
+
     [JsonPropertyName("hideViewerInfo")]
     public bool HideViewerInfo { get; set; }
 

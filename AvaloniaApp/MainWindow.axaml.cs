@@ -384,6 +384,7 @@ public sealed partial class MainWindow : Window
     {
         _lifetimeCts.Cancel();
         _lifetimeCts.Dispose();
+        StopLocalServer();
         DisposeThumbnailPreview();
         _statusHttpClient.Dispose();
         base.OnClosed(e);
@@ -2635,6 +2636,7 @@ public sealed partial class MainWindow : Window
 
         InitializeCoursebot();
         InitializeBackupUi();
+        InitializeLocalServerUi();
         LoadProfiles(cemuDirectory);
         ApplyDebugSettings();
     }
@@ -2881,6 +2883,7 @@ public sealed partial class MainWindow : Window
         WiiUFtpHint.Text = T("WiiUFtpHint");
         WiiUFtpConnectButton.Content = T("WiiUFtpConnect");
         ApplyBackupTexts();
+        ApplyLocalServerTexts();
         SaveEditorCostumesTab.Content = T("SaveEditorCostumes");
         SaveEditorPartsTab.Content = T("SaveEditorParts");
         SaveEditorOptionsTab.Content = T("SaveEditorOptions");

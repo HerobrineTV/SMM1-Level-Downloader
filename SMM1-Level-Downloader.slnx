@@ -2,6 +2,10 @@
   <Folder Name="/AvaloniaApp/">
     <Project Path="AvaloniaApp/SMMDownloader.Avalonia.csproj" />
   </Folder>
+  <Folder Name="/LocalServer/">
+    <Project Path="LocalServer/SMMDownloader.LocalServer.csproj" />
+    <Project Path="LocalServer.Host/SMMDownloader.LocalServer.Host.csproj" />
+  </Folder>
   <Folder Name="/Tests/">
     <Project Path="Tests/SMMDownloader.Avalonia.Tests/SMMDownloader.Avalonia.Tests.csproj" />
   </Folder>

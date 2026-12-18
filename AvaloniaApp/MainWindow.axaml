@@ -198,6 +198,7 @@
                 <Button x:Name="MultiSelectDownloadButton" Content="Multi Select" Click="MultiSelectDownloadButton_OnClick" />
                 <Button x:Name="SelectAllDownloadButton" Content="Select All" IsVisible="False" Click="SelectAllDownloadButton_OnClick" />
                 <Button x:Name="DownloadAllButton" Content="Download All Results" Click="DownloadAllButton_OnClick" />
+                <Button x:Name="ShowInGameButton" Content="Show in game" IsVisible="False" Click="ShowInGameButton_OnClick" />
               </WrapPanel>
             </StackPanel>
           </Border>
@@ -948,6 +949,53 @@
             </Grid>
           </Border>
         </Grid>
+      </TabItem>
+      <TabItem x:Name="LocalServerTab" Header="Local Server">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="12" Margin="0,12,0,0">
+            <!-- Local Super Mario Maker server: courses from the level API, Cemu connects to it -->
+            <Border Classes="panel" Padding="20,14">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel Spacing="4" VerticalAlignment="Center">
+                  <TextBlock x:Name="LocalServerTitle" Text="Local Super Mario Maker server" FontSize="16" FontWeight="Bold"
+                             Foreground="{DynamicResource DsTextBrush}" />
+                  <TextBlock x:Name="LocalServerIntro" Classes="dsCaption" TextWrapping="Wrap" />
+                  <TextBlock x:Name="LocalServerStatusText" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <CheckBox x:Name="LocalServerAutoStartCheckBox" Content="Start with the app" IsCheckedChanged="LocalServerAutoStartCheckBox_OnChanged" />
+                </StackPanel>
+                <Button x:Name="LocalServerStartButton" Grid.Column="1" Classes="dsPrimary" Content="Start server"
+                        VerticalAlignment="Center" Click="LocalServerStartButton_OnClick" />
+              </Grid>
+            </Border>
+
+            <Border Classes="panel" Padding="20,14">
+              <StackPanel Spacing="8">
+                <TextBlock x:Name="LocalServerCemuTitle" Text="Cemu" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource DsTextBrush}" />
+                <TextBlock x:Name="LocalServerCemuStatusText" TextWrapping="Wrap" />
+                <TextBlock x:Name="LocalServerCemuHintText" Classes="dsCaption" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button x:Name="LocalServerCemuSetupButton" Content="Set up Cemu" Click="LocalServerCemuSetupButton_OnClick" />
+                  <Button x:Name="LocalServerCemuCheckButton" Content="Check again" Click="LocalServerCemuCheckButton_OnClick" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="panel" Padding="20,14">
+              <StackPanel Spacing="8">
+                <TextBlock x:Name="LocalServerCoursesTitle" Text="Courses" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource DsTextBrush}" />
+                <TextBlock x:Name="LocalServerCoursesText" TextWrapping="Wrap" />
+                <TextBlock x:Name="LocalServerCoursesHintText" Classes="dsCaption" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+
+            <Border Classes="panel" Padding="16">
+              <StackPanel Spacing="8">
+                <TextBlock x:Name="LocalServerLogTitle" Text="Log" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource DsTextBrush}" />
+                <ListBox x:Name="LocalServerLogListBox" Height="260" FontFamily="Consolas,Menlo,DejaVu Sans Mono,monospace" FontSize="12" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
       </TabItem>
       <TabItem x:Name="SettingsTab" Header="Settings" DockPanel.Dock="Right">
         <ScrollViewer Margin="0,12,0,0"

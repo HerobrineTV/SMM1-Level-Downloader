@@ -17,7 +17,8 @@ public sealed class LocalSmmServer : IDisposable
 
     private readonly HttpClient _http;
 
-    public LocalSmmServer(LocalServerOptions options, ServerLog? log = null)
+    /// <param name="archiveBudget">Shared budget for Wayback requests; the app passes its preview budget so both stay within 10 per minute.</param>
+    public LocalSmmServer(LocalServerOptions options, ServerLog? log = null, IArchiveBudget? archiveBudget = null)
     {
         Options = options;
         Log = log ?? new ServerLog();
@@ -25,7 +26,7 @@ public sealed class LocalSmmServer : IDisposable
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("SMM1-Level-Downloader-LocalServer/1.0");
         Catalog = new CourseCatalog(
             new LevelApi(_http, options.ApiBaseUrl),
-            new WaybackCourseFetcher(_http),
+            new WaybackCourseFetcher(_http, archiveBudget),
             new CourseStore(options.CacheDirectory),
             new MiiStore(),
             Log.For("Courses")) { Fetching = options.FetchCourses };

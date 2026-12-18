@@ -35,11 +35,14 @@ public partial class MainWindow
     private long ThumbnailCacheLimitBytes =>
         Math.Clamp(_settings.ThumbnailCacheLimitMb, 0, MaxThumbnailCacheLimitMb) * 1024L * 1024L;
 
+    /// <summary>Archive budget shared by previews and the local server (10 chains per minute).</summary>
+    private readonly PreviewPolicy _previewPolicy = new();
+
     private void InitializeThumbnailPreview()
     {
         var fetcher = WaybackPreviewFetcher.CreateDefault();
         _previewCoordinator = new CoursePreviewCoordinator(
-            new PreviewPolicy(),
+            _previewPolicy,
             fetcher.FetchAsync,
             () => _settings.DownloadThumbnailsOnSearch,
             action => Dispatcher.UIThread.Post(action));
