@@ -2132,7 +2132,7 @@ public sealed class CoursePreviewControl : Control
         { Type: 66, SubType: 0 } => DrawLayer.AirSign,
         { Type: 38 } => DrawLayer.StartSign,
         { Type: 59 } => DrawLayer.Object, // tracks are drawn on their own between terrain and objects
-        { IsBlock: true } => DrawLayer.Terrain,
+        { IsBlock: true } when !IsOnTrack(obj) => DrawLayer.Terrain, // blocks riding a track go in front of it
         _ => DrawLayer.Object
     };
 
