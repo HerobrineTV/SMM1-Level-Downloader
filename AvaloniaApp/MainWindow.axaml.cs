@@ -4523,7 +4523,10 @@ public sealed partial class MainWindow : Window
         try
         {
             var apiStatusTask = CheckEndpointStatusAsync(ApiPingUrl, token);
-            var archiveStatusTask = CheckEndpointStatusAsync(ArchivePingUrl, token);
+            // the archive ping is a URL lookup too: it counts in the shared limit and is skipped when there is no slot
+            var archiveStatusTask = _previewPolicy.TryStartLookup(out _)
+                ? CheckEndpointStatusAsync(ArchivePingUrl, token)
+                : Task.FromResult((_isArchiveOnline ?? false, _archiveLatencyMs));
             await Task.WhenAll(apiStatusTask, archiveStatusTask);
 
             (_isApiOnline, _apiLatencyMs) = apiStatusTask.Result;

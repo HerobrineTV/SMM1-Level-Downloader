@@ -459,24 +459,44 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
             : BuildWaybackDownloadUrl(timestamp, originalUrl);
     }
 
-    private async Task<HttpResponseMessage> SendWaybackRequestAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    /// <summary>
+    /// Waits for a URL lookup slot of the shared budget: downloads go first, but never past the hard limit
+    /// (25 lookups per minute for the whole app), so the archive's per-connection limit cannot be reached.
+    /// </summary>
+    private async Task AcquireLookupAsync(CancellationToken cancellationToken)
     {
-        await WaitForArchivePauseAsync(cancellationToken);
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(WaybackAttemptTimeout);
-        HttpResponseMessage response;
-        try
+        if (ArchivePolicy is not { } policy)
         {
-            response = await _httpClient.SendAsync(request, timeoutCts.Token);
-        }
-        catch
-        {
-            ArchivePolicy?.Charge(startsChain: true, 0);
-            throw;
+            return;
         }
 
-        // a lookup starts a chain (lookup + download), like a preview
-        ArchivePolicy?.Charge(startsChain: true, response.Content.Headers.ContentLength ?? 0, response.StatusCode, response.Headers.RetryAfter);
+        await WaitForArchivePauseAsync(cancellationToken);
+        var logged = false;
+        while (!policy.TryStartLookup(out var wait))
+        {
+            if (wait > MaxArchiveWait)
+            {
+                await WaitForArchivePauseAsync(cancellationToken); // throws with the time it ends
+            }
+
+            if (!logged)
+            {
+                AppLog.Info($"Archive limit reached for this minute; the download waits {wait.TotalSeconds:0} s.");
+                logged = true;
+            }
+
+            await Task.Delay(wait, cancellationToken);
+        }
+    }
+
+    private async Task<HttpResponseMessage> SendWaybackRequestAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        await AcquireLookupAsync(cancellationToken);
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(WaybackAttemptTimeout);
+        var response = await _httpClient.SendAsync(request, timeoutCts.Token);
+        // the lookup itself was counted when it started; a 429/503 pauses all archive traffic
+        ArchivePolicy?.Charge(startsChain: false, response.Content.Headers.ContentLength ?? 0, response.StatusCode, response.Headers.RetryAfter);
         return response;
     }
 

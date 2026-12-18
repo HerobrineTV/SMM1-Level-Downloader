@@ -100,8 +100,9 @@ public sealed class PreviewPolicy
                 headroom = Math.Max(0, headroom) + Math.Max(0, _contributionReserve - _windowContributionChains);
             }
 
-            // Thumbnails keep the approved 10 chains per minute. The contribution and explicit requests may use the
-            // whole per-IP allowance (about 30 URL lookups per minute), counted together with every other chain.
+            // Thumbnails keep the approved 10 chains per minute. The contribution and explicit requests may use up to
+            // 25 per minute, counted together with every other chain and every download lookup: the archive allows
+            // about 30 URL lookups per minute and connection, so 5 always stay free.
             var wide = use != ArchiveUse.Preview;
             var chains = wide ? Limits.MaxChainsPerWindow : Limits.ChainsPerWindow;
             var sends = wide ? 2 * Limits.MaxChainsPerWindow : Limits.SendsPerWindow;
@@ -182,6 +183,49 @@ public sealed class PreviewPolicy
 
             _negative[levelId] = now.Add(Limits.NegativeLifetime);
             Save();
+        }
+    }
+
+    /// <summary>
+    /// A URL lookup of an explicit download: it goes first (no headroom, no reserve), but never past the hard
+    /// limit of <see cref="PreviewLimits.MaxChainsPerWindow"/> lookups per window or during a pause. Counted at
+    /// once; false with the time to wait otherwise.
+    /// </summary>
+    public bool TryStartLookup(out TimeSpan wait)
+    {
+        lock (_gate)
+        {
+            var now = _clock();
+            if (now < _cooldownUntil)
+            {
+                wait = _cooldownUntil - now;
+                return false;
+            }
+
+            while (_usage.Count > 0 && now - _usage.Peek().End >= Limits.Window)
+            {
+                var old = _usage.Dequeue();
+                _windowSends -= old.Sends;
+                _windowBytes -= old.Bytes;
+                _windowChains -= old.Chains;
+                if (old.Contribution) _windowContributionChains -= old.Chains;
+            }
+
+            // a chain reserved by a preview or the contribution is running and not charged yet
+            if (_windowChains + (_reserved ? 1 : 0) >= Limits.MaxChainsPerWindow)
+            {
+                wait = _usage.Count > 0 ? _usage.Peek().End + Limits.Window - now : TimeSpan.FromSeconds(2);
+                if (wait < TimeSpan.FromMilliseconds(200)) wait = TimeSpan.FromMilliseconds(200);
+                return false;
+            }
+
+            _windowChains++;
+            _windowSends++;
+            TotalSends++;
+            _usage.Enqueue((now, 1, 0, 1, false));
+            Save();
+            wait = TimeSpan.Zero;
+            return true;
         }
     }
 
@@ -301,7 +345,7 @@ public sealed record PreviewLimits(
     TimeSpan NegativeLifetime,
     TimeSpan DefaultThrottleCooldown,
     TimeSpan MaxThrottleCooldown,
-    int MaxChainsPerWindow = 30)
+    int MaxChainsPerWindow = 25)
 {
     /// <summary>10 chains per minute; cached packages expire after 10 minutes.</summary>
     public static readonly PreviewLimits Approved = new(

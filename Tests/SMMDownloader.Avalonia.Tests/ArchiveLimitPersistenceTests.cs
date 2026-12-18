@@ -78,7 +78,7 @@ public class ArchiveLimitPersistenceTests : IDisposable
 public class ArchiveShareTests
 {
     [Fact]
-    public void ContributionMayUseUpTo30ChainsThumbnailsStayAt10()
+    public void ContributionMayUseUpTo25ChainsThumbnailsStayAt10()
     {
         var now = new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
         var policy = new PreviewPolicy(() => now) { ContributionReserve = 30 };
@@ -91,7 +91,38 @@ public class ArchiveShareTests
             contribution++;
         }
 
-        Assert.Equal(30, contribution);
+        Assert.Equal(25, contribution);
         Assert.Null(policy.TryReserve(1, out _)); // thumbnails come last
+    }
+}
+
+public class HardArchiveLimitTests
+{
+    [Fact]
+    public void NothingGetsPast25LookupsPerMinute()
+    {
+        var now = new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
+        var policy = new PreviewPolicy(() => now) { ContributionReserve = 30 };
+        var started = 0;
+        // downloads, contribution, thumbnails and explicit requests all at once
+        for (var round = 0; round < 40; round++)
+        {
+            if (policy.TryStartLookup(out _)) started++;
+            foreach (var use in new[] { ArchiveUse.Contribution, ArchiveUse.Preview, ArchiveUse.Explicit })
+            {
+                if (policy.TryReserve(5000 + round * 3 + (int)use, out _, 0, use) is { } t)
+                {
+                    t.Dispatch();
+                    policy.Complete(5000 + round * 3 + (int)use, t, false);
+                    started++;
+                }
+            }
+
+            now = now.AddSeconds(1);
+        }
+
+        Assert.True(started <= 25, $"{started} lookups in 40 s");
+        Assert.False(policy.TryStartLookup(out var wait));
+        Assert.True(wait > TimeSpan.Zero);
     }
 }
