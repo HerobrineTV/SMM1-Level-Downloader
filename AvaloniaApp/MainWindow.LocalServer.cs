@@ -150,7 +150,8 @@ public sealed partial class MainWindow
         {
             string.Format(CultureInfo.InvariantCulture, LS("LocalServerCemuConfig"), status.ConfigDirectory),
             LS(status.NetworkFileWritten ? "LocalServerCemuNetworkOk" : "LocalServerCemuNetworkMissing"),
-            LS(status.ServiceSelected ? "LocalServerCemuServiceOk" : "LocalServerCemuServiceMissing")
+            LS(status.ServiceSelected ? "LocalServerCemuServiceOk" : "LocalServerCemuServiceMissing"),
+            LS(status.AccountReady ? "LocalServerCemuAccountOk" : "LocalServerCemuAccountMissing")
         };
         lines.Add(status.HasOnlineFiles
             ? LS("LocalServerCemuFilesOk")
@@ -248,12 +249,14 @@ public sealed partial class MainWindow
         ["LocalServerCemuConfig"] = "Cemu settings: {0}",
         ["LocalServerCemuNetworkOk"] = "✓ network_services.xml points to this server",
         ["LocalServerCemuNetworkMissing"] = "✗ network_services.xml is missing or points elsewhere",
+        ["LocalServerCemuAccountOk"] = "✓ The active Cemu account has online login data",
+        ["LocalServerCemuAccountMissing"] = "✗ The active Cemu account has no online login data yet (Set up adds local ones)",
         ["LocalServerCemuServiceOk"] = "✓ The active Cemu account uses the custom network",
         ["LocalServerCemuServiceMissing"] = "✗ The active Cemu account does not use the custom network yet",
         ["LocalServerCemuFilesOk"] = "✓ Online files of your Wii U found",
         ["LocalServerCemuFilesMissing"] = "✗ Missing online files: {0}. Cemu only goes online with files dumped from your own Wii U; copy them to {1}.",
         ["LocalServerCemuReady"] = "Ready: start Cemu and open Course World in Super Mario Maker.",
-        ["LocalServerCemuHint"] = "Set up writes network_services.xml and switches the active account to the custom network. The old files are kept as .before-smm-downloader. Close Cemu first.",
+        ["LocalServerCemuHint"] = "Set up writes network_services.xml and switches the active account to the custom network; an account without online login data gets local ones. The old files are kept as .before-smm-downloader. Close Cemu first.",
         ["LocalServerCemuSetup"] = "Set up Cemu",
         ["LocalServerCemuCheck"] = "Check again",
         ["LocalServerCemuClose"] = "Close Cemu first, it would overwrite the settings when it exits.",
@@ -282,12 +285,14 @@ public sealed partial class MainWindow
         ["LocalServerCemuConfig"] = "Cemu-Einstellungen: {0}",
         ["LocalServerCemuNetworkOk"] = "✓ network_services.xml zeigt auf diesen Server",
         ["LocalServerCemuNetworkMissing"] = "✗ network_services.xml fehlt oder zeigt woanders hin",
+        ["LocalServerCemuAccountOk"] = "✓ Das aktive Cemu-Konto hat Online-Anmeldedaten",
+        ["LocalServerCemuAccountMissing"] = "✗ Das aktive Cemu-Konto hat noch keine Online-Anmeldedaten (Einrichten trägt lokale ein)",
         ["LocalServerCemuServiceOk"] = "✓ Das aktive Cemu-Konto nutzt das eigene Netzwerk",
         ["LocalServerCemuServiceMissing"] = "✗ Das aktive Cemu-Konto nutzt das eigene Netzwerk noch nicht",
         ["LocalServerCemuFilesOk"] = "✓ Online-Dateien deiner Wii U gefunden",
         ["LocalServerCemuFilesMissing"] = "✗ Fehlende Online-Dateien: {0}. Cemu geht nur mit Dateien aus deiner eigenen Wii U online; kopiere sie nach {1}.",
         ["LocalServerCemuReady"] = "Bereit: Cemu starten und in Super Mario Maker die Kurswelt öffnen.",
-        ["LocalServerCemuHint"] = "Einrichten schreibt network_services.xml und stellt das aktive Konto auf das eigene Netzwerk um. Die alten Dateien bleiben als .before-smm-downloader erhalten. Cemu vorher schließen.",
+        ["LocalServerCemuHint"] = "Einrichten schreibt network_services.xml und stellt das aktive Konto auf das eigene Netzwerk um; ein Konto ohne Online-Anmeldedaten bekommt lokale. Die alten Dateien bleiben als .before-smm-downloader erhalten. Cemu vorher schließen.",
         ["LocalServerCemuSetup"] = "Cemu einrichten",
         ["LocalServerCemuCheck"] = "Erneut prüfen",
         ["LocalServerCemuClose"] = "Bitte zuerst Cemu schließen, sonst überschreibt es die Einstellungen beim Beenden.",

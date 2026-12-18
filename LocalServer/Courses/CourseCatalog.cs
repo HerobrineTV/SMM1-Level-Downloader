@@ -74,8 +74,23 @@ public sealed class CourseCatalog : IDisposable
         });
     }
 
-    public List<CourseEntry> RandomByDifficulty(int difficulty, int count) =>
-        Shuffle(Store.All.Where(e => e.Level.Difficulty == difficulty)).Take(count).ToList();
+    /// <summary>
+    /// Random courses of one 100 Mario difficulty. While that pool is still small, the closest difficulties fill
+    /// the list: the game reports "service unavailable" when it gets fewer courses than a run needs.
+    /// </summary>
+    public List<CourseEntry> RandomByDifficulty(int difficulty, int count, int minimum = 16)
+    {
+        var list = Shuffle(Store.All.Where(e => e.Level.Difficulty == difficulty)).Take(count).ToList();
+        for (var distance = 1; list.Count < Math.Min(minimum, count) && distance <= 3; distance++)
+        {
+            foreach (var other in new[] { difficulty - distance, difficulty + distance })
+            {
+                if (other is < 0 or > 3) continue;
+                list.AddRange(Shuffle(Store.All.Where(e => e.Level.Difficulty == other)).Take(Math.Min(minimum, count) - list.Count));
+            }
+        }
+        return list;
+    }
 
     public List<CourseEntry> RandomMixed(int count) => Shuffle(Store.All).Take(count).ToList();
 

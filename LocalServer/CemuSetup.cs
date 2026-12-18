@@ -10,11 +10,12 @@ public sealed record CemuSetupStatus(
     bool NetworkFileWritten,
     bool ServiceSelected,
     uint? PersistentId,
-    IReadOnlyList<string> MissingOnlineFiles)
+    IReadOnlyList<string> MissingOnlineFiles,
+    bool AccountReady = false)
 {
     /// <summary>Cemu only allows online mode with the console's own otp.bin, seeprom.bin and certificate dumps.</summary>
     public bool HasOnlineFiles => MissingOnlineFiles.Count == 0;
-    public bool Ready => NetworkFileWritten && ServiceSelected && HasOnlineFiles;
+    public bool Ready => NetworkFileWritten && ServiceSelected && HasOnlineFiles && AccountReady;
 }
 
 /// <summary>
@@ -65,7 +66,9 @@ public static class CemuSetup
                 .Any(e => ParseId((string?)e.Attribute("PersistentId")) == id && (string?)e.Attribute("Service") == "3") == true;
         }
 
-        return new CemuSetupStatus(config, userData, networkOk, serviceOk, persistentId, MissingOnlineFiles(userData, settings));
+        var accountFile = persistentId is { } pid ? AccountFile(userData, settings, pid) : null;
+        var accountOk = accountFile != null && AccountHasOnlineData(ReadAccount(accountFile));
+        return new CemuSetupStatus(config, userData, networkOk, serviceOk, persistentId, MissingOnlineFiles(userData, settings), accountOk);
     }
 
     /// <summary>Writes network_services.xml and selects the custom network for Cemu's active account. Cemu must be closed.</summary>
@@ -103,10 +106,70 @@ public static class CemuSetup
                 if (entry == null) services.Add(entry = new XElement("SelectedService", new XAttribute("PersistentId", id)));
                 entry.SetAttributeValue("Service", CustomService);
                 doc.Save(settings);
+                PrepareAccount(AccountFile(ResolvePaths(cemuDirectory).UserData, settings, id));
             }
         }
         return Check(cemuDirectory, options);
     }
+
+    // Cemu goes online only with an account id, a principal id and a cached password (ActiveSettings::IsOnlineEnabled).
+    // An account that was not dumped from a Wii U has none of them; the local server accepts any values.
+    private static void PrepareAccount(string? file)
+    {
+        if (file == null || !File.Exists(file)) return;
+        var lines = File.ReadAllLines(file).ToList();
+        var values = ReadAccount(file);
+        if (AccountHasOnlineData(values)) return;
+
+        BackupOnce(file);
+        var seed = System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(values.GetValueOrDefault("Uuid") ?? Guid.NewGuid().ToString()));
+        void Set(string key, string value)
+        {
+            var index = lines.FindIndex(line => line.StartsWith(key + "=", StringComparison.Ordinal));
+            if (index >= 0) lines[index] = key + "=" + value;
+            else lines.Add(key + "=" + value);
+        }
+        if (string.IsNullOrWhiteSpace(values.GetValueOrDefault("AccountId")))
+            Set("AccountId", "smm-local-" + Convert.ToHexString(seed, 0, 3).ToLowerInvariant());
+        if (ParsePrincipal(values.GetValueOrDefault("PrincipalId")) == 0)
+            // Above the ids of real Nintendo Network accounts, so a local player never looks like a database creator.
+            Set("PrincipalId", (0x7F000000u | (BitConverter.ToUInt32(seed, 4) & 0x00FFFFFF)).ToString("x8", CultureInfo.InvariantCulture));
+        Set("IsPasswordCacheEnabled", "1");
+        if (!HasPasswordCache(values.GetValueOrDefault("AccountPasswordCache")))
+            Set("AccountPasswordCache", Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).ToLowerInvariant());
+        File.WriteAllLines(file, lines);
+    }
+
+    private static string? AccountFile(string userData, string settingsFile, uint persistentId)
+    {
+        var mlc = MlcPath(userData, settingsFile);
+        var file = Path.Combine(mlc, "usr", "save", "system", "act", persistentId.ToString("x8", CultureInfo.InvariantCulture), "account.dat");
+        return File.Exists(file) ? file : null;
+    }
+
+    private static Dictionary<string, string> ReadAccount(string file)
+    {
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var line in File.ReadLines(file))
+        {
+            var eq = line.IndexOf('=');
+            if (eq > 0) values[line[..eq].Trim()] = line[(eq + 1)..].Trim();
+        }
+        return values;
+    }
+
+    private static bool AccountHasOnlineData(Dictionary<string, string> values) =>
+        !string.IsNullOrWhiteSpace(values.GetValueOrDefault("AccountId")) &&
+        ParsePrincipal(values.GetValueOrDefault("PrincipalId")) != 0 &&
+        values.GetValueOrDefault("IsPasswordCacheEnabled") == "1" &&
+        HasPasswordCache(values.GetValueOrDefault("AccountPasswordCache"));
+
+    // Cemu stores the principal id as hex.
+    private static uint ParsePrincipal(string? text) =>
+        uint.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var value) ? value : 0;
+
+    private static bool HasPasswordCache(string? text) => !string.IsNullOrEmpty(text) && text.Any(c => c != '0');
 
     private static string AccountUrl(LocalServerOptions options) => $"http://{options.Host}:{options.HttpPort}";
 
@@ -132,6 +195,19 @@ public static class CemuSetup
         if (!HasSize(Path.Combine(userData, "otp.bin"), 1024)) missing.Add("otp.bin");
         if (!HasSize(Path.Combine(userData, "seeprom.bin"), 512)) missing.Add("seeprom.bin");
 
+        var mlc = MlcPath(userData, settingsFile);
+        var content = Path.Combine(mlc, "sys", "title", "0005001b", "10054000", "content");
+        foreach (var folder in CertificateFolders)
+        {
+            var path = Path.Combine(content, folder);
+            if (!Directory.Exists(path) || !Directory.EnumerateFiles(path).Any())
+                missing.Add($"mlc01/sys/title/0005001b/10054000/content/{folder}");
+        }
+        return missing;
+    }
+
+    private static string MlcPath(string userData, string settingsFile)
+    {
         var mlc = Path.Combine(userData, "mlc01");
         if (File.Exists(settingsFile))
         {
@@ -142,14 +218,7 @@ public static class CemuSetup
             }
             catch (Exception ex) when (ex is IOException or System.Xml.XmlException) { }
         }
-        var content = Path.Combine(mlc, "sys", "title", "0005001b", "10054000", "content");
-        foreach (var folder in CertificateFolders)
-        {
-            var path = Path.Combine(content, folder);
-            if (!Directory.Exists(path) || !Directory.EnumerateFiles(path).Any())
-                missing.Add($"mlc01/sys/title/0005001b/10054000/content/{folder}");
-        }
-        return missing;
+        return mlc;
     }
 
     private static bool HasSize(string path, long size) => File.Exists(path) && new FileInfo(path).Length == size;
