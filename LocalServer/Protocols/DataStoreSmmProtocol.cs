@@ -169,7 +169,7 @@ internal sealed class DataStoreSmmProtocol(CourseCatalog catalog, Func<long, str
             foreach (var id in ids)
             {
                 // A course the console asks for by id (course ID search) is fetched here if needed.
-                var course = await catalog.GetAsync((long)id, fetch: true, CancellationToken.None)
+                var course = await catalog.GetAsync((long)id, fetch: true, CancellationToken.None, archive: true)
                              ?? throw new NexException(NexResult.DataStoreNotFound);
                 writers.Add(w => WriteCourseStuff(w, course));
             }

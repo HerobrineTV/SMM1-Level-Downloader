@@ -66,14 +66,18 @@ public sealed class CourseCatalog : IDisposable
         if (Fetching) _filler ??= Task.Run(() => FillLoop(_stop.Token));
     }
 
-    /// <summary>A course by id; unknown ones are looked up and fetched when <paramref name="fetch"/> is set.</summary>
-    public async Task<CourseEntry?> GetAsync(long id, bool fetch, CancellationToken token)
+    /// <summary>
+    /// A course by id; unknown ones are looked up and fetched when <paramref name="fetch"/> is set.
+    /// The Wayback Machine is only asked with <paramref name="archive"/>: when the player asked for exactly
+    /// this course (course ID search, "show in game"). Everything else uses local files and database data.
+    /// </summary>
+    public async Task<CourseEntry?> GetAsync(long id, bool fetch, CancellationToken token, bool archive = false)
     {
         if (Store.Get(id) is { } cached) return cached;
         if (!fetch || !Fetching || id <= 0) return null;
         var level = await _api.GetLevelAsync(id, token);
         if (level == null || level.Id != id) return null;
-        return await FetchAsync(level, priority: true, token);
+        return await FetchAsync(level, priority: true, token, archive);
     }
 
     /// <summary>The list the app pushed with "show in game"; shown first in Course World highlights.</summary>
@@ -85,7 +89,7 @@ public sealed class CourseCatalog : IDisposable
         {
             foreach (var id in list)
             {
-                try { await GetAsync(id, Fetching, _stop.Token); }
+                try { await GetAsync(id, Fetching, _stop.Token, archive: true); }
                 catch (OperationCanceledException) { return; }
                 catch (Exception ex) { _log.Warn($"highlight {id}: {ex.Message}"); }
             }
@@ -130,7 +134,7 @@ public sealed class CourseCatalog : IDisposable
 
     /// <summary>
     /// Random levels from the database that are not cached yet, downloaded for a console list request.
-    /// Levels whose course file the API stores come first (no archive download). Downloads that do not finish
+    /// Only levels whose course data the database stores (built here, no archive download). Builds that do not finish
     /// within <see cref="FreshWait"/> keep running and land in the cache for later lists.
     /// </summary>
     public async Task<List<CourseEntry>> FreshAsync(int? difficulty, int count, CancellationToken token)
@@ -143,9 +147,8 @@ public sealed class CourseCatalog : IDisposable
             {
                 var filter = difficulty is { } d ? LevelFilter.ForDifficulty(d) : new LevelFilter(MinClears: 0);
                 filter = filter with { UploadTo = LatestCourseDate?.AddDays(-1) };
+                // only levels whose course data the database has: building them costs no archive request
                 var levels = await _api.RandomLevelsAsync(filter with { HasCourseFile = true }, Math.Min(20, count * 2), _stop.Token);
-                if (levels.Count < count)
-                    levels.AddRange(await _api.RandomLevelsAsync(filter, Math.Min(20, count * 2), _stop.Token));
 
                 var fetches = levels
                     .Where(l => Store.Get(l.Id) == null && MayBePlayable(l) && (difficulty == null || l.Difficulty == difficulty))
@@ -255,13 +258,13 @@ public sealed class CourseCatalog : IDisposable
         Playable.OrderByDescending(e => e.Level.Stars).Take(count).ToList();
 
     /// <summary>Fetches a course file once even if several requests ask for it; a console request does not wait for background work.</summary>
-    private Task<CourseEntry?> FetchAsync(ApiLevel level, bool priority, CancellationToken token)
+    private Task<CourseEntry?> FetchAsync(ApiLevel level, bool priority, CancellationToken token, bool archive = false)
     {
-        var lazy = _inFlight.GetOrAdd(level.Id, _ => new Lazy<Task<CourseEntry?>>(() => FetchOnceAsync(level, priority, token)));
+        var lazy = _inFlight.GetOrAdd(level.Id, _ => new Lazy<Task<CourseEntry?>>(() => FetchOnceAsync(level, priority, token, archive)));
         return lazy.Value;
     }
 
-    private async Task<CourseEntry?> FetchOnceAsync(ApiLevel level, bool priority, CancellationToken token)
+    private async Task<CourseEntry?> FetchOnceAsync(ApiLevel level, bool priority, CancellationToken token, bool archive)
     {
         try
         {
@@ -273,10 +276,11 @@ public sealed class CourseCatalog : IDisposable
                 catch (Exception ex) when (ex is not OperationCanceledException) { _log.Warn($"local file for {level.Id}: {ex.Message}"); }
             }
             file ??= await FromApiAsync(level, token);
-            file ??= await _wayback.FetchAsync(level.Id, level.Url, priority, token);
+            // the archive only for a course the player asked for by itself; lists use database data only
+            if (file == null && archive) file = await _wayback.FetchAsync(level.Id, level.Url, priority, token);
             if (file == null)
             {
-                _log.Debug($"no archived file for course {level.Id}");
+                _log.Debug(archive ? $"no archived file for course {level.Id}" : $"course {level.Id} has no course data in the database yet");
                 return null;
             }
             var entry = Store.Add(level, file);
@@ -342,7 +346,8 @@ public sealed class CourseCatalog : IDisposable
 
     /// <summary>
     /// Preloads courses at a steady 3 per minute: first the smallest 100 Mario pool until each has
-    /// <see cref="PoolTarget"/> courses, then random courses from the whole database for the course lists.
+    /// <see cref="PoolTarget"/> courses, then random courses from the whole database for the course lists. Only
+    /// levels whose course data the database stores are used, so preloading never asks the Wayback Machine.
     /// </summary>
     private async Task FillLoop(CancellationToken token)
     {
@@ -365,7 +370,7 @@ public sealed class CourseCatalog : IDisposable
                 if (queue.Count == 0)
                 {
                     var filter = (difficulty is { } d ? LevelFilter.ForDifficulty(d) : new LevelFilter(MinClears: 0))
-                        with { UploadTo = LatestCourseDate?.AddDays(-1) };
+                        with { UploadTo = LatestCourseDate?.AddDays(-1), HasCourseFile = true };
                     foreach (var level in await _api.RandomLevelsAsync(filter, 10, token))
                     {
                         if (Store.Get(level.Id) == null && MayBePlayable(level) && (difficulty == null || level.Difficulty == difficulty))
