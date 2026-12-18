@@ -128,6 +128,13 @@ public sealed class ContributeSettings
     [JsonPropertyName("verifiedLevels")]
     public int VerifiedLevels { get; set; }
 
+    /// <summary>
+    /// Also send levels the user downloads (and the database lacks). On by default, but only in effect while
+    /// <see cref="Enabled"/> is on, which the user has to turn on (opt-in).
+    /// </summary>
+    [JsonPropertyName("uploadDownloads")]
+    public bool UploadDownloads { get; set; } = true;
+
     /// <summary>Pause after the Wayback Machine asked to slow down; kept so a restart does not end it early.</summary>
     [JsonPropertyName("pausedUntil")]
     public DateTimeOffset? PausedUntil { get; set; }

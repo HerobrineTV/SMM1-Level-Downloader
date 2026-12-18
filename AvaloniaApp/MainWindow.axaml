@@ -1248,6 +1248,10 @@
                           Content="Help fill the level database"
                           Checked="ContributeCheckBox_OnChanged"
                           Unchecked="ContributeCheckBox_OnChanged" />
+                <CheckBox x:Name="UploadDownloadsCheckBox"
+                          Margin="24,0,0,0"
+                          Content="Upload downloaded levels to the server"
+                          IsCheckedChanged="UploadDownloadsCheckBox_OnChanged" />
                 <TextBlock x:Name="ContributeHint"
                            Classes="dsCaption"
                            TextWrapping="Wrap" />

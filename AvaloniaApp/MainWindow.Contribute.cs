@@ -41,7 +41,7 @@ public partial class MainWindow
         // Normal downloads go along when the database has no details or no course file for the level yet.
         _downloadService.PackedCourseDownloaded += (level, packed) =>
         {
-            if (!_settings.Contribute.Enabled)
+            if (!_settings.Contribute.Enabled || !_settings.Contribute.UploadDownloads)
             {
                 return;
             }
@@ -145,6 +145,7 @@ public partial class MainWindow
         try
         {
             ContributeCheckBox.IsChecked = enabled;
+            UploadDownloadsCheckBox.IsEnabled = enabled;
             DonateOverlay.ContributeEnabled = enabled;
         }
         finally
@@ -168,8 +169,24 @@ public partial class MainWindow
     private void LoadContributionSettingsIntoUi()
     {
         ContributeCheckBox.IsChecked = _settings.Contribute.Enabled;
+        UploadDownloadsCheckBox.IsChecked = _settings.Contribute.UploadDownloads;
+        UploadDownloadsCheckBox.IsEnabled = _settings.Contribute.Enabled;
         DonateOverlay.ContributeEnabled = _settings.Contribute.Enabled;
         ShowContributedCount(null);
+    }
+
+    private void UploadDownloadsCheckBox_OnChanged(object? sender, RoutedEventArgs e)
+    {
+        if (!IsInitialized || _isLoadingSettings)
+        {
+            return;
+        }
+
+        _settings.Contribute.UploadDownloads = UploadDownloadsCheckBox.IsChecked == true;
+        _store.SaveSettings(_settings);
+        AppLog.Info(_settings.Contribute.UploadDownloads
+            ? "Downloaded levels are sent to the database."
+            : "Downloaded levels are no longer sent to the database.", "Contribute");
     }
 
     /// <summary>Header badge: levels this installation added to the database (server count, cached for offline).</summary>
@@ -239,6 +256,8 @@ public partial class MainWindow
     {
         ContributeTitle.Text = TC("Title");
         ContributeCheckBox.Content = TC("CheckBox");
+        UploadDownloadsCheckBox.Content = TC("UploadDownloads");
+        global::Avalonia.Controls.ToolTip.SetTip(UploadDownloadsCheckBox, TC("UploadDownloadsHint"));
         ContributeHint.Text = TC("Hint");
         DonateOverlay.SetContributeTexts(TC("CheckBox"), TC("DonateHint"), TC("DonateMore"));
         if (_contribution != null)
@@ -261,6 +280,8 @@ public partial class MainWindow
     private static readonly Dictionary<string, string> ContributeEnglishText = new()
     {
         ["Title"] = "Support the project",
+        ["UploadDownloads"] = "Upload downloaded levels to the server",
+        ["UploadDownloadsHint"] = "Levels you download yourself are sent along if the database still lacks their course file. They need no extra archive request. Only while helping is turned on.",
         ["AutostartTitle"] = "Autostart",
         ["AutostartCheckBox"] = "Start the downloader when I log in",
         ["AutostartHint"] = "Opens minimised in the taskbar, so contributing to the database and the background tasks run without you starting it. Only for your user, no admin rights needed.",
@@ -296,6 +317,8 @@ public partial class MainWindow
     private static readonly Dictionary<string, string> ContributeGermanText = new()
     {
         ["Title"] = "Projekt unterstützen",
+        ["UploadDownloads"] = "Heruntergeladene Level an den Server schicken",
+        ["UploadDownloadsHint"] = "Level, die du selbst herunterlädst, werden mitgeschickt, wenn der Datenbank ihre Leveldatei noch fehlt. Dafür ist keine zusätzliche Archiv-Anfrage nötig. Nur, solange das Mithelfen eingeschaltet ist.",
         ["AutostartTitle"] = "Autostart",
         ["AutostartCheckBox"] = "Downloader beim Anmelden starten",
         ["AutostartHint"] = "Öffnet sich minimiert in der Taskleiste, damit der Datenbank-Beitrag und die Hintergrundaufgaben laufen, ohne dass du ihn starten musst. Nur für deinen Benutzer, keine Adminrechte nötig.",
