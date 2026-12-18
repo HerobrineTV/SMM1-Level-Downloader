@@ -172,17 +172,19 @@ public sealed class ContributionServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task LeavesHeadroomForPreviewsInTheSharedBudget()
+    public async Task ThumbnailsLeaveTheContributionsShareFree()
     {
-        var policy = new PreviewPolicy(() => _now);
-        // previews used 5 of the 10 chains of this minute
-        for (var i = 0; i < 5; i++)
+        var policy = new PreviewPolicy(() => _now) { ContributionReserve = 3 };
+        // thumbnails take what they can: 7 of the 10 chains of this minute, the other 3 stay for the contribution
+        var previews = 0;
+        while (policy.TryReserve(100 + previews, out _) is { } t)
         {
-            var t = policy.TryReserve(100 + i, out _)!;
             t.Dispatch();
-            t.Dispatch();
-            policy.Complete(100 + i, t, false);
+            policy.Complete(100 + previews, t, false);
+            previews++;
         }
+
+        Assert.Equal(7, previews);
 
         var fetched = false;
         var (service, api, _, delays) = Create((target, traffic, ct) =>
@@ -195,8 +197,33 @@ public sealed class ContributionServiceTests : IDisposable
         await service.StepAsync(CancellationToken.None);
 
         Assert.True(fetched);
-        Assert.NotEmpty(delays);
-        Assert.True(delays.Aggregate(TimeSpan.Zero, (a, b) => a + b) >= TimeSpan.FromSeconds(59), "waited until the preview chains left the window");
+        Assert.Empty(delays); // no waiting behind the thumbnails
+    }
+
+    [Fact]
+    public async Task DownloadedLevelsAreFetchedAgainAndSentBeforeNewLeases()
+    {
+        var (service, api, settings, _) = Create(Fetch(FetchOutcome.Captured));
+        Assert.Equal(1, service.AddBackfill([(1008512, Url), (1008512, Url), (5, "https://example.com/x")]));
+        api.Leases.Enqueue(OneLease());
+
+        var wait = await service.StepAsync(CancellationToken.None);
+
+        Assert.Contains("submit:1008512", api.Calls);
+        Assert.DoesNotContain(api.Calls, c => c.StartsWith("lease", StringComparison.Ordinal));
+        Assert.Empty(settings.Backfill);
+        Assert.Equal(service.LevelInterval, wait);
+    }
+
+    [Fact]
+    public void PaceFollowsTheSetting()
+    {
+        var (service, _, settings, _) = Create(Fetch(FetchOutcome.Captured));
+        Assert.Equal(TimeSpan.FromSeconds(20), service.LevelInterval);
+        settings.LevelsPerMinute = 30;
+        Assert.Equal(TimeSpan.FromSeconds(2), service.LevelInterval);
+        settings.LevelsPerMinute = 99;
+        Assert.Equal(TimeSpan.FromSeconds(2), service.LevelInterval);
     }
 
     [Fact]

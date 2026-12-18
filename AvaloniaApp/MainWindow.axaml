@@ -1252,6 +1252,16 @@
                           Margin="24,0,0,0"
                           Content="Upload downloaded levels to the server"
                           IsCheckedChanged="UploadDownloadsCheckBox_OnChanged" />
+                <StackPanel Orientation="Horizontal" Spacing="10" Margin="24,0,0,0">
+                  <TextBlock x:Name="ContributeRateLabel" Text="Levels per minute" VerticalAlignment="Center" />
+                  <NumericUpDown x:Name="ContributeRateUpDown" Minimum="1" Maximum="30" Increment="1" FormatString="0"
+                                 Width="120" ValueChanged="ContributeRateUpDown_OnValueChanged" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="10" Margin="24,0,0,0">
+                  <Button x:Name="UploadAllDownloadsButton" Content="Upload all my downloaded levels"
+                          Click="UploadAllDownloadsButton_OnClick" />
+                  <TextBlock x:Name="UploadAllDownloadsStatus" Classes="dsCaption" VerticalAlignment="Center" TextWrapping="Wrap" />
+                </StackPanel>
                 <TextBlock x:Name="ContributeHint"
                            Classes="dsCaption"
                            TextWrapping="Wrap" />

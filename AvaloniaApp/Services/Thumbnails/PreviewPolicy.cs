@@ -15,7 +15,9 @@ namespace SMMDownloader.Avalonia.Services.Thumbnails;
 public sealed class PreviewPolicy
 {
     private readonly Func<DateTimeOffset> _clock;
-    private readonly Queue<(DateTimeOffset End, int Sends, long Bytes, int Chains)> _usage = new();
+    private readonly Queue<(DateTimeOffset End, int Sends, long Bytes, int Chains, bool Contribution)> _usage = new();
+    private ArchiveUse _reservedUse;
+    private int _windowContributionChains;
     private readonly string? _statePath;
     private readonly Dictionary<long, DateTimeOffset> _negative = new();
     private readonly object _gate = new();
@@ -34,6 +36,18 @@ public sealed class PreviewPolicy
     }
 
     public PreviewLimits Limits { get; }
+
+    /// <summary>
+    /// Chains per window kept for the opt-in contribution (its levels per minute, at most the window's chains).
+    /// Thumbnails come last: they only use what the contribution leaves free. 0 while it is off.
+    /// </summary>
+    public int ContributionReserve
+    {
+        get { lock (_gate) { return _contributionReserve; } }
+        set { lock (_gate) { _contributionReserve = Math.Clamp(value, 0, Limits.ChainsPerWindow); } }
+    }
+
+    private int _contributionReserve;
     public long TotalSends { get; private set; }
     public long TotalBytes { get; private set; }
     public DateTimeOffset Now => _clock();
@@ -47,7 +61,7 @@ public sealed class PreviewPolicy
     /// Reserves one chain. <paramref name="headroom"/> chains of the window stay unused, so background
     /// row thumbnails never use up the budget a deliberate selection needs.
     /// </summary>
-    public PreviewTraffic? TryReserve(long levelId, out PreviewSuppression reason, int headroom = 0)
+    public PreviewTraffic? TryReserve(long levelId, out PreviewSuppression reason, int headroom = 0, ArchiveUse use = ArchiveUse.Preview)
     {
         lock (_gate)
         {
@@ -77,6 +91,13 @@ public sealed class PreviewPolicy
                 _windowSends -= old.Sends;
                 _windowBytes -= old.Bytes;
                 _windowChains -= old.Chains;
+                if (old.Contribution) _windowContributionChains -= old.Chains;
+            }
+
+            if (use == ArchiveUse.Preview)
+            {
+                // the contribution's share of this window stays free for it
+                headroom = Math.Max(0, headroom) + Math.Max(0, _contributionReserve - _windowContributionChains);
             }
 
             if (_windowChains >= Limits.ChainsPerWindow - Math.Max(0, headroom) ||
@@ -88,6 +109,7 @@ public sealed class PreviewPolicy
             }
 
             _reserved = true;
+            _reservedUse = use;
             reason = PreviewSuppression.None;
             return new PreviewTraffic();
         }
@@ -126,7 +148,9 @@ public sealed class PreviewPolicy
                 _windowSends += traffic.Sends;
                 _windowBytes += traffic.Bytes;
                 _windowChains++;
-                _usage.Enqueue((now, traffic.Sends, traffic.Bytes, 1));
+                var contribution = _reservedUse == ArchiveUse.Contribution;
+                if (contribution) _windowContributionChains++;
+                _usage.Enqueue((now, traffic.Sends, traffic.Bytes, 1, contribution));
             }
 
             if (traffic.ThrottleStatus != null)
@@ -170,7 +194,7 @@ public sealed class PreviewPolicy
             _windowSends++;
             _windowBytes += bytes;
             _windowChains += chains;
-            _usage.Enqueue((now, 1, bytes, chains));
+            _usage.Enqueue((now, 1, bytes, chains, false));
             if (status is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
             {
                 Throttle(now, retryAfter);
@@ -194,7 +218,7 @@ public sealed class PreviewPolicy
         }
     }
 
-    private sealed record UsageEntry(DateTimeOffset End, int Sends, long Bytes, int Chains);
+    private sealed record UsageEntry(DateTimeOffset End, int Sends, long Bytes, int Chains, bool Contribution = false);
 
     private sealed record NegativeEntry(long LevelId, DateTimeOffset Until);
 
@@ -212,7 +236,7 @@ public sealed class PreviewPolicy
         {
             var state = new State(
                 _cooldownUntil,
-                _usage.Select(u => new UsageEntry(u.End, u.Sends, u.Bytes, u.Chains)).ToList(),
+                _usage.Select(u => new UsageEntry(u.End, u.Sends, u.Bytes, u.Chains, u.Contribution)).ToList(),
                 _negative.Select(n => new NegativeEntry(n.Key, n.Value)).ToList());
             Directory.CreateDirectory(Path.GetDirectoryName(_statePath)!);
             var temp = _statePath + ".tmp";
@@ -244,10 +268,11 @@ public sealed class PreviewPolicy
             _cooldownUntil = state.CooldownUntil > now.Add(Limits.MaxThrottleCooldown) ? now.Add(Limits.MaxThrottleCooldown) : state.CooldownUntil;
             foreach (var u in (state.Usage ?? []).Where(u => now - u.End < Limits.Window && u.End <= now.AddMinutes(1)).OrderBy(u => u.End))
             {
-                _usage.Enqueue((u.End, u.Sends, u.Bytes, u.Chains));
+                _usage.Enqueue((u.End, u.Sends, u.Bytes, u.Chains, u.Contribution));
                 _windowSends += u.Sends;
                 _windowBytes += u.Bytes;
                 _windowChains += u.Chains;
+                if (u.Contribution) _windowContributionChains += u.Chains;
             }
 
             foreach (var n in (state.Failed ?? []).Where(n => n.Until > now).Take(32))
@@ -281,6 +306,14 @@ public sealed record PreviewLimits(
         NegativeLifetime: TimeSpan.FromMinutes(10),
         DefaultThrottleCooldown: TimeSpan.FromMinutes(2),
         MaxThrottleCooldown: TimeSpan.FromHours(1));
+}
+
+/// <summary>Who wants an archive chain: thumbnails yield to the contribution; explicit requests (a course the player asked for) to nothing but the window.</summary>
+public enum ArchiveUse
+{
+    Preview,
+    Contribution,
+    Explicit
 }
 
 public enum PreviewSuppression

@@ -30,8 +30,11 @@ public sealed record ContributionStatus(ContributionState State, int SessionStor
 /// </summary>
 public sealed class ContributionService : IDisposable
 {
-    /// <summary>3 levels per minute at most (each one costs an archive request).</summary>
+    /// <summary>The default pace: 3 archive levels per minute (each one costs an archive chain).</summary>
     public static readonly TimeSpan MinInterval = TimeSpan.FromSeconds(20);
+
+    /// <summary>The user's pace for archive levels (1 to 30 per minute; the shared archive budget caps it further).</summary>
+    public TimeSpan LevelInterval => TimeSpan.FromSeconds(60.0 / Math.Clamp(_settings.LevelsPerMinute, 1, 30));
 
     /// <summary>
     /// Courses the user downloaded anyway need no archive request: up to 30 per minute
@@ -39,8 +42,8 @@ public sealed class ContributionService : IDisposable
     /// </summary>
     public static readonly TimeSpan SubmitInterval = TimeSpan.FromSeconds(2);
 
-    /// <summary>Chains of the shared preview budget (10/min) the contribution leaves to previews.</summary>
-    public const int PreviewHeadroom = 5;
+    /// <summary>Thumbnails come last: the contribution leaves no headroom for them and keeps its share reserved.</summary>
+    public const int PreviewHeadroom = 0;
 
     private static readonly TimeSpan FirstBackoff = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan MaxBackoff = TimeSpan.FromHours(6);
@@ -103,6 +106,8 @@ public sealed class ContributionService : IDisposable
     /// <summary>Starts or stops the loop to match <see cref="ContributeSettings.Enabled"/>.</summary>
     public void Apply()
     {
+        // the contribution's share of the archive budget, ahead of thumbnails
+        _policy.ContributionReserve = _settings.Enabled ? Math.Clamp(_settings.LevelsPerMinute, 1, 30) : 0;
         lock (_gate)
         {
             if (_settings.Enabled && _loop == null)
@@ -126,6 +131,41 @@ public sealed class ContributionService : IDisposable
     /// before any new level is fetched (it needs no archive request). Kept in memory only; when the app
     /// closes first or the queue is full, it is simply not sent.
     /// </summary>
+    /// <summary>Downloaded levels still waiting to be fetched again and sent.</summary>
+    public int BackfillRemaining
+    {
+        get { lock (_settings.Backfill) { return _settings.Backfill.Count; } }
+    }
+
+    /// <summary>
+    /// Queues downloaded levels (whose original file is no longer on disk) to be fetched from the archive again
+    /// at the user's pace and sent. Returns how many were new.
+    /// </summary>
+    public int AddBackfill(IEnumerable<(long LevelId, string Url)> levels)
+    {
+        var added = 0;
+        lock (_settings.Backfill)
+        {
+            var known = _settings.Backfill.Select(b => b.LevelId).ToHashSet();
+            foreach (var (id, url) in levels)
+            {
+                if (ArchiveTarget.TryCreate(id, url) != null && known.Add(id))
+                {
+                    _settings.Backfill.Add(new BackfillLevel { LevelId = id, Url = url });
+                    added++;
+                }
+            }
+        }
+
+        if (added > 0)
+        {
+            _saveSettings();
+            AppLog.Info($"{added} downloaded levels queued for the database ({BackfillRemaining} waiting).", AppLog.ApiServerSource);
+        }
+
+        return added;
+    }
+
     public void SubmitDownloaded(long levelId, byte[] packed)
     {
         if (!_settings.Enabled || levelId <= 0 || packed.Length == 0)
@@ -165,9 +205,9 @@ public sealed class ContributionService : IDisposable
         {
             // a pause and the 3 per minute from before a restart still hold
             var resumeAt = _settings.PausedUntil is { } paused && paused > _clock() ? paused : DateTimeOffset.MinValue;
-            if (_settings.LastStepAt is { } lastStep && lastStep + MinInterval > resumeAt)
+            if (_settings.LastStepAt is { } lastStep && lastStep + LevelInterval > resumeAt)
             {
-                resumeAt = lastStep + MinInterval;
+                resumeAt = lastStep + LevelInterval;
             }
 
             if (resumeAt > _clock())
@@ -202,7 +242,7 @@ public sealed class ContributionService : IDisposable
 
                 // never faster than 3 levels per minute
                 var now = _clock();
-                var next = last + MinInterval;
+                var next = last + LevelInterval;
                 last = now;
                 _settings.LastStepAt = now;
                 _saveSettings();
@@ -263,6 +303,17 @@ public sealed class ContributionService : IDisposable
             return TimeSpan.FromSeconds(15);
         }
 
+        BackfillLevel? backfill;
+        lock (_settings.Backfill)
+        {
+            backfill = _settings.Backfill.FirstOrDefault();
+        }
+
+        if (backfill != null)
+        {
+            return await BackfillAsync(backfill, ct).ConfigureAwait(false);
+        }
+
         var lease = await _api.LeaseAsync(_settings.InstanceId, _settings.Token, 1, ct).ConfigureAwait(false);
         if (lease.Status != ContributionCallStatus.Ok)
         {
@@ -291,13 +342,13 @@ public sealed class ContributionService : IDisposable
         if (target == null)
         {
             await ReportAsync(lease, "failed", ct).ConfigureAwait(false);
-            return MinInterval;
+            return LevelInterval;
         }
 
         // Wait for a slot in the shared budget, but give the level back well before its lease ends.
         var giveUp = (lease.ExpiresAt ?? _clock().AddMinutes(10)) - TimeSpan.FromMinutes(2);
         PreviewTraffic? traffic;
-        while ((traffic = _policy.TryReserve(lease.LevelId, out var reason, PreviewHeadroom)) == null)
+        while ((traffic = _policy.TryReserve(lease.LevelId, out var reason, PreviewHeadroom, ArchiveUse.Contribution)) == null)
         {
             if (_downloadsRunning() || _clock() >= giveUp)
             {
@@ -355,19 +406,19 @@ public sealed class ContributionService : IDisposable
 
                         await RefreshTotalsAsync(ct).ConfigureAwait(false);
                         Set(ContributionState.Working);
-                        return MinInterval;
+                        return LevelInterval;
                     case ContributionCallStatus.Rejected:
                         AppLog.Warning($"Level {lease.LevelId}: the server did not accept the archived file ({upload.Message}).", "Contribute");
-                        return MinInterval;
+                        return LevelInterval;
                     case ContributionCallStatus.LeaseGone:
-                        return MinInterval;
+                        return LevelInterval;
                     default:
                         return await HandleCallProblemAsync(upload.Status, upload.Message, upload.RetryAfter, ct).ConfigureAwait(false);
                 }
             }
             case FetchOutcome.Missing:
                 await ReportAsync(lease, "not_archived", ct).ConfigureAwait(false);
-                return MinInterval;
+                return LevelInterval;
             case FetchOutcome.RateLimited:
             {
                 await ReportAsync(lease, "throttled", ct).ConfigureAwait(false);
@@ -383,11 +434,90 @@ public sealed class ContributionService : IDisposable
             case FetchOutcome.Cancelled:
                 await ReportAsync(lease, "failed", CancellationToken.None).ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();
-                return MinInterval;
+                return LevelInterval;
             default:
                 AppLog.Info($"Level {lease.LevelId}: archive fetch failed ({result.Outcome}), given back.", "Contribute");
                 await ReportAsync(lease, "failed", ct).ConfigureAwait(false);
                 Set(ContributionState.Error, detail: $"archive: {result.Outcome}");
+                return TimeSpan.FromMinutes(1);
+        }
+    }
+
+    private void FinishBackfill(BackfillLevel item, bool retry)
+    {
+        lock (_settings.Backfill)
+        {
+            _settings.Backfill.Remove(item);
+            if (retry && ++item.Tries < 3)
+            {
+                _settings.Backfill.Add(item); // later, behind the others
+            }
+        }
+
+        _saveSettings();
+    }
+
+    /// <summary>One downloaded level: fetched from the archive again (counts like an archive level) and sent.</summary>
+    private async Task<TimeSpan?> BackfillAsync(BackfillLevel item, CancellationToken ct)
+    {
+        var target = ArchiveTarget.TryCreate(item.LevelId, item.Url);
+        if (target == null)
+        {
+            FinishBackfill(item, retry: false);
+            return TimeSpan.FromSeconds(1);
+        }
+
+        var traffic = _policy.TryReserve(item.LevelId, out var reason, PreviewHeadroom, ArchiveUse.Contribution);
+        if (traffic == null)
+        {
+            Set(reason == PreviewSuppression.RateLimited ? ContributionState.Paused : ContributionState.Yielding,
+                reason == PreviewSuppression.RateLimited ? _policy.CooldownUntil : null);
+            var until = reason == PreviewSuppression.Busy ? _clock().AddSeconds(2) : _policy.NextAdmission();
+            var pause = until - _clock();
+            return pause < TimeSpan.FromSeconds(2) ? TimeSpan.FromSeconds(2) : pause > TimeSpan.FromMinutes(1) ? TimeSpan.FromMinutes(1) : pause;
+        }
+
+        Set(ContributionState.Working);
+        FetchResult result;
+        try
+        {
+            result = await _fetch(target, traffic, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _policy.Complete(item.LevelId, traffic, suppressCourse: false);
+        }
+
+        switch (result.Outcome)
+        {
+            case FetchOutcome.Captured:
+            {
+                FinishBackfill(item, retry: false);
+                var wait = await SubmitAsync(item.LevelId, result.Capture!.Raw, ct).ConfigureAwait(false);
+                _lastStepWasSubmit = false; // it cost an archive chain: the user's pace applies
+                return wait is { } w && w > LevelInterval ? w : LevelInterval;
+            }
+            case FetchOutcome.Missing:
+                AppLog.Info($"Level {item.LevelId}: no archived copy, skipped.", AppLog.ApiServerSource);
+                FinishBackfill(item, retry: false);
+                return LevelInterval;
+            case FetchOutcome.RateLimited:
+            {
+                var pause = _backoff;
+                _backoff = _backoff * 2 > MaxBackoff ? MaxBackoff : _backoff * 2;
+                _settings.PausedUntil = _clock() + pause;
+                _settings.BackoffMinutes = (int)_backoff.TotalMinutes;
+                _saveSettings();
+                AppLog.Warning($"The Wayback Machine asked to slow down; contribution pauses for {pause.TotalMinutes:0} minutes.", "Contribute");
+                Set(ContributionState.Paused, _clock() + pause);
+                return pause;
+            }
+            case FetchOutcome.Cancelled:
+                ct.ThrowIfCancellationRequested();
+                return LevelInterval;
+            default:
+                AppLog.Info($"Level {item.LevelId}: archive fetch failed ({result.Outcome}), tried again later.", AppLog.ApiServerSource);
+                FinishBackfill(item, retry: true);
                 return TimeSpan.FromMinutes(1);
         }
     }

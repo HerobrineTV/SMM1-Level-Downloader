@@ -17,7 +17,7 @@ public sealed class PreviewArchiveBudget(PreviewPolicy policy) : IArchiveBudget
     {
         while (true)
         {
-            var traffic = policy.TryReserve(levelId, out var reason, priority ? 0 : BackgroundHeadroom);
+            var traffic = policy.TryReserve(levelId, out var reason, priority ? 0 : BackgroundHeadroom, priority ? ArchiveUse.Explicit : ArchiveUse.Preview);
             if (traffic != null)
             {
                 return new Chain(policy, levelId, traffic);

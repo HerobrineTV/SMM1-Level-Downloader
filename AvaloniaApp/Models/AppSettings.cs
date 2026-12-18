@@ -135,6 +135,17 @@ public sealed class ContributeSettings
     [JsonPropertyName("uploadDownloads")]
     public bool UploadDownloads { get; set; } = true;
 
+    /// <summary>
+    /// Levels per minute the contribution fetches from the archive (1 to 30, default 3). The shared archive
+    /// budget (10 chains per minute for the whole app) caps it further; downloads always come first.
+    /// </summary>
+    [JsonPropertyName("levelsPerMinute")]
+    public int LevelsPerMinute { get; set; } = 3;
+
+    /// <summary>Downloaded levels waiting to be fetched again from the archive and sent ("upload all my downloaded levels").</summary>
+    [JsonPropertyName("backfill")]
+    public List<BackfillLevel> Backfill { get; set; } = [];
+
     /// <summary>Pause after the Wayback Machine asked to slow down; kept so a restart does not end it early.</summary>
     [JsonPropertyName("pausedUntil")]
     public DateTimeOffset? PausedUntil { get; set; }
@@ -146,6 +157,19 @@ public sealed class ContributeSettings
     /// <summary>When the last level was handled, so a restart keeps the 3 per minute.</summary>
     [JsonPropertyName("lastStepAt")]
     public DateTimeOffset? LastStepAt { get; set; }
+}
+
+/// <summary>A downloaded level whose original course file is sent to the database later.</summary>
+public sealed class BackfillLevel
+{
+    [JsonPropertyName("id")]
+    public long LevelId { get; set; }
+
+    [JsonPropertyName("url")]
+    public string Url { get; set; } = "";
+
+    [JsonPropertyName("tries")]
+    public int Tries { get; set; }
 }
 
 /// <summary>Backups of the downloaded courses and data files (ZIP per run into a folder of the user's choice).</summary>

@@ -146,6 +146,7 @@ public partial class MainWindow
         {
             ContributeCheckBox.IsChecked = enabled;
             UploadDownloadsCheckBox.IsEnabled = enabled;
+            UpdateContributeExtrasEnabled();
             DonateOverlay.ContributeEnabled = enabled;
         }
         finally
@@ -171,8 +172,85 @@ public partial class MainWindow
         ContributeCheckBox.IsChecked = _settings.Contribute.Enabled;
         UploadDownloadsCheckBox.IsChecked = _settings.Contribute.UploadDownloads;
         UploadDownloadsCheckBox.IsEnabled = _settings.Contribute.Enabled;
+        ContributeRateUpDown.Value = Math.Clamp(_settings.Contribute.LevelsPerMinute, 1, 30);
+        UpdateContributeExtrasEnabled();
         DonateOverlay.ContributeEnabled = _settings.Contribute.Enabled;
         ShowContributedCount(null);
+    }
+
+    private bool _checkingDownloads;
+
+    private void UpdateContributeExtrasEnabled()
+    {
+        ContributeRateUpDown.IsEnabled = _settings.Contribute.Enabled;
+        UploadAllDownloadsButton.IsEnabled = _settings.Contribute.Enabled && _settings.Contribute.UploadDownloads && !_checkingDownloads;
+    }
+
+    private void ContributeRateUpDown_OnValueChanged(object? sender, NumericUpDownValueChangedEventArgs e)
+    {
+        if (!IsInitialized || _isLoadingSettings || e.NewValue is not { } value)
+        {
+            return;
+        }
+
+        _settings.Contribute.LevelsPerMinute = Math.Clamp((int)value, 1, 30);
+        _store.SaveSettings(_settings);
+        _contribution?.Apply();
+    }
+
+    /// <summary>
+    /// Queues every downloaded level the database lacks. Their original files are no longer on disk (only the
+    /// unpacked, patched parts), so the contribution fetches each one from the archive again at the user's pace.
+    /// The database is asked first (about 85 per minute, below the API's 100).
+    /// </summary>
+    private async void UploadAllDownloadsButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (_contribution == null || _checkingDownloads)
+        {
+            return;
+        }
+
+        _checkingDownloads = true;
+        UpdateContributeExtrasEnabled();
+        var levels = JsonStore.ToLevelList(_store.LoadDownloaded()).Where(l => l.LevelId > 0 && !string.IsNullOrEmpty(l.Url)).ToList();
+        var missing = new List<(long, string)>();
+        try
+        {
+            for (var i = 0; i < levels.Count; i++)
+            {
+                UploadAllDownloadsStatus.Text = string.Format(ContributionCulture, TC("BackfillChecking"), i + 1, levels.Count);
+                var started = DateTime.UtcNow;
+                try
+                {
+                    var known = await _apiClient.GetLevelAsync(_settings, levels[i].LevelId, _lifetimeCts.Token);
+                    if (known is not { ArchiveStatus: 1, HasCourseFile: true })
+                    {
+                        missing.Add((levels[i].LevelId, levels[i].Url));
+                    }
+                }
+                catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException)
+                {
+                    missing.Add((levels[i].LevelId, levels[i].Url)); // the server says "duplicate" if it has it
+                }
+
+                var rest = TimeSpan.FromMilliseconds(700) - (DateTime.UtcNow - started);
+                if (rest > TimeSpan.Zero)
+                {
+                    await Task.Delay(rest, _lifetimeCts.Token);
+                }
+            }
+
+            var added = _contribution.AddBackfill(missing);
+            UploadAllDownloadsStatus.Text = string.Format(ContributionCulture, TC("BackfillQueued"), added, levels.Count - missing.Count, _contribution.BackfillRemaining);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            _checkingDownloads = false;
+            UpdateContributeExtrasEnabled();
+        }
     }
 
     private void UploadDownloadsCheckBox_OnChanged(object? sender, RoutedEventArgs e)
@@ -184,6 +262,7 @@ public partial class MainWindow
 
         _settings.Contribute.UploadDownloads = UploadDownloadsCheckBox.IsChecked == true;
         _store.SaveSettings(_settings);
+        UpdateContributeExtrasEnabled();
         AppLog.Info(_settings.Contribute.UploadDownloads
             ? "Downloaded levels are sent to the database."
             : "Downloaded levels are no longer sent to the database.", "Contribute");
@@ -257,6 +336,10 @@ public partial class MainWindow
         ContributeTitle.Text = TC("Title");
         ContributeCheckBox.Content = TC("CheckBox");
         UploadDownloadsCheckBox.Content = TC("UploadDownloads");
+        ContributeRateLabel.Text = TC("RateLabel");
+        global::Avalonia.Controls.ToolTip.SetTip(ContributeRateUpDown, TC("RateHint"));
+        UploadAllDownloadsButton.Content = TC("BackfillButton");
+        global::Avalonia.Controls.ToolTip.SetTip(UploadAllDownloadsButton, TC("BackfillHint"));
         global::Avalonia.Controls.ToolTip.SetTip(UploadDownloadsCheckBox, TC("UploadDownloadsHint"));
         ContributeHint.Text = TC("Hint");
         DonateOverlay.SetContributeTexts(TC("CheckBox"), TC("DonateHint"), TC("DonateMore"));
@@ -281,6 +364,12 @@ public partial class MainWindow
     {
         ["Title"] = "Support the project",
         ["UploadDownloads"] = "Upload downloaded levels to the server",
+        ["RateLabel"] = "Levels per minute from the archive",
+        ["RateHint"] = "1 to 30, default 3. Your downloads always come first and thumbnails last. The whole app asks the Wayback Machine at most 10 times per minute, so more than 10 is not reached.",
+        ["BackfillButton"] = "Upload all my downloaded levels",
+        ["BackfillHint"] = "Checks which of your downloaded levels the database lacks and sends them at the pace above. Their original files are no longer on disk, so each one is fetched from the archive again.",
+        ["BackfillChecking"] = "Checking {0} of {1}…",
+        ["BackfillQueued"] = "{0} queued, {1} already in the database. {2} waiting.",
         ["UploadDownloadsHint"] = "Levels you download yourself are sent along if the database still lacks their course file. They need no extra archive request. Only while helping is turned on.",
         ["AutostartTitle"] = "Autostart",
         ["AutostartCheckBox"] = "Start the downloader when I log in",
@@ -318,6 +407,12 @@ public partial class MainWindow
     {
         ["Title"] = "Projekt unterstützen",
         ["UploadDownloads"] = "Heruntergeladene Level an den Server schicken",
+        ["RateLabel"] = "Level pro Minute aus dem Archiv",
+        ["RateHint"] = "1 bis 30, Standard 3. Deine Downloads haben immer Vorrang, Vorschaubilder kommen zuletzt. Die ganze App fragt die Wayback Machine höchstens 10-mal pro Minute, mehr als 10 werden also nicht erreicht.",
+        ["BackfillButton"] = "Alle meine Downloads hochladen",
+        ["BackfillHint"] = "Prüft, welche deiner heruntergeladenen Level der Datenbank fehlen, und schickt sie im Tempo darüber. Ihre Originaldateien liegen nicht mehr auf der Platte, darum wird jedes noch einmal aus dem Archiv geholt.",
+        ["BackfillChecking"] = "Prüfe {0} von {1}…",
+        ["BackfillQueued"] = "{0} eingereiht, {1} schon in der Datenbank. {2} warten.",
         ["UploadDownloadsHint"] = "Level, die du selbst herunterlädst, werden mitgeschickt, wenn der Datenbank ihre Leveldatei noch fehlt. Dafür ist keine zusätzliche Archiv-Anfrage nötig. Nur, solange das Mithelfen eingeschaltet ist.",
         ["AutostartTitle"] = "Autostart",
         ["AutostartCheckBox"] = "Downloader beim Anmelden starten",
