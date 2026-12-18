@@ -103,6 +103,14 @@ public sealed class ContributeSettings
 
     [JsonPropertyName("token")]
     public string Token { get; set; } = "";
+
+    /// <summary>Levels this installation added to the database, as the server last reported (shown offline too).</summary>
+    [JsonPropertyName("contributedLevels")]
+    public int ContributedLevels { get; set; }
+
+    /// <summary>Stored levels of this installation that a second one confirmed.</summary>
+    [JsonPropertyName("verifiedLevels")]
+    public int VerifiedLevels { get; set; }
 }
 
 /// <summary>Backups of the downloaded courses and data files (ZIP per run into a folder of the user's choice).</summary>

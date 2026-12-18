@@ -129,7 +129,7 @@ public sealed class ContributionServiceTests : IDisposable
         var wait = await service.StepAsync(CancellationToken.None);
 
         Assert.Equal(ContributionService.MinInterval, wait);
-        Assert.Equal(["lease", "upload", "me"], api.Calls);
+        Assert.Equal(["me", "lease", "upload", "me"], api.Calls);
         Assert.Equal(new byte[] { 9, 8, 7 }, api.Uploaded);
         Assert.All(raw, b => Assert.Equal(0, b));
         Assert.Equal(1, service.Status.SessionStored);
@@ -142,7 +142,7 @@ public sealed class ContributionServiceTests : IDisposable
         var (service, api, _, _) = Create(Fetch(FetchOutcome.Missing));
         api.Leases.Enqueue(OneLease());
         await service.StepAsync(CancellationToken.None);
-        Assert.Equal(["lease", "report:not_archived"], api.Calls);
+        Assert.Equal(["me", "lease", "report:not_archived"], api.Calls);
     }
 
     [Fact]
@@ -151,7 +151,7 @@ public sealed class ContributionServiceTests : IDisposable
         var (service, api, _, _) = Create(Fetch(FetchOutcome.RateLimited));
         api.Leases.Enqueue(OneLease());
         var wait = await service.StepAsync(CancellationToken.None);
-        Assert.Equal(["lease", "report:throttled"], api.Calls);
+        Assert.Equal(["me", "lease", "report:throttled"], api.Calls);
         Assert.True(wait >= TimeSpan.FromMinutes(15));
         Assert.Equal(ContributionState.Paused, service.Status.State);
 
@@ -167,7 +167,7 @@ public sealed class ContributionServiceTests : IDisposable
         var (service, api, _, _) = Create(Fetch(FetchOutcome.Captured), downloads: true);
         api.Leases.Enqueue(OneLease());
         await service.StepAsync(CancellationToken.None);
-        Assert.Empty(api.Calls);
+        Assert.Equal(["me"], api.Calls); // only the totals for the header, no lease
         Assert.Equal(ContributionState.Yielding, service.Status.State);
     }
 
@@ -263,13 +263,30 @@ public sealed class ContributionServiceTests : IDisposable
         var wait = await service.StepAsync(CancellationToken.None);
 
         Assert.Equal(ContributionService.MinInterval, wait);
-        Assert.Equal(["submit:42", "me"], api.Calls);
+        Assert.Equal(["me", "submit:42", "me"], api.Calls);
         Assert.False(fetched);
         Assert.All(packed, b => Assert.Equal(0, b));
         Assert.Equal(1, service.Status.SessionStored);
 
         await service.StepAsync(CancellationToken.None);
-        Assert.Equal(["submit:42", "me"], api.Calls); // nothing queued, download running: no lease
+        Assert.Equal(["me", "submit:42", "me"], api.Calls); // nothing queued, download running: no lease
+    }
+
+    [Fact]
+    public async Task ContributedCountIsLoadedAtStartAndKeptInTheSettings()
+    {
+        var (service, api, settings, _) = Create(Fetch(FetchOutcome.Captured), downloads: true);
+        ContributionStatus? shown = null;
+        service.StatusChanged += status => shown = status;
+
+        await service.StepAsync(CancellationToken.None);
+
+        Assert.Equal(7, shown!.Totals!.Accepted);
+        Assert.Equal(7, settings.ContributedLevels);
+        Assert.Equal(1, settings.VerifiedLevels);
+
+        await service.StepAsync(CancellationToken.None);
+        Assert.Single(api.Calls, c => c == "me"); // asked once per start, then after each stored level
     }
 
     [Fact]

@@ -112,9 +112,7 @@ public partial class MainWindow
             return;
         }
 
-        var culture = string.Equals(_settings.Language, "de", StringComparison.OrdinalIgnoreCase)
-            ? System.Globalization.CultureInfo.GetCultureInfo("de-DE")
-            : System.Globalization.CultureInfo.GetCultureInfo("en-US");
+        var culture = ContributionCulture;
         var percent = progress.Processed * 100.0 / progress.TotalLevels;
         bar.Value = Math.Max(percent, 0.5); // a sliver stays visible at the start
         text.Text = string.Format(culture, TC("Progress"), progress.Processed, progress.TotalLevels, percent);
@@ -153,9 +151,32 @@ public partial class MainWindow
         }
     }
 
+    private System.Globalization.CultureInfo ContributionCulture =>
+        string.Equals(_settings.Language, "de", StringComparison.OrdinalIgnoreCase)
+            ? System.Globalization.CultureInfo.GetCultureInfo("de-DE")
+            : System.Globalization.CultureInfo.GetCultureInfo("en-US");
+
     private void LoadContributionSettingsIntoUi()
     {
         ContributeCheckBox.IsChecked = _settings.Contribute.Enabled;
+        ShowContributedCount(null);
+    }
+
+    /// <summary>Header badge: levels this installation added to the database (server count, cached for offline).</summary>
+    private void ShowContributedCount(ContributionStats? totals)
+    {
+        var levels = totals?.Accepted ?? _settings.Contribute.ContributedLevels;
+        var verified = totals?.Verified ?? _settings.Contribute.VerifiedLevels;
+        ContributedBadge.IsVisible = _settings.Contribute.Enabled || levels > 0;
+        ContributedBadgeText.Text = string.Format(ContributionCulture,
+            levels == 1 ? TC("BadgeOne") : TC("BadgeMany"), levels);
+        ToolTip.SetTip(ContributedBadge, string.Format(TC("BadgeTip"), levels, verified));
+    }
+
+    private void ContributedBadge_OnClick(object? sender, global::Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        MainTabs.SelectedItem = SettingsTab;
+        ContributeTitle.BringIntoView();
     }
 
     private void ShowContributionStatus(ContributionStatus status)
@@ -182,6 +203,7 @@ public partial class MainWindow
         }
 
         ContributeStatusText.Text = line;
+        ShowContributedCount(status.Totals);
     }
 
     private void ApplyContributionTexts()
@@ -196,6 +218,7 @@ public partial class MainWindow
         else
         {
             ContributeStatusText.Text = TC("StateOff");
+            ShowContributedCount(null);
         }
     }
 
@@ -221,6 +244,9 @@ public partial class MainWindow
         ["StateBanned"] = "The server no longer accepts contributions from this installation ({0}).",
         ["StateError"] = "Problem, trying again later ({0}).",
         ["Counts"] = "This session: {0} new levels, {1} checks. In total: {2} levels.",
+        ["BadgeOne"] = "{0:N0} level contributed",
+        ["BadgeMany"] = "{0:N0} levels contributed",
+        ["BadgeTip"] = "Levels this installation added to the database: {0}. Confirmed by a second installation: {1}. Click for the settings.",
         ["PromptTitle"] = "Help fill the level database?",
         ["PromptText"] = "Many levels in the database still lack their details and course file. While the downloader is open, it can fetch up to 3 of them per minute from the Internet Archive and send them to the project's server, along with levels you download yourself that the database lacks. Your own downloads always come first, files are only kept in memory, and the server only gets an id for this installation and a salted hash of your machine id to recognise misuse.",
         ["PromptSettingsHint"] = "You can change this at any time under Settings > Support the project.",
@@ -247,6 +273,9 @@ public partial class MainWindow
         ["StateBanned"] = "Der Server nimmt von dieser Installation keine Beiträge mehr an ({0}).",
         ["StateError"] = "Problem, versucht es später wieder ({0}).",
         ["Counts"] = "Diese Sitzung: {0} neue Level, {1} Prüfungen. Insgesamt: {2} Level.",
+        ["BadgeOne"] = "{0:N0} Level beigetragen",
+        ["BadgeMany"] = "{0:N0} Level beigetragen",
+        ["BadgeTip"] = "Level, die diese Installation zur Datenbank beigetragen hat: {0}. Von einer zweiten Installation bestätigt: {1}. Klicken für die Einstellungen.",
         ["PromptTitle"] = "Beim Füllen der Level-Datenbank helfen?",
         ["PromptText"] = "Vielen Leveln in der Datenbank fehlen noch Details und Leveldatei. Solange der Downloader offen ist, kann er bis zu 3 davon pro Minute aus dem Internet Archive holen und an den Server des Projekts schicken, dazu Level, die du selbst herunterlädst und die der Datenbank fehlen. Eigene Downloads haben immer Vorrang, Dateien liegen nur im Arbeitsspeicher, und der Server bekommt nur eine ID für diese Installation und einen gesalzenen Hash deiner Maschinen-ID, um Missbrauch zu erkennen.",
         ["PromptSettingsHint"] = "Du kannst das jederzeit unter Einstellungen > Projekt unterstützen ändern.",

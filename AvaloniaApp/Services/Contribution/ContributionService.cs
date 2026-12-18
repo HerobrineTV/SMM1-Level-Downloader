@@ -57,6 +57,7 @@ public sealed class ContributionService : IDisposable
     private int _sessionStored;
     private int _sessionChecked;
     private ContributionStats? _totals;
+    private bool _totalsRequested;
 
     public ContributionService(
         ContributeSettings settings,
@@ -184,6 +185,14 @@ public sealed class ContributionService : IDisposable
             {
                 return wait;
             }
+        }
+
+        if (!_totalsRequested)
+        {
+            // show the numbers right away, not only after the next upload
+            _totalsRequested = true;
+            await RefreshTotalsAsync(ct).ConfigureAwait(false);
+            Set(Status.State, Status.Until, Status.Detail);
         }
 
         (long LevelId, byte[] Packed) download = default;
@@ -421,6 +430,12 @@ public sealed class ContributionService : IDisposable
         if (stats.Status == ContributionCallStatus.Ok)
         {
             _totals = stats.Value;
+            if (_settings.ContributedLevels != _totals!.Accepted || _settings.VerifiedLevels != _totals.Verified)
+            {
+                _settings.ContributedLevels = _totals.Accepted;
+                _settings.VerifiedLevels = _totals.Verified;
+                _saveSettings();
+            }
         }
     }
 

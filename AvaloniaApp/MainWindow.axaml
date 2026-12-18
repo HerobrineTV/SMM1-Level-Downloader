@@ -40,6 +40,11 @@
             <Button x:Name="NotificationButton"
                     Content="Notifications"
                     Click="NotificationButton_OnClick" />
+            <Button x:Name="ContributedBadge"
+                    IsVisible="False"
+                    Click="ContributedBadge_OnClick">
+              <TextBlock x:Name="ContributedBadgeText" Text="Contributed: 0 levels" />
+            </Button>
             <Border Classes="dsSection" Padding="12,6">
               <StackPanel Spacing="3" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="7">
