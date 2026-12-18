@@ -67,7 +67,17 @@ public sealed class ContributionService : IDisposable
     private int _sessionChecked;
     private ContributionStats? _totals;
     private bool _totalsRequested;
-    private bool _lastStepWasSubmit;
+    // per worker: set when its step only sent a download (no archive request)
+    private readonly AsyncLocal<System.Runtime.CompilerServices.StrongBox<bool>?> _stepWasSubmit = new();
+    private readonly HashSet<long> _backfillBusy = [];
+
+    /// <summary>Levels worked on at once: the archive often needs 5 to 15 s per level, so one at a time stays far below the pace.</summary>
+    public int Workers => Math.Clamp((int)Math.Ceiling(Math.Clamp(_settings.LevelsPerMinute, 1, 30) / 6.0), 1, PreviewPolicy.MaxInFlight);
+
+    private bool LastStepWasSubmit
+    {
+        set { if (_stepWasSubmit.Value is { } box) box.Value = value; }
+    }
     private IDisposable? _backfillQueued;
 
     public ContributionService(
@@ -224,35 +234,9 @@ public sealed class ContributionService : IDisposable
                 await _delay(first > MaxBackoff ? MaxBackoff : first, ct).ConfigureAwait(false);
             }
 
-            var last = DateTimeOffset.MinValue;
-            while (!ct.IsCancellationRequested)
-            {
-                _lastStepWasSubmit = false;
-                var wait = await StepAsync(ct).ConfigureAwait(false);
-                if (wait == null)
-                {
-                    return; // banned
-                }
-
-                if (_lastStepWasSubmit)
-                {
-                    // a sent download costs no archive request; the 3 per minute only count archive levels
-                    await _delay(wait.Value > SubmitInterval ? wait.Value : SubmitInterval, ct).ConfigureAwait(false);
-                    continue;
-                }
-
-                // never faster than 3 levels per minute
-                var now = _clock();
-                var next = last + LevelInterval;
-                last = now;
-                _settings.LastStepAt = now;
-                _saveSettings();
-                var pause = wait.Value > next - now ? wait.Value : next - now;
-                if (pause > TimeSpan.Zero)
-                {
-                    await _delay(pause, ct).ConfigureAwait(false);
-                }
-            }
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var workers = Enumerable.Range(0, PreviewPolicy.MaxInFlight).Select(i => WorkerAsync(i, stop)).ToList();
+            await Task.WhenAll(workers).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -267,6 +251,57 @@ public sealed class ContributionService : IDisposable
             // never keep a place in the archive queue once stopped
             _backfillQueued?.Dispose();
             _backfillQueued = null;
+        }
+    }
+
+    /// <summary>
+    /// One of up to <see cref="PreviewPolicy.MaxInFlight"/> workers; only the first <see cref="Workers"/> work.
+    /// Each paces its archive levels at <see cref="Workers"/> × <see cref="LevelInterval"/>, so together they keep
+    /// the user's levels per minute (and the shared archive limit holds on top).
+    /// </summary>
+    private async Task WorkerAsync(int index, CancellationTokenSource stop)
+    {
+        var ct = stop.Token;
+        if (index > 0)
+        {
+            await _delay(TimeSpan.FromSeconds(index * 2), ct).ConfigureAwait(false); // spread the start
+        }
+
+        var last = DateTimeOffset.MinValue;
+        while (!ct.IsCancellationRequested)
+        {
+            if (index >= Workers)
+            {
+                await _delay(TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
+                continue;
+            }
+
+            var flag = new System.Runtime.CompilerServices.StrongBox<bool>();
+            _stepWasSubmit.Value = flag;
+            var wait = await StepAsync(ct).ConfigureAwait(false);
+            if (wait == null)
+            {
+                stop.Cancel(); // banned: all workers stop
+                return;
+            }
+
+            if (flag.Value)
+            {
+                // a sent download costs no archive request; the pace only counts archive levels
+                await _delay(wait.Value > SubmitInterval ? wait.Value : SubmitInterval, ct).ConfigureAwait(false);
+                continue;
+            }
+
+            var now = _clock();
+            var next = last + LevelInterval * Workers;
+            last = now;
+            _settings.LastStepAt = now;
+            _saveSettings();
+            var pause = wait.Value > next - now ? wait.Value : next - now;
+            if (pause > TimeSpan.Zero)
+            {
+                await _delay(pause, ct).ConfigureAwait(false);
+            }
         }
     }
 
@@ -313,12 +348,20 @@ public sealed class ContributionService : IDisposable
         BackfillLevel? backfill;
         lock (_settings.Backfill)
         {
-            backfill = _settings.Backfill.FirstOrDefault();
+            backfill = _settings.Backfill.FirstOrDefault(b => !_backfillBusy.Contains(b.LevelId));
+            if (backfill != null) _backfillBusy.Add(backfill.LevelId);
         }
 
         if (backfill != null)
         {
-            return await BackfillAsync(backfill, ct).ConfigureAwait(false);
+            try
+            {
+                return await BackfillAsync(backfill, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                lock (_settings.Backfill) _backfillBusy.Remove(backfill.LevelId);
+            }
         }
 
         var lease = await _api.LeaseAsync(_settings.InstanceId, _settings.Token, 1, ct).ConfigureAwait(false);
@@ -448,7 +491,7 @@ public sealed class ContributionService : IDisposable
                 AppLog.Info($"Level {lease.LevelId}: archive fetch failed ({result.Outcome}), given back.", "Contribute");
                 await ReportAsync(lease, "failed", ct).ConfigureAwait(false);
                 Set(ContributionState.Error, detail: $"archive: {result.Outcome}");
-                return TimeSpan.FromMinutes(1);
+                return LevelInterval;
         }
     }
 
@@ -507,7 +550,7 @@ public sealed class ContributionService : IDisposable
             {
                 FinishBackfill(item, retry: false);
                 var wait = await SubmitAsync(item.LevelId, result.Capture!.Raw, ct).ConfigureAwait(false);
-                _lastStepWasSubmit = false; // it cost an archive chain: the user's pace applies
+                LastStepWasSubmit = false; // it cost an archive chain: the user's pace applies
                 return wait is { } w && w > LevelInterval ? w : LevelInterval;
             }
             case FetchOutcome.Missing:
@@ -531,13 +574,13 @@ public sealed class ContributionService : IDisposable
             default:
                 AppLog.Info($"Level {item.LevelId}: archive fetch failed ({result.Outcome}), tried again later.", AppLog.ApiServerSource);
                 FinishBackfill(item, retry: true);
-                return TimeSpan.FromMinutes(1);
+                return LevelInterval;
         }
     }
 
     private async Task<TimeSpan?> SubmitAsync(long levelId, byte[] packed, CancellationToken ct)
     {
-        _lastStepWasSubmit = true;
+        LastStepWasSubmit = true;
         var size = packed.Length;
         var result = await _api.SubmitAsync(_settings.InstanceId, _settings.Token, levelId, packed, ct).ConfigureAwait(false);
         LogAnswer(levelId, $"downloaded course sent ({size / 1024} KB)", result.Status, result.Value, result.Message);

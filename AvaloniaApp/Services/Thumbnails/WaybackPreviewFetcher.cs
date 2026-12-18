@@ -57,6 +57,8 @@ public sealed class PreviewTraffic
     public long Bytes => Interlocked.Read(ref _bytes);
     public RetryConditionHeaderValue? RetryAfter { get; private set; }
     public HttpStatusCode? ThrottleStatus { get; private set; }
+    /// <summary>Who reserved the chain (set by the policy).</summary>
+    public ArchiveUse Use { get; internal init; }
     internal void Dispatch() => Interlocked.Increment(ref _sends);
     internal void Read(int count) => Interlocked.Add(ref _bytes, count);
 
@@ -97,7 +99,7 @@ public sealed class WaybackPreviewFetcher
     public const int ReplayLimit = 4 * 1024 * 1024;
     public const int ReservedBytes = LocatorLimit + ReplayLimit + 2;
     private const string Wayback = "https://web.archive.org";
-    private static readonly TimeSpan HeaderTimeout = TimeSpan.FromSeconds(8);
+    private static readonly TimeSpan HeaderTimeout = TimeSpan.FromSeconds(20); // the archive often needs 6 to 15 s
     private static readonly TimeSpan ResponseTimeout = TimeSpan.FromSeconds(22);
     private static readonly TimeSpan ChainTimeout = TimeSpan.FromSeconds(100);
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);

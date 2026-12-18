@@ -16,13 +16,14 @@ public sealed class PreviewPolicy
 {
     private readonly Func<DateTimeOffset> _clock;
     private readonly Queue<(DateTimeOffset End, int Sends, long Bytes, int Chains, bool Contribution)> _usage = new();
-    private ArchiveUse _reservedUse;
     private int _windowContributionChains;
     private readonly string? _statePath;
     private readonly Dictionary<long, DateTimeOffset> _negative = new();
     private readonly object _gate = new();
     private DateTimeOffset _cooldownUntil;
-    private bool _reserved;
+    // chains reserved and running, not charged yet; a few may run at once so slow archive answers do not stall everything
+    private int _inFlight;
+    public const int MaxInFlight = 4;
     private int _windowSends;
     private long _windowBytes;
     private int _windowChains;
@@ -109,7 +110,7 @@ public sealed class PreviewPolicy
         lock (_gate)
         {
             var now = _clock();
-            if (_reserved || HigherWaiting(PriorityOf(use)))
+            if (_inFlight >= MaxInFlight || HigherWaiting(PriorityOf(use)))
             {
                 reason = PreviewSuppression.Busy;
                 return null;
@@ -150,7 +151,7 @@ public sealed class PreviewPolicy
             var chains = wide ? Limits.MaxChainsPerWindow : Limits.ChainsPerWindow;
             var sends = wide ? 2 * Limits.MaxChainsPerWindow : Limits.SendsPerWindow;
             var bytes = wide ? Limits.MaxChainsPerWindow * WaybackPreviewFetcher.ReservedBytes : Limits.BytesPerWindow;
-            if (_windowChains >= chains - Math.Max(0, headroom) ||
+            if (_windowChains + _inFlight >= chains - Math.Max(0, headroom) ||
                 sends - _windowSends < 2 ||
                 bytes - _windowBytes < WaybackPreviewFetcher.ReservedBytes)
             {
@@ -158,10 +159,9 @@ public sealed class PreviewPolicy
                 return null;
             }
 
-            _reserved = true;
-            _reservedUse = use;
+            _inFlight++;
             reason = PreviewSuppression.None;
-            return new PreviewTraffic();
+            return new PreviewTraffic { Use = use };
         }
     }
 
@@ -190,7 +190,7 @@ public sealed class PreviewPolicy
         lock (_gate)
         {
             var now = _clock();
-            _reserved = false;
+            _inFlight = Math.Max(0, _inFlight - 1);
             TotalSends += traffic.Sends;
             TotalBytes += traffic.Bytes;
             if (traffic.Sends != 0)
@@ -198,7 +198,7 @@ public sealed class PreviewPolicy
                 _windowSends += traffic.Sends;
                 _windowBytes += traffic.Bytes;
                 _windowChains++;
-                var contribution = _reservedUse == ArchiveUse.Contribution;
+                var contribution = traffic.Use == ArchiveUse.Contribution;
                 if (contribution) _windowContributionChains++;
                 _usage.Enqueue((now, traffic.Sends, traffic.Bytes, 1, contribution));
             }
@@ -279,7 +279,7 @@ public sealed class PreviewPolicy
             }
 
             // a chain reserved by a preview or the contribution is running and not charged yet
-            if (_windowChains + (_reserved ? 1 : 0) >= Limits.MaxChainsPerWindow)
+            if (_windowChains + _inFlight >= Limits.MaxChainsPerWindow)
             {
                 wait = _usage.Count > 0 ? _usage.Peek().End + Limits.Window - now : TimeSpan.FromSeconds(2);
                 if (wait < TimeSpan.FromMilliseconds(200)) wait = TimeSpan.FromMilliseconds(200);
