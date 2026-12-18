@@ -48,6 +48,49 @@ public sealed class PreviewPolicy
     }
 
     private int _contributionReserve;
+
+    // Requests waiting for an archive slot, per priority (0 own downloads, 1 automatic, 2 thumbnails).
+    private readonly int[] _waiting = new int[3];
+
+    /// <summary>
+    /// Marks a request as waiting for a slot until disposed. While one waits, nothing of a lower priority starts:
+    /// own downloads first, then automatic work (contribution, uploads of downloads, local server), thumbnails last.
+    /// </summary>
+    public IDisposable Queue(ArchivePriority priority)
+    {
+        lock (_gate) { _waiting[(int)priority]++; }
+        return new Waiter(this, priority);
+    }
+
+    private sealed class Waiter(PreviewPolicy policy, ArchivePriority priority) : IDisposable
+    {
+        private int _done;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _done, 1) == 0)
+            {
+                lock (policy._gate) { policy._waiting[(int)priority]--; }
+            }
+        }
+    }
+
+    private bool HigherWaiting(ArchivePriority priority)
+    {
+        for (var p = 0; p < (int)priority; p++)
+        {
+            if (_waiting[p] > 0) return true;
+        }
+
+        return false;
+    }
+
+    public static ArchivePriority PriorityOf(ArchiveUse use) => use switch
+    {
+        ArchiveUse.Explicit => ArchivePriority.OwnDownload,
+        ArchiveUse.Contribution => ArchivePriority.Automatic,
+        _ => ArchivePriority.Thumbnail
+    };
     public long TotalSends { get; private set; }
     public long TotalBytes { get; private set; }
     public DateTimeOffset Now => _clock();
@@ -66,7 +109,7 @@ public sealed class PreviewPolicy
         lock (_gate)
         {
             var now = _clock();
-            if (_reserved)
+            if (_reserved || HigherWaiting(PriorityOf(use)))
             {
                 reason = PreviewSuppression.Busy;
                 return null;
@@ -191,11 +234,35 @@ public sealed class PreviewPolicy
     /// limit of <see cref="PreviewLimits.MaxChainsPerWindow"/> lookups per window or during a pause. Counted at
     /// once; false with the time to wait otherwise.
     /// </summary>
-    public bool TryStartLookup(out TimeSpan wait)
+    public bool TryStartLookup(out TimeSpan wait) => TryStartLookup(out wait, ArchivePriority.OwnDownload);
+
+    /// <summary>
+    /// The online check (<paramref name="priority"/> null) is never queued: it runs right away and is only
+    /// counted. With all 25 slots taken it still fits under the archive's limit of about 30.
+    /// </summary>
+    public void CountUnqueuedLookup()
+    {
+        lock (_gate)
+        {
+            _windowChains++;
+            _windowSends++;
+            TotalSends++;
+            _usage.Enqueue((_clock(), 1, 0, 1, false));
+            Save();
+        }
+    }
+
+    public bool TryStartLookup(out TimeSpan wait, ArchivePriority priority)
     {
         lock (_gate)
         {
             var now = _clock();
+            if (HigherWaiting(priority))
+            {
+                wait = TimeSpan.FromMilliseconds(500);
+                return false;
+            }
+
             if (now < _cooldownUntil)
             {
                 wait = _cooldownUntil - now;
@@ -357,6 +424,14 @@ public sealed record PreviewLimits(
         NegativeLifetime: TimeSpan.FromMinutes(10),
         DefaultThrottleCooldown: TimeSpan.FromMinutes(2),
         MaxThrottleCooldown: TimeSpan.FromHours(1));
+}
+
+/// <summary>Order of the archive queue: own downloads, then automatic work, thumbnails last.</summary>
+public enum ArchivePriority
+{
+    OwnDownload = 0,
+    Automatic = 1,
+    Thumbnail = 2
 }
 
 /// <summary>Who wants an archive chain: thumbnails yield to the contribution; explicit requests (a course the player asked for) to nothing but the window.</summary>

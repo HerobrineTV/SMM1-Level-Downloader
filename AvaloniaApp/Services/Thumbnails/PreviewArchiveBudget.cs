@@ -15,9 +15,11 @@ public sealed class PreviewArchiveBudget(PreviewPolicy policy) : IArchiveBudget
 
     public async Task<IArchiveChain> AcquireAsync(long levelId, bool priority, CancellationToken token)
     {
+        var use = priority ? ArchiveUse.Explicit : ArchiveUse.Contribution;
+        using var queued = policy.Queue(PreviewPolicy.PriorityOf(use));
         while (true)
         {
-            var traffic = policy.TryReserve(levelId, out var reason, priority ? 0 : BackgroundHeadroom, priority ? ArchiveUse.Explicit : ArchiveUse.Preview);
+            var traffic = policy.TryReserve(levelId, out var reason, priority ? 0 : BackgroundHeadroom, use);
             if (traffic != null)
             {
                 return new Chain(policy, levelId, traffic);

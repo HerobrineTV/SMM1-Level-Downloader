@@ -68,6 +68,7 @@ public sealed class ContributionService : IDisposable
     private ContributionStats? _totals;
     private bool _totalsRequested;
     private bool _lastStepWasSubmit;
+    private IDisposable? _backfillQueued;
 
     public ContributionService(
         ContributeSettings settings,
@@ -261,6 +262,12 @@ public sealed class ContributionService : IDisposable
             AppLog.Error($"Contribution stopped: {ex.Message}", ex, "Contribute");
             Set(ContributionState.Error, detail: ex.Message);
         }
+        finally
+        {
+            // never keep a place in the archive queue once stopped
+            _backfillQueued?.Dispose();
+            _backfillQueued = null;
+        }
     }
 
     /// <summary>One level (or one reason to wait). Returns how long to wait, or null to stop for good.</summary>
@@ -348,6 +355,8 @@ public sealed class ContributionService : IDisposable
         // Wait for a slot in the shared budget, but give the level back well before its lease ends.
         var giveUp = (lease.ExpiresAt ?? _clock().AddMinutes(10)) - TimeSpan.FromMinutes(2);
         PreviewTraffic? traffic;
+        // in the queue behind own downloads, ahead of thumbnails
+        using var queued = _policy.Queue(ArchivePriority.Automatic);
         while ((traffic = _policy.TryReserve(lease.LevelId, out var reason, PreviewHeadroom, ArchiveUse.Contribution)) == null)
         {
             if (_downloadsRunning() || _clock() >= giveUp)
@@ -470,6 +479,8 @@ public sealed class ContributionService : IDisposable
         var traffic = _policy.TryReserve(item.LevelId, out var reason, PreviewHeadroom, ArchiveUse.Contribution);
         if (traffic == null)
         {
+            // keep the place in the queue (ahead of thumbnails) until the next try
+            _backfillQueued ??= _policy.Queue(ArchivePriority.Automatic);
             Set(reason == PreviewSuppression.RateLimited ? ContributionState.Paused : ContributionState.Yielding,
                 reason == PreviewSuppression.RateLimited ? _policy.CooldownUntil : null);
             var until = reason == PreviewSuppression.Busy ? _clock().AddSeconds(2) : _policy.NextAdmission();
@@ -477,6 +488,8 @@ public sealed class ContributionService : IDisposable
             return pause < TimeSpan.FromSeconds(2) ? TimeSpan.FromSeconds(2) : pause > TimeSpan.FromMinutes(1) ? TimeSpan.FromMinutes(1) : pause;
         }
 
+        _backfillQueued?.Dispose();
+        _backfillQueued = null;
         Set(ContributionState.Working);
         FetchResult result;
         try

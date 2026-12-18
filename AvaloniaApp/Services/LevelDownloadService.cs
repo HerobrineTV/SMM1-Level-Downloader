@@ -472,6 +472,8 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
 
         await WaitForArchivePauseAsync(cancellationToken);
         var logged = false;
+        // first in the queue: while this waits, nothing else starts
+        using var queued = policy.Queue(ArchivePriority.OwnDownload);
         while (!policy.TryStartLookup(out var wait))
         {
             if (wait > MaxArchiveWait)
