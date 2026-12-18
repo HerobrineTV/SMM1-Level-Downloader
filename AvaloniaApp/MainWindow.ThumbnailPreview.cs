@@ -35,8 +35,11 @@ public partial class MainWindow
     private long ThumbnailCacheLimitBytes =>
         Math.Clamp(_settings.ThumbnailCacheLimitMb, 0, MaxThumbnailCacheLimitMb) * 1024L * 1024L;
 
-    /// <summary>Archive budget shared by previews and the local server (10 chains per minute).</summary>
-    private readonly PreviewPolicy _previewPolicy = new();
+    /// <summary>
+    /// Archive budget shared by previews, the local server and the contribution (10 chains per minute);
+    /// downloads are charged to it. Saved in the data folder so a restart keeps the limits.
+    /// </summary>
+    private readonly PreviewPolicy _previewPolicy;
 
     private void InitializeThumbnailPreview()
     {

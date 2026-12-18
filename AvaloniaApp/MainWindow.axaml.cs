@@ -112,6 +112,8 @@ public sealed partial class MainWindow : Window
         _store = new JsonStore(_paths);
         _dataMigrationService = new DataMigrationService(_paths);
         _downloadService = new LevelDownloadService(_paths, _store);
+        _previewPolicy = new SMMDownloader.Avalonia.Services.Thumbnails.PreviewPolicy(statePath: Path.Combine(_paths.DataDirectory, "wayback-limits.json"));
+        _downloadService.ArchivePolicy = _previewPolicy;
         _cemuSaveService = new CemuSaveService(_paths, _courseParser);
         _standardSoundService = new StandardSoundService(_paths, _cemuSaveService);
         InitializeThumbnailPreview();

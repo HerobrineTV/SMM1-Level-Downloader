@@ -1,0 +1,76 @@
+using System.Net;
+using SMMDownloader.Avalonia.Services.Thumbnails;
+
+namespace SMMDownloader.Avalonia.Tests;
+
+/// <summary>The shared archive budget survives a restart, and explicit downloads count towards it.</summary>
+public class ArchiveLimitPersistenceTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "smm-limits-" + Guid.NewGuid().ToString("N"));
+    private DateTimeOffset _now = new(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
+
+    private string StateFile => Path.Combine(_dir, "wayback-limits.json");
+
+    private PreviewPolicy NewPolicy() => new(() => _now, PreviewLimits.Approved, StateFile);
+
+    [Fact]
+    public void PauseAfter503SurvivesRestart()
+    {
+        NewPolicy().Charge(startsChain: true, 0, HttpStatusCode.ServiceUnavailable);
+
+        _now = _now.AddSeconds(30);
+        var restarted = NewPolicy();
+        Assert.Equal(new DateTimeOffset(2026, 12, 18, 12, 2, 0, TimeSpan.Zero), restarted.CooldownUntil);
+        Assert.Null(restarted.TryReserve(1, out var reason));
+        Assert.Equal(PreviewSuppression.RateLimited, reason);
+    }
+
+    [Fact]
+    public void UsedBudgetSurvivesRestart()
+    {
+        var policy = NewPolicy();
+        for (var i = 0; i < 10; i++)
+        {
+            policy.Charge(startsChain: true, 1000);
+        }
+
+        var restarted = NewPolicy();
+        Assert.Null(restarted.TryReserve(1, out var reason));
+        Assert.Equal(PreviewSuppression.Budget, reason);
+
+        _now = _now.AddMinutes(1);
+        Assert.NotNull(NewPolicy().TryReserve(1, out _));
+    }
+
+    [Fact]
+    public void DownloadsDoNotWaitButCountTowardsTheBudget()
+    {
+        var policy = NewPolicy();
+        policy.Charge(startsChain: true, 0);
+        policy.Charge(startsChain: false, 400_000);
+        Assert.Equal(2, policy.TotalSends);
+        // 1 chain of 10 used: background traffic keeps its headroom of 4, so 5 are left for it
+        var admitted = 0;
+        while (policy.TryReserve(100 + admitted, out _, headroom: 4) is { } traffic)
+        {
+            traffic.Dispatch();
+            policy.Complete(100 + admitted, traffic, suppressCourse: false);
+            admitted++;
+        }
+
+        Assert.Equal(5, admitted);
+    }
+
+    [Fact]
+    public void BrokenStateFileIsIgnored()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(StateFile, "{ not json");
+        Assert.NotNull(NewPolicy().TryReserve(1, out _));
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, true); } catch (IOException) { }
+    }
+}

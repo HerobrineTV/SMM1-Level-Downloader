@@ -19,6 +19,39 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
     /// </summary>
     public event Action<LevelInfo, byte[]>? PackedCourseDownloaded;
 
+    /// <summary>
+    /// The shared archive budget (saved across restarts). Every Wayback request of a download is charged
+    /// to it, and a download waits while the Wayback Machine asked for a pause.
+    /// </summary>
+    public PreviewPolicy? ArchivePolicy { get; set; }
+
+    /// <summary>Longest pause a download waits for; a longer one ends the download with a clear message.</summary>
+    private static readonly TimeSpan MaxArchiveWait = TimeSpan.FromMinutes(5);
+
+    /// <summary>Waits while the Wayback Machine asked all archive traffic to pause.</summary>
+    private async Task WaitForArchivePauseAsync(CancellationToken cancellationToken)
+    {
+        if (ArchivePolicy is not { } policy)
+        {
+            return;
+        }
+
+        var remaining = policy.CooldownUntil - policy.Now;
+        if (remaining <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        if (remaining > MaxArchiveWait)
+        {
+            throw new HttpRequestException(
+                $"The Wayback Machine asked for a pause until {policy.CooldownUntil.ToLocalTime():HH:mm}. Please try again after that.");
+        }
+
+        AppLog.Info($"The Wayback Machine asked for a pause; waiting {remaining.TotalSeconds:0} s.");
+        await Task.Delay(remaining, cancellationToken);
+    }
+
     public async Task DownloadAsync(
         LevelInfo level,
         string? packFolder,
@@ -332,7 +365,11 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
                 lastException = ex;
             }
 
-            await Task.Delay(1000, cancellationToken);
+            if (attempt < 2)
+            {
+                // gently: 10 s, then 30 s (the pause the archive asks for comes on top)
+                await Task.Delay(TimeSpan.FromSeconds(attempt == 0 ? 10 : 30), cancellationToken);
+            }
         }
 
         if (lastException != null)
@@ -424,9 +461,23 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
 
     private async Task<HttpResponseMessage> SendWaybackRequestAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        await WaitForArchivePauseAsync(cancellationToken);
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(WaybackAttemptTimeout);
-        return await _httpClient.SendAsync(request, timeoutCts.Token);
+        HttpResponseMessage response;
+        try
+        {
+            response = await _httpClient.SendAsync(request, timeoutCts.Token);
+        }
+        catch
+        {
+            ArchivePolicy?.Charge(startsChain: true, 0);
+            throw;
+        }
+
+        // a lookup starts a chain (lookup + download), like a preview
+        ArchivePolicy?.Charge(startsChain: true, response.Content.Headers.ContentLength ?? 0, response.StatusCode, response.Headers.RetryAfter);
+        return response;
     }
 
     private static void AddWaybackHeaders(HttpRequestMessage request)
@@ -450,7 +501,8 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
 
     /// <summary>
     /// Downloads the packed course file. The Wayback Machine answers 503/502/504/429 when it is busy or
-    /// wants fewer requests: wait (as long as it asks, at least 30 s, then 90 s) and try again, twice at most.
+    /// wants fewer requests: wait 30 s, then 90 s (and at least as long as the shared pause it asked for) and
+    /// try again, twice at most. Every attempt is charged to the shared archive budget.
     /// </summary>
     private async Task DownloadFileAsync(string url, string outputPath, CancellationToken cancellationToken)
     {
@@ -474,10 +526,9 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
                         ex, ex.StatusCode);
                 }
 
-                var wait = ex.Data["RetryAfter"] is TimeSpan asked && asked > waits[attempt] ? asked : waits[attempt];
-                if (wait > TimeSpan.FromMinutes(5)) wait = TimeSpan.FromMinutes(5);
-                AppLog.Info($"The Wayback Machine answered {(int)ex.StatusCode!}; trying again in {wait.TotalSeconds:0} s.");
-                await Task.Delay(wait, cancellationToken);
+                // the shared pause (set by a 429/503) is waited for before the next request as well
+                AppLog.Info($"The Wayback Machine answered {(int)ex.StatusCode!}; trying again in {waits[attempt].TotalSeconds:0} s at the earliest.");
+                await Task.Delay(waits[attempt], cancellationToken);
             }
         }
     }
@@ -495,18 +546,41 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
         request.Headers.TryAddWithoutValidation("Pragma", "no-cache");
         request.Headers.TryAddWithoutValidation("Cache-Control", "no-cache");
 
-        using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        if (!response.IsSuccessStatusCode)
+        await WaitForArchivePauseAsync(cancellationToken);
+        HttpResponseMessage response;
+        try
         {
-            var error = new HttpRequestException(
-                $"Response status code does not indicate success: {(int)response.StatusCode} ({response.ReasonPhrase}).",
-                null, response.StatusCode);
-            if (response.Headers.RetryAfter?.Delta is { } delta) error.Data["RetryAfter"] = delta;
-            throw error;
+            response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         }
-        await using var network = await response.Content.ReadAsStreamAsync(cancellationToken);
-        await using var file = File.Create(outputPath);
-        await network.CopyToAsync(file, cancellationToken);
+        catch
+        {
+            ArchivePolicy?.Charge(startsChain: false, 0);
+            throw;
+        }
+
+        using (response)
+        {
+            if (!response.IsSuccessStatusCode)
+            {
+                ArchivePolicy?.Charge(startsChain: false, 0, response.StatusCode, response.Headers.RetryAfter);
+                throw new HttpRequestException(
+                    $"Response status code does not indicate success: {(int)response.StatusCode} ({response.ReasonPhrase}).",
+                    null, response.StatusCode);
+            }
+
+            long bytes = 0;
+            try
+            {
+                await using var network = await response.Content.ReadAsStreamAsync(cancellationToken);
+                await using var file = File.Create(outputPath);
+                await network.CopyToAsync(file, cancellationToken);
+                bytes = file.Length;
+            }
+            finally
+            {
+                ArchivePolicy?.Charge(startsChain: false, bytes);
+            }
+        }
     }
 
     private void SplitAshFile(string inputFile, string targetDirectory)

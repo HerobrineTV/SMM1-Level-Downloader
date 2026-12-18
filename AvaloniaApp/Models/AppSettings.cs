@@ -127,6 +127,18 @@ public sealed class ContributeSettings
     /// <summary>Stored levels of this installation that a second one confirmed.</summary>
     [JsonPropertyName("verifiedLevels")]
     public int VerifiedLevels { get; set; }
+
+    /// <summary>Pause after the Wayback Machine asked to slow down; kept so a restart does not end it early.</summary>
+    [JsonPropertyName("pausedUntil")]
+    public DateTimeOffset? PausedUntil { get; set; }
+
+    /// <summary>Length of the next such pause in minutes (doubles each time, back to 15 after a success).</summary>
+    [JsonPropertyName("backoffMinutes")]
+    public int BackoffMinutes { get; set; }
+
+    /// <summary>When the last level was handled, so a restart keeps the 3 per minute.</summary>
+    [JsonPropertyName("lastStepAt")]
+    public DateTimeOffset? LastStepAt { get; set; }
 }
 
 /// <summary>Backups of the downloaded courses and data files (ZIP per run into a folder of the user's choice).</summary>

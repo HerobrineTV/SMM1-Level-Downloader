@@ -79,6 +79,12 @@ public sealed class ContributionService : IDisposable
         _delay = delay ?? Task.Delay;
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
         _machineHash = machineHash ?? ContributionIdentity.MachineHash;
+        if (settings.BackoffMinutes > 0)
+        {
+            var saved = TimeSpan.FromMinutes(settings.BackoffMinutes);
+            _backoff = saved < FirstBackoff ? FirstBackoff : saved > MaxBackoff ? MaxBackoff : saved;
+        }
+
         Status = new ContributionStatus(ContributionState.Off, 0, 0, null, null, null);
     }
 
@@ -145,6 +151,26 @@ public sealed class ContributionService : IDisposable
         Set(ContributionState.Starting);
         try
         {
+            // a pause and the 3 per minute from before a restart still hold
+            var resumeAt = _settings.PausedUntil is { } paused && paused > _clock() ? paused : DateTimeOffset.MinValue;
+            if (_settings.LastStepAt is { } lastStep && lastStep + MinInterval > resumeAt)
+            {
+                resumeAt = lastStep + MinInterval;
+            }
+
+            if (resumeAt > _clock())
+            {
+                if (_settings.PausedUntil is { } until && until > _clock())
+                {
+                    AppLog.Info($"Contribution stays paused until {until.ToLocalTime():HH:mm} (the Wayback Machine asked to slow down).", "Contribute");
+                    Set(ContributionState.Paused, until);
+                }
+
+                // at most 6 h (MaxBackoff), even if the clock jumped
+                var first = resumeAt - _clock();
+                await _delay(first > MaxBackoff ? MaxBackoff : first, ct).ConfigureAwait(false);
+            }
+
             var last = DateTimeOffset.MinValue;
             while (!ct.IsCancellationRequested)
             {
@@ -158,6 +184,8 @@ public sealed class ContributionService : IDisposable
                 var now = _clock();
                 var next = last + MinInterval;
                 last = now;
+                _settings.LastStepAt = now;
+                _saveSettings();
                 var pause = wait.Value > next - now ? wait.Value : next - now;
                 if (pause > TimeSpan.Zero)
                 {
@@ -286,6 +314,12 @@ public sealed class ContributionService : IDisposable
                 // The file was only held in memory for the upload; drop it right away.
                 Array.Clear(raw);
                 _backoff = FirstBackoff;
+                if (_settings.BackoffMinutes != 0 || _settings.PausedUntil != null)
+                {
+                    _settings.BackoffMinutes = 0;
+                    _settings.PausedUntil = null;
+                    _saveSettings();
+                }
                 switch (upload.Status)
                 {
                     case ContributionCallStatus.Ok:
@@ -318,6 +352,9 @@ public sealed class ContributionService : IDisposable
                 await ReportAsync(lease, "throttled", ct).ConfigureAwait(false);
                 var pause = _backoff;
                 _backoff = _backoff * 2 > MaxBackoff ? MaxBackoff : _backoff * 2;
+                _settings.PausedUntil = _clock() + pause;
+                _settings.BackoffMinutes = (int)_backoff.TotalMinutes;
+                _saveSettings();
                 AppLog.Warning($"The Wayback Machine asked to slow down; contribution pauses for {pause.TotalMinutes:0} minutes.", "Contribute");
                 Set(ContributionState.Paused, _clock() + pause);
                 return pause;
