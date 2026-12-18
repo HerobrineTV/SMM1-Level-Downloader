@@ -1149,6 +1149,26 @@
 
             <Border Classes="panel">
               <StackPanel Spacing="12">
+                <TextBlock x:Name="ContributeTitle"
+                           Text="Support the project"
+                           FontSize="16"
+                           FontWeight="Bold"
+                           Foreground="{DynamicResource DsTextBrush}" />
+                <CheckBox x:Name="ContributeCheckBox"
+                          Content="Help fill the level database"
+                          Checked="ContributeCheckBox_OnChanged"
+                          Unchecked="ContributeCheckBox_OnChanged" />
+                <TextBlock x:Name="ContributeHint"
+                           Classes="dsCaption"
+                           TextWrapping="Wrap" />
+                <TextBlock x:Name="ContributeStatusText"
+                           TextWrapping="Wrap"
+                           Foreground="{DynamicResource DsTextBrush}" />
+              </StackPanel>
+            </Border>
+
+            <Border Classes="panel">
+              <StackPanel Spacing="12">
                 <TextBlock x:Name="DebugSettingsTitle"
                            Text="Debug Mode"
                            FontSize="16"

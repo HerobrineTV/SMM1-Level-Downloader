@@ -1,0 +1,438 @@
+using SMMDownloader.Avalonia.Models;
+using SMMDownloader.Avalonia.Services.Thumbnails;
+
+namespace SMMDownloader.Avalonia.Services.Contribution;
+
+public enum ContributionState
+{
+    Off,
+    Starting,
+    Working,
+    /// <summary>A download runs or the shared archive budget is used by previews.</summary>
+    Yielding,
+    /// <summary>The Wayback Machine asked to slow down (429/503), or the server paused handing out levels.</summary>
+    Paused,
+    /// <summary>The server has nothing to hand out right now.</summary>
+    Idle,
+    NotOffered,
+    Banned,
+    Error
+}
+
+public sealed record ContributionStatus(ContributionState State, int SessionStored, int SessionChecked, ContributionStats? Totals, DateTimeOffset? Until, string? Detail);
+
+/// <summary>
+/// Background loop of the opt-in contribution: lease one level the database lacks, fetch it from the
+/// Wayback Machine through the same budget as the thumbnail previews (and the same transport rules),
+/// upload the packed file and forget it. At most 3 levels per minute, never while a download runs,
+/// and only in the part of the shared budget the previews leave free. The course file only ever lives
+/// in memory; nothing is written to disk.
+/// </summary>
+public sealed class ContributionService : IDisposable
+{
+    /// <summary>3 levels per minute at most.</summary>
+    public static readonly TimeSpan MinInterval = TimeSpan.FromSeconds(20);
+
+    /// <summary>Chains of the shared preview budget (10/min) the contribution leaves to previews.</summary>
+    public const int PreviewHeadroom = 5;
+
+    private static readonly TimeSpan FirstBackoff = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan MaxBackoff = TimeSpan.FromHours(6);
+
+    private readonly ContributeSettings _settings;
+    private readonly Action _saveSettings;
+    private readonly IContributionApi _api;
+    private readonly PreviewPolicy _policy;
+    private readonly Func<ArchiveTarget, PreviewTraffic, CancellationToken, Task<FetchResult>> _fetch;
+    private readonly Func<bool> _downloadsRunning;
+    private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+    private readonly Func<DateTimeOffset> _clock;
+    private readonly Func<string> _machineHash;
+    private readonly object _gate = new();
+    private readonly Queue<(long LevelId, byte[] Packed)> _downloads = new();
+    private const int MaxQueuedDownloads = 50;
+    private CancellationTokenSource? _runCts;
+    private Task? _loop;
+    private TimeSpan _backoff = FirstBackoff;
+    private int _sessionStored;
+    private int _sessionChecked;
+    private ContributionStats? _totals;
+
+    public ContributionService(
+        ContributeSettings settings,
+        Action saveSettings,
+        IContributionApi api,
+        PreviewPolicy policy,
+        Func<ArchiveTarget, PreviewTraffic, CancellationToken, Task<FetchResult>> fetch,
+        Func<bool> downloadsRunning,
+        Func<TimeSpan, CancellationToken, Task>? delay = null,
+        Func<DateTimeOffset>? clock = null,
+        Func<string>? machineHash = null)
+    {
+        _settings = settings;
+        _saveSettings = saveSettings;
+        _api = api;
+        _policy = policy;
+        _fetch = fetch;
+        _downloadsRunning = downloadsRunning;
+        _delay = delay ?? Task.Delay;
+        _clock = clock ?? (() => DateTimeOffset.UtcNow);
+        _machineHash = machineHash ?? ContributionIdentity.MachineHash;
+        Status = new ContributionStatus(ContributionState.Off, 0, 0, null, null, null);
+    }
+
+    public ContributionStatus Status { get; private set; }
+
+    /// <summary>Raised on a worker thread whenever <see cref="Status"/> changes.</summary>
+    public event Action<ContributionStatus>? StatusChanged;
+
+    /// <summary>Starts or stops the loop to match <see cref="ContributeSettings.Enabled"/>.</summary>
+    public void Apply()
+    {
+        lock (_gate)
+        {
+            if (_settings.Enabled && _loop == null)
+            {
+                _runCts = new CancellationTokenSource();
+                var token = _runCts.Token;
+                _loop = Task.Run(() => RunAsync(token));
+            }
+            else if (!_settings.Enabled && _loop != null)
+            {
+                _runCts?.Cancel();
+                _runCts = null;
+                _loop = null;
+                Set(ContributionState.Off);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A level the user downloaded anyway and the database lacks: sent along within the same 3 per minute,
+    /// before any new level is fetched (it needs no archive request). Kept in memory only; when the app
+    /// closes first or the queue is full, it is simply not sent.
+    /// </summary>
+    public void SubmitDownloaded(long levelId, byte[] packed)
+    {
+        if (!_settings.Enabled || levelId <= 0 || packed.Length == 0)
+        {
+            return;
+        }
+
+        lock (_downloads)
+        {
+            if (_downloads.Count < MaxQueuedDownloads && _downloads.All(d => d.LevelId != levelId))
+            {
+                _downloads.Enqueue((levelId, packed));
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _runCts?.Cancel();
+            _runCts = null;
+            _loop = null;
+        }
+    }
+
+    /// <summary>Runs until cancelled. Public for tests; the app uses <see cref="Apply"/>.</summary>
+    public async Task RunAsync(CancellationToken ct)
+    {
+        Set(ContributionState.Starting);
+        try
+        {
+            var last = DateTimeOffset.MinValue;
+            while (!ct.IsCancellationRequested)
+            {
+                var wait = await StepAsync(ct).ConfigureAwait(false);
+                if (wait == null)
+                {
+                    return; // banned
+                }
+
+                // never faster than 3 levels per minute
+                var now = _clock();
+                var next = last + MinInterval;
+                last = now;
+                var pause = wait.Value > next - now ? wait.Value : next - now;
+                if (pause > TimeSpan.Zero)
+                {
+                    await _delay(pause, ct).ConfigureAwait(false);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error($"Contribution stopped: {ex.Message}", ex, "Contribute");
+            Set(ContributionState.Error, detail: ex.Message);
+        }
+    }
+
+    /// <summary>One level (or one reason to wait). Returns how long to wait, or null to stop for good.</summary>
+    internal async Task<TimeSpan?> StepAsync(CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(_settings.InstanceId) || string.IsNullOrEmpty(_settings.Token))
+        {
+            var wait = await RegisterAsync(ct).ConfigureAwait(false);
+            if (wait != TimeSpan.Zero)
+            {
+                return wait;
+            }
+        }
+
+        (long LevelId, byte[] Packed) download = default;
+        lock (_downloads)
+        {
+            if (_downloads.Count > 0)
+            {
+                download = _downloads.Dequeue();
+            }
+        }
+
+        if (download.Packed != null)
+        {
+            return await SubmitAsync(download.LevelId, download.Packed, ct).ConfigureAwait(false);
+        }
+
+        if (_downloadsRunning())
+        {
+            Set(ContributionState.Yielding);
+            return TimeSpan.FromSeconds(15);
+        }
+
+        var lease = await _api.LeaseAsync(_settings.InstanceId, _settings.Token, 1, ct).ConfigureAwait(false);
+        if (lease.Status != ContributionCallStatus.Ok)
+        {
+            return await HandleCallProblemAsync(lease.Status, lease.Message, lease.RetryAfter, ct).ConfigureAwait(false);
+        }
+
+        var leased = lease.Value!.Leases?.FirstOrDefault();
+        if (leased == null)
+        {
+            if (lease.Value.PausedUntil is { } until && until > _clock())
+            {
+                Set(ContributionState.Paused, until);
+                return until - _clock();
+            }
+
+            Set(ContributionState.Idle);
+            return TimeSpan.FromSeconds(Math.Clamp(lease.Value.RetryAfterSec ?? 60, 20, 3600));
+        }
+
+        return await ProcessAsync(leased, ct).ConfigureAwait(false);
+    }
+
+    private async Task<TimeSpan?> ProcessAsync(ContributionLease lease, CancellationToken ct)
+    {
+        var target = ArchiveTarget.TryCreate(lease.LevelId, lease.Url);
+        if (target == null)
+        {
+            await ReportAsync(lease, "failed", ct).ConfigureAwait(false);
+            return MinInterval;
+        }
+
+        // Wait for a slot in the shared budget, but give the level back well before its lease ends.
+        var giveUp = (lease.ExpiresAt ?? _clock().AddMinutes(10)) - TimeSpan.FromMinutes(2);
+        PreviewTraffic? traffic;
+        while ((traffic = _policy.TryReserve(lease.LevelId, out var reason, PreviewHeadroom)) == null)
+        {
+            if (_downloadsRunning() || _clock() >= giveUp)
+            {
+                await ReportAsync(lease, "failed", ct).ConfigureAwait(false);
+                Set(ContributionState.Yielding);
+                return TimeSpan.FromSeconds(30);
+            }
+
+            Set(reason == PreviewSuppression.RateLimited ? ContributionState.Paused : ContributionState.Yielding,
+                reason == PreviewSuppression.RateLimited ? _policy.CooldownUntil : null);
+            var until = reason == PreviewSuppression.Busy ? _clock().AddSeconds(2) : _policy.NextAdmission();
+            var pause = until - _clock();
+            await _delay(pause < TimeSpan.FromSeconds(2) ? TimeSpan.FromSeconds(2) : pause > TimeSpan.FromMinutes(1) ? TimeSpan.FromMinutes(1) : pause, ct).ConfigureAwait(false);
+        }
+
+        Set(ContributionState.Working);
+        FetchResult result;
+        try
+        {
+            result = await _fetch(target, traffic, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            // a missing capture is not asked for again for a while, like a missing preview
+            _policy.Complete(lease.LevelId, traffic, suppressCourse: false);
+        }
+
+        switch (result.Outcome)
+        {
+            case FetchOutcome.Captured:
+            {
+                var raw = result.Capture!.Raw;
+                var upload = await _api.UploadAsync(_settings.InstanceId, _settings.Token, lease.LeaseId, raw, ct).ConfigureAwait(false);
+                // The file was only held in memory for the upload; drop it right away.
+                Array.Clear(raw);
+                _backoff = FirstBackoff;
+                switch (upload.Status)
+                {
+                    case ContributionCallStatus.Ok:
+                        if (lease.Purpose == "verify")
+                        {
+                            _sessionChecked++;
+                        }
+                        else if (upload.Value == "stored")
+                        {
+                            _sessionStored++;
+                        }
+
+                        await RefreshTotalsAsync(ct).ConfigureAwait(false);
+                        Set(ContributionState.Working);
+                        return MinInterval;
+                    case ContributionCallStatus.Rejected:
+                        AppLog.Warning($"Level {lease.LevelId}: the server did not accept the archived file ({upload.Message}).", "Contribute");
+                        return MinInterval;
+                    case ContributionCallStatus.LeaseGone:
+                        return MinInterval;
+                    default:
+                        return await HandleCallProblemAsync(upload.Status, upload.Message, upload.RetryAfter, ct).ConfigureAwait(false);
+                }
+            }
+            case FetchOutcome.Missing:
+                await ReportAsync(lease, "not_archived", ct).ConfigureAwait(false);
+                return MinInterval;
+            case FetchOutcome.RateLimited:
+            {
+                await ReportAsync(lease, "throttled", ct).ConfigureAwait(false);
+                var pause = _backoff;
+                _backoff = _backoff * 2 > MaxBackoff ? MaxBackoff : _backoff * 2;
+                AppLog.Warning($"The Wayback Machine asked to slow down; contribution pauses for {pause.TotalMinutes:0} minutes.", "Contribute");
+                Set(ContributionState.Paused, _clock() + pause);
+                return pause;
+            }
+            case FetchOutcome.Cancelled:
+                await ReportAsync(lease, "failed", CancellationToken.None).ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                return MinInterval;
+            default:
+                AppLog.Info($"Level {lease.LevelId}: archive fetch failed ({result.Outcome}), given back.", "Contribute");
+                await ReportAsync(lease, "failed", ct).ConfigureAwait(false);
+                Set(ContributionState.Error, detail: $"archive: {result.Outcome}");
+                return TimeSpan.FromMinutes(1);
+        }
+    }
+
+    private async Task<TimeSpan?> SubmitAsync(long levelId, byte[] packed, CancellationToken ct)
+    {
+        var result = await _api.SubmitAsync(_settings.InstanceId, _settings.Token, levelId, packed, ct).ConfigureAwait(false);
+        switch (result.Status)
+        {
+            case ContributionCallStatus.Ok:
+                Array.Clear(packed);
+                if (result.Value == "stored")
+                {
+                    _sessionStored++;
+                    await RefreshTotalsAsync(ct).ConfigureAwait(false);
+                }
+
+                Set(ContributionState.Working);
+                return MinInterval;
+            case ContributionCallStatus.TooFast:
+                lock (_downloads)
+                {
+                    // try again in the next free slot, in front of the others
+                    var rest = _downloads.ToList();
+                    _downloads.Clear();
+                    _downloads.Enqueue((levelId, packed));
+                    foreach (var item in rest)
+                    {
+                        _downloads.Enqueue(item);
+                    }
+                }
+
+                return result.RetryAfter ?? TimeSpan.FromMinutes(1);
+            case ContributionCallStatus.Rejected:
+                Array.Clear(packed);
+                AppLog.Warning($"Level {levelId}: the server did not accept the downloaded file ({result.Message}).", "Contribute");
+                return MinInterval;
+            default:
+                Array.Clear(packed);
+                return HandleCallProblem(result.Status, result.Message, result.RetryAfter);
+        }
+    }
+
+    private async Task ReportAsync(ContributionLease lease, string status, CancellationToken ct)
+    {
+        var r = await _api.ReportAsync(_settings.InstanceId, _settings.Token, lease.LeaseId, status, ct).ConfigureAwait(false);
+        if (r.Status is not (ContributionCallStatus.Ok or ContributionCallStatus.LeaseGone))
+        {
+            AppLog.Info($"Level {lease.LevelId}: report '{status}' not delivered ({r.Status}); the server frees it after the lease time.", "Contribute");
+        }
+    }
+
+    private async Task<TimeSpan?> RegisterAsync(CancellationToken ct)
+    {
+        ContributionIdentity.Restore(_settings);
+        var result = await _api.RegisterAsync(_machineHash(), _settings.InstanceId, _settings.Token, ct).ConfigureAwait(false);
+        if (result.Status != ContributionCallStatus.Ok)
+        {
+            return await HandleCallProblemAsync(result.Status, result.Message, result.RetryAfter, ct).ConfigureAwait(false);
+        }
+
+        (_settings.InstanceId, _settings.Token) = result.Value;
+        _saveSettings();
+        ContributionIdentity.Save(_settings);
+        return TimeSpan.Zero;
+    }
+
+    private Task<TimeSpan?> HandleCallProblemAsync(ContributionCallStatus status, string? message, TimeSpan? retryAfter, CancellationToken ct) =>
+        Task.FromResult(HandleCallProblem(status, message, retryAfter));
+
+    private TimeSpan? HandleCallProblem(ContributionCallStatus status, string? message, TimeSpan? retryAfter)
+    {
+        switch (status)
+        {
+            case ContributionCallStatus.Unauthorized:
+                // token unknown (e.g. server data reset): register again, the machine keeps its instance
+                _settings.Token = "";
+                return TimeSpan.FromSeconds(5);
+            case ContributionCallStatus.Banned:
+                AppLog.Warning($"The server blocked contributions from this installation: {message}", "Contribute");
+                Set(ContributionState.Banned, detail: message);
+                return null;
+            case ContributionCallStatus.TooFast:
+                Set(ContributionState.Yielding);
+                return retryAfter ?? TimeSpan.FromMinutes(1);
+            case ContributionCallStatus.NotOffered:
+                Set(ContributionState.NotOffered);
+                return TimeSpan.FromMinutes(30);
+            default:
+                Set(ContributionState.Error, detail: message);
+                return TimeSpan.FromMinutes(5);
+        }
+    }
+
+    private async Task RefreshTotalsAsync(CancellationToken ct)
+    {
+        var stats = await _api.StatsAsync(_settings.InstanceId, _settings.Token, ct).ConfigureAwait(false);
+        if (stats.Status == ContributionCallStatus.Ok)
+        {
+            _totals = stats.Value;
+        }
+    }
+
+    private void Set(ContributionState state, DateTimeOffset? until = null, string? detail = null)
+    {
+        var status = new ContributionStatus(state, _sessionStored, _sessionChecked, _totals, until, detail);
+        if (status == Status)
+        {
+            return;
+        }
+
+        Status = status;
+        StatusChanged?.Invoke(status);
+    }
+}

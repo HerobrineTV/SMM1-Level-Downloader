@@ -162,9 +162,11 @@ public sealed partial class MainWindow : Window
         _settings = _store.LoadSettings();
         EnsureStartupCourseSounds();
         InitializeDataBackedUi();
+        InitializeContribution();
         Dispatcher.UIThread.Post(PrewarmTabs, DispatcherPriority.Background);
         ResetPrereleaseWarningOptOutIfStableRelease();
         await ShowPrereleaseWarningIfNeededAsync();
+        await AskForContributionIfNeededAsync();
         await RunStartupBackupCheckAsync();
     }
 
@@ -384,6 +386,7 @@ public sealed partial class MainWindow : Window
     {
         _lifetimeCts.Cancel();
         _lifetimeCts.Dispose();
+        DisposeContribution();
         DisposeThumbnailPreview();
         _statusHttpClient.Dispose();
         base.OnClosed(e);
@@ -2621,6 +2624,7 @@ public sealed partial class MainWindow : Window
             DownloadThumbnailsOnSearchCheckBox.IsChecked = _settings.DownloadThumbnailsOnSearch;
             ThumbnailCacheLimitUpDown.Value = _settings.ThumbnailCacheLimitMb;
             UpscaleThumbnailsCheckBox.IsChecked = _settings.UpscaleThumbnails;
+            LoadContributionSettingsIntoUi();
             ApiLinkTextBox.Text = _settings.ApiLink;
             SelectComboBoxItemByTag(LanguageComboBox, _settings.Language);
             SelectComboBoxItemByTag(ReleaseChannelComboBox, ReleaseChannel.Normalize(_settings.ReleaseChannel));
@@ -2956,6 +2960,7 @@ public sealed partial class MainWindow : Window
         ShowGridCheckBox.Content = T("ShowGrid");
         UseProxyCheckBox.Content = T("UseProxy");
         ApplyThumbnailPreviewTexts();
+        ApplyContributionTexts();
         OpenProxyFileButton.Content = T("OpenProxyFile");
         AdvancedSettingsTitle.Text = T("AdvancedSettings");
         ApiEndpointLabel.Text = T("ApiEndpoint");
