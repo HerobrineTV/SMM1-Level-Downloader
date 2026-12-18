@@ -121,8 +121,10 @@
                          Foreground="{DynamicResource DsAccentBrush}" />
             </Button>
           </StackPanel>
+          <!-- the opt-in lives in the settings only; this card links there -->
           <ToggleSwitch x:Name="ContributeToggle"
                         Grid.Column="1"
+                        IsVisible="False"
                         VerticalAlignment="Center"
                         OnContent=""
                         OffContent=""

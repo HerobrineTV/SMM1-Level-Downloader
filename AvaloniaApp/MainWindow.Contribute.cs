@@ -79,23 +79,63 @@ public partial class MainWindow
             return;
         }
 
-        var yes = new Button { Content = TC("PromptYes"), Classes = { "dsPrimary" } };
-        var no = new Button { Content = TC("PromptNo") };
+        // One check box to join; once ticked, all support settings show up right here.
+        var join = new CheckBox { Content = TC("CheckBox"), FontWeight = global::Avalonia.Media.FontWeight.SemiBold };
+        var uploadDownloads = new CheckBox { Content = TC("UploadDownloads"), IsChecked = _settings.Contribute.UploadDownloads };
+        var rate = new NumericUpDown
+        {
+            Minimum = 1, Maximum = 30, Increment = 1, FormatString = "0", Width = 120,
+            Value = Math.Clamp(_settings.Contribute.LevelsPerMinute, 1, 30)
+        };
+        global::Avalonia.Controls.ToolTip.SetTip(rate, TC("RateHint"));
+        var uploadAll = new CheckBox { Content = TC("BackfillButton"), IsChecked = false };
+        global::Avalonia.Controls.ToolTip.SetTip(uploadAll, TC("BackfillHint"));
+        uploadDownloads.IsCheckedChanged += (_, _) => uploadAll.IsEnabled = uploadDownloads.IsChecked == true;
+        var options = new StackPanel
+        {
+            Spacing = 8,
+            Margin = new global::Avalonia.Thickness(24, 0, 0, 0),
+            IsVisible = false,
+            Children =
+            {
+                uploadDownloads,
+                new StackPanel
+                {
+                    Orientation = global::Avalonia.Layout.Orientation.Horizontal,
+                    Spacing = 10,
+                    Children = { new TextBlock { Text = TC("RateLabel"), VerticalAlignment = global::Avalonia.Layout.VerticalAlignment.Center }, rate }
+                },
+                uploadAll
+            }
+        };
+        join.IsCheckedChanged += (_, _) => options.IsVisible = join.IsChecked == true;
+
+        var done = new Button { Content = TC("PromptDone"), Classes = { "dsPrimary" } };
         var progressText = DsDialog.Text(TC("ProgressLoading"));
         var progressBar = new ProgressBar { Minimum = 0, Maximum = 100, Height = 8, IsIndeterminate = true };
         var dialog = DsDialog.Create(
             TC("PromptTitle"),
             560,
-            [DsDialog.Text(TC("PromptText")), progressText, progressBar, DsDialog.Text(TC("PromptSettingsHint"))],
-            no,
-            yes);
+            [DsDialog.Text(TC("PromptText")), progressText, progressBar, join, options, DsDialog.Text(TC("PromptSettingsHint"))],
+            done);
         _ = ShowDatabaseProgressAsync(progressText, progressBar);
-        yes.Click += (_, _) => dialog.Close(true);
-        no.Click += (_, _) => dialog.Close(false);
-        var join = await dialog.ShowDialog<bool>(this);
+        done.Click += (_, _) => dialog.Close(true);
+        await dialog.ShowDialog<bool>(this);
 
         _settings.Contribute.Asked = true;
-        SetContributionEnabled(join);
+        var joined = join.IsChecked == true;
+        if (joined)
+        {
+            _settings.Contribute.UploadDownloads = uploadDownloads.IsChecked == true;
+            _settings.Contribute.LevelsPerMinute = Math.Clamp((int)(rate.Value ?? 3), 1, 30);
+            LoadContributionSettingsIntoUi();
+        }
+
+        SetContributionEnabled(joined);
+        if (joined && uploadDownloads.IsChecked == true && uploadAll.IsChecked == true)
+        {
+            UploadAllDownloadsButton_OnClick(null, new RoutedEventArgs());
+        }
     }
 
     /// <summary>Fills the dialog with the database progress from the API (GET /crawlprogress).</summary>
@@ -392,15 +432,14 @@ public partial class MainWindow
         ["BadgeMany"] = "{0:N0} levels contributed",
         ["BadgeTip"] = "Levels this installation added to the database: {0}. Confirmed by a second installation: {1}. Click for the settings.",
         ["PromptTitle"] = "Help fill the level database?",
-        ["PromptText"] = "Many levels in the database still lack their details and course file. While the downloader is open, it can fetch up to 3 of them per minute from the Internet Archive and send them to the project's server, along with levels you download yourself that the database lacks. Your own downloads always come first, files are only kept in memory, and the server only gets an id for this installation and a salted hash of your machine id to recognise misuse.",
+        ["PromptText"] = "Many levels in the database still lack their details and course file. While the downloader is open, it can fetch some of them from the Internet Archive (3 per minute by default, you choose) and send them to the project's server, along with levels you download yourself that the database lacks. Your own downloads always come first, files are only kept in memory, and the server only gets an id for this installation and a salted hash of your machine id to recognise misuse.",
         ["PromptSettingsHint"] = "You can change this at any time under Settings > Support the project.",
         ["ProgressLoading"] = "Loading the database progress...",
         ["ProgressUnavailable"] = "The current progress could not be loaded.",
         ["Progress"] = "Progress so far: {0:N0} of {1:N0} levels have their details ({2:0.00} %).",
-        ["PromptYes"] = "Yes, help",
-        ["PromptNo"] = "No, thanks",
-        ["DonateHint"] = "Free way to help: while the app is open, it fetches up to 3 missing levels per minute for the level database.",
-        ["DonateMore"] = "Details in the settings"
+        ["PromptDone"] = "Done",
+        ["DonateHint"] = "Free way to help: while the app is open, it fetches missing levels for the level database in the background.",
+        ["DonateMore"] = "Open Support the project settings"
     };
 
     private static readonly Dictionary<string, string> ContributeGermanText = new()
@@ -435,14 +474,13 @@ public partial class MainWindow
         ["BadgeMany"] = "{0:N0} Level beigetragen",
         ["BadgeTip"] = "Level, die diese Installation zur Datenbank beigetragen hat: {0}. Von einer zweiten Installation bestätigt: {1}. Klicken für die Einstellungen.",
         ["PromptTitle"] = "Beim Füllen der Level-Datenbank helfen?",
-        ["PromptText"] = "Vielen Leveln in der Datenbank fehlen noch Details und Leveldatei. Solange der Downloader offen ist, kann er bis zu 3 davon pro Minute aus dem Internet Archive holen und an den Server des Projekts schicken, dazu Level, die du selbst herunterlädst und die der Datenbank fehlen. Eigene Downloads haben immer Vorrang, Dateien liegen nur im Arbeitsspeicher, und der Server bekommt nur eine ID für diese Installation und einen gesalzenen Hash deiner Maschinen-ID, um Missbrauch zu erkennen.",
+        ["PromptText"] = "Vielen Leveln in der Datenbank fehlen noch Details und Leveldatei. Solange der Downloader offen ist, kann er einige davon aus dem Internet Archive holen (standardmäßig 3 pro Minute, du wählst) und an den Server des Projekts schicken, dazu Level, die du selbst herunterlädst und die der Datenbank fehlen. Eigene Downloads haben immer Vorrang, Dateien liegen nur im Arbeitsspeicher, und der Server bekommt nur eine ID für diese Installation und einen gesalzenen Hash deiner Maschinen-ID, um Missbrauch zu erkennen.",
         ["PromptSettingsHint"] = "Du kannst das jederzeit unter Einstellungen > Projekt unterstützen ändern.",
         ["ProgressLoading"] = "Lade den Fortschritt der Datenbank...",
         ["ProgressUnavailable"] = "Der aktuelle Fortschritt konnte nicht geladen werden.",
         ["Progress"] = "Bisheriger Fortschritt: {0:N0} von {1:N0} Leveln haben ihre Details ({2:0.00} %).",
-        ["PromptYes"] = "Ja, mithelfen",
-        ["PromptNo"] = "Nein, danke",
-        ["DonateHint"] = "Kostenlos helfen: Solange die App offen ist, holt sie bis zu 3 fehlende Level pro Minute für die Level-Datenbank.",
-        ["DonateMore"] = "Details in den Einstellungen"
+        ["PromptDone"] = "Fertig",
+        ["DonateHint"] = "Kostenlos helfen: Solange die App offen ist, holt sie im Hintergrund fehlende Level für die Level-Datenbank.",
+        ["DonateMore"] = "Zu den Einstellungen „Projekt unterstützen“"
     };
 }
