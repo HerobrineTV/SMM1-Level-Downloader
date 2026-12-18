@@ -74,3 +74,24 @@ public class ArchiveLimitPersistenceTests : IDisposable
         try { Directory.Delete(_dir, true); } catch (IOException) { }
     }
 }
+
+public class ArchiveShareTests
+{
+    [Fact]
+    public void ContributionMayUseUpTo30ChainsThumbnailsStayAt10()
+    {
+        var now = new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
+        var policy = new PreviewPolicy(() => now) { ContributionReserve = 30 };
+        var contribution = 0;
+        while (policy.TryReserve(1000 + contribution, out _, 0, ArchiveUse.Contribution) is { } t)
+        {
+            t.Dispatch();
+            t.Dispatch();
+            policy.Complete(1000 + contribution, t, false);
+            contribution++;
+        }
+
+        Assert.Equal(30, contribution);
+        Assert.Null(policy.TryReserve(1, out _)); // thumbnails come last
+    }
+}

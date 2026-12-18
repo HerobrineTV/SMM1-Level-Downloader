@@ -44,7 +44,7 @@ public sealed class PreviewPolicy
     public int ContributionReserve
     {
         get { lock (_gate) { return _contributionReserve; } }
-        set { lock (_gate) { _contributionReserve = Math.Clamp(value, 0, Limits.ChainsPerWindow); } }
+        set { lock (_gate) { _contributionReserve = Math.Clamp(value, 0, Limits.MaxChainsPerWindow); } }
     }
 
     private int _contributionReserve;
@@ -100,9 +100,15 @@ public sealed class PreviewPolicy
                 headroom = Math.Max(0, headroom) + Math.Max(0, _contributionReserve - _windowContributionChains);
             }
 
-            if (_windowChains >= Limits.ChainsPerWindow - Math.Max(0, headroom) ||
-                Limits.SendsPerWindow - _windowSends < 2 ||
-                Limits.BytesPerWindow - _windowBytes < WaybackPreviewFetcher.ReservedBytes)
+            // Thumbnails keep the approved 10 chains per minute. The contribution and explicit requests may use the
+            // whole per-IP allowance (about 30 URL lookups per minute), counted together with every other chain.
+            var wide = use != ArchiveUse.Preview;
+            var chains = wide ? Limits.MaxChainsPerWindow : Limits.ChainsPerWindow;
+            var sends = wide ? 2 * Limits.MaxChainsPerWindow : Limits.SendsPerWindow;
+            var bytes = wide ? Limits.MaxChainsPerWindow * WaybackPreviewFetcher.ReservedBytes : Limits.BytesPerWindow;
+            if (_windowChains >= chains - Math.Max(0, headroom) ||
+                sends - _windowSends < 2 ||
+                bytes - _windowBytes < WaybackPreviewFetcher.ReservedBytes)
             {
                 reason = PreviewSuppression.Budget;
                 return null;
@@ -294,7 +300,8 @@ public sealed record PreviewLimits(
     TimeSpan Retention,
     TimeSpan NegativeLifetime,
     TimeSpan DefaultThrottleCooldown,
-    TimeSpan MaxThrottleCooldown)
+    TimeSpan MaxThrottleCooldown,
+    int MaxChainsPerWindow = 30)
 {
     /// <summary>10 chains per minute; cached packages expire after 10 minutes.</summary>
     public static readonly PreviewLimits Approved = new(
