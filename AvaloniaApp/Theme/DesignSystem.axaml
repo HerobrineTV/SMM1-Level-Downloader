@@ -560,7 +560,7 @@
     <Setter Property="CornerRadius" Value="{DynamicResource DsRadiusSmall}" />
   </Style>
 
-  <!-- Social icon buttons (credits) and the floating Ko-fi button -->
+  <!-- Social icon buttons (credits) and the floating Donate button -->
   <Style Selector=".ds Button.socialButton">
     <Setter Property="Width" Value="36" />
     <Setter Property="Height" Value="36" />
@@ -569,24 +569,24 @@
     <Setter Property="CornerRadius" Value="999" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
   </Style>
-  <Style Selector=".ds Button.floatingKofiButton">
+  <Style Selector=".ds Button.floatingDonateButton">
     <Setter Property="Background" Value="{DynamicResource DsAccentBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource DsAccentBrush}" />
     <Setter Property="CornerRadius" Value="999" />
     <Setter Property="Padding" Value="14,7" />
   </Style>
-  <Style Selector=".ds Button.floatingKofiButton /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector=".ds Button.floatingDonateButton /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Foreground" Value="{DynamicResource DsOnAccentBrush}" />
   </Style>
-  <Style Selector=".ds Button.floatingKofiButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector=".ds Button.floatingDonateButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource DsAccentHoverBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource DsAccentHoverBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource DsOnAccentBrush}" />
   </Style>
-  <Style Selector=".ds Button.floatingKofiButton Path">
+  <Style Selector=".ds Button.floatingDonateButton Path">
     <Setter Property="Stroke" Value="{DynamicResource DsOnAccentBrush}" />
   </Style>
-  <Style Selector=".ds Button.floatingKofiButton TextBlock">
+  <Style Selector=".ds Button.floatingDonateButton TextBlock">
     <Setter Property="Foreground" Value="{DynamicResource DsOnAccentBrush}" />
   </Style>
 

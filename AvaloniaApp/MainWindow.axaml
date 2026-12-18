@@ -1528,22 +1528,22 @@
                              FontWeight="Bold"
                              Foreground="{DynamicResource DsTextBrush}" />
                   <TextBlock x:Name="SupportDescriptionText"
-                             Text="If you want to help with server costs or development progress, you can support the project on Ko-fi."
+                             Text="If you want to help with server costs or development progress, you can support the project on Ko-fi or GitHub Sponsors."
                              Foreground="{DynamicResource DsTextBrush}"
                              TextWrapping="Wrap" />
                   <TextBlock x:Name="SupportNoBenefitsText"
                              Text="Support is completely optional and does not unlock extra benefits."
                              Classes="muted"
                              TextWrapping="Wrap" />
-                  <Button x:Name="KofiButton"
+                  <Button x:Name="DonateButton"
                           HorizontalAlignment="Left"
-                          Click="KofiButton_OnClick">
+                          Click="DonateButton_OnClick">
                     <StackPanel Orientation="Horizontal" Spacing="7">
                       <PathIcon Width="18"
                                 Height="18"
                                 Data="M5 7h10v5a5 5 0 0 1-10 0V7Zm10 1h1.5a2 2 0 0 1 0 4H15M4 19h12M6 4h1M10 4h1M14 4h1" />
-                      <TextBlock x:Name="KofiButtonText"
-                                 Text="Open Ko-fi" />
+                      <TextBlock x:Name="DonateButtonText"
+                                 Text="Donate" />
                     </StackPanel>
                   </Button>
                 </StackPanel>
@@ -2075,14 +2075,14 @@
       </Grid>
     </Border>
     </Grid>
-    <Button x:Name="FloatingKofiButton"
+    <Button x:Name="FloatingDonateButton"
             ZIndex="10"
-            Classes="floatingKofiButton"
+            Classes="floatingDonateButton"
             HorizontalAlignment="Right"
             VerticalAlignment="Bottom"
             Margin="0,0,18,18"
-            ToolTip.Tip="Open Ko-fi"
-            Click="KofiButton_OnClick">
+            ToolTip.Tip="Donate"
+            Click="DonateButton_OnClick">
       <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
         <Path Width="17"
               Height="15"
@@ -2091,7 +2091,8 @@
               StrokeThickness="1.8"
               StrokeLineCap="Round"
               Data="M3 5 H13 V10 A4 4 0 0 1 9 14 H7 A4 4 0 0 1 3 10 Z M13 6 H16 A2 2 0 0 1 16 10 H13 M6.2 7.8 C6.2 6.9 7.2 6.5 7.9 7.2 C8.6 6.5 9.6 6.9 9.6 7.8 C9.6 8.9 7.9 10 7.9 10 C7.9 10 6.2 8.9 6.2 7.8 Z" />
-        <TextBlock Text="Ko-fi"
+        <TextBlock x:Name="FloatingDonateButtonText"
+                   Text="Donate"
                    FontWeight="Bold"
                    VerticalAlignment="Center" />
       </StackPanel>
@@ -2132,6 +2133,7 @@
         <controls:CourseViewerOverlay x:Name="CourseViewerOverlay" />
         <controls:FeedOverlay x:Name="NotificationsOverlay" />
         <controls:FeedOverlay x:Name="LogOverlay" />
+        <controls:DonateOverlay x:Name="DonateOverlay" />
       </Panel>
     </ThemeVariantScope>
   </Grid>

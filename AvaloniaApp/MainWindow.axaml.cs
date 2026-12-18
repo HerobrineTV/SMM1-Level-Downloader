@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -2376,9 +2377,9 @@ public sealed partial class MainWindow : Window
         DesktopIntegration.OpenUrl("https://twitter.com/HerobrineTVv");
     }
 
-    private void KofiButton_OnClick(object? sender, RoutedEventArgs e)
+    private void DonateButton_OnClick(object? sender, RoutedEventArgs e)
     {
-        DesktopIntegration.OpenUrl("https://ko-fi.com/herobrinetvv");
+        DonateOverlay.Open(sender as Control);
     }
 
     private void SnoozbusterGithubButton_OnClick(object? sender, RoutedEventArgs e)
@@ -2986,8 +2987,14 @@ public sealed partial class MainWindow : Window
         SupportTitle.Text = T("SupportTitle");
         SupportDescriptionText.Text = T("SupportDescription");
         SupportNoBenefitsText.Text = T("SupportNoBenefits");
-        KofiButtonText.Text = T("OpenKofi");
-        ToolTip.SetTip(FloatingKofiButton, T("OpenKofi"));
+        DonateButtonText.Text = T("Donate");
+        FloatingDonateButtonText.Text = T("Donate");
+        ToolTip.SetTip(FloatingDonateButton, T("Donate"));
+        AutomationProperties.SetName(FloatingDonateButton, T("Donate"));
+        AutomationProperties.SetName(DonateButton, T("Donate"));
+        DonateOverlay.SetTexts(
+            T("SupportTitle"), T("SupportDescription"), T("DonateKofiHint"), T("DonateSponsorsHint"),
+            T("SupportNoBenefits"), T("Close"));
         SnoozbusterCreditText.Text = T("CourseViewerCredit");
         LeoMauroCreditText.Text = T("CourseViewerCredit");
         PalmettoCreditText.Text = T("PalmettoCredit");
@@ -5221,9 +5228,11 @@ public sealed partial class MainWindow : Window
         ["CreditsAbout"] = "Credits",
         ["ToolCreator"] = "Creator of this Tool",
         ["SupportTitle"] = "Support this project",
-        ["SupportDescription"] = "If you want to help with server costs or development progress, you can support the project on Ko-fi.",
+        ["SupportDescription"] = "If you want to help with server costs or development progress, you can support the project on Ko-fi or GitHub Sponsors.",
         ["SupportNoBenefits"] = "Support is completely optional and does not unlock extra benefits.",
-        ["OpenKofi"] = "Open Ko-fi",
+        ["Donate"] = "Donate",
+        ["DonateKofiHint"] = "One-time or monthly, no account needed",
+        ["DonateSponsorsHint"] = "Support directly through your GitHub account",
         ["CourseViewerCredit"] = "Course Viewer for the Course Display",
         ["PalmettoCredit"] = "Improvements to the Level Viewer and ideas",
         ["NobleD4Credit"] = "Improved level information (MARIO-MAKER-D4TA-EDITOR)",
@@ -5538,9 +5547,11 @@ public sealed partial class MainWindow : Window
         ["CreditsAbout"] = "Credits",
         ["ToolCreator"] = "Creator of this Tool",
         ["SupportTitle"] = "Projekt unterstuetzen",
-        ["SupportDescription"] = "Wenn du bei Serverkosten oder Development Progress helfen moechtest, kannst du das Projekt auf Ko-fi unterstuetzen.",
+        ["SupportDescription"] = "Wenn du bei Serverkosten oder Development Progress helfen moechtest, kannst du das Projekt auf Ko-fi oder GitHub Sponsors unterstuetzen.",
         ["SupportNoBenefits"] = "Support ist komplett freiwillig und schaltet keine Extra-Benefits frei.",
-        ["OpenKofi"] = "Ko-fi oeffnen",
+        ["Donate"] = "Spenden",
+        ["DonateKofiHint"] = "Einmalig oder monatlich, ohne Account",
+        ["DonateSponsorsHint"] = "Direkt ueber deinen GitHub-Account unterstuetzen",
         ["CourseViewerCredit"] = "Course Viewer fuer die Level-Anzeige",
         ["PalmettoCredit"] = "Verbesserungen am Level Viewer und Ideen",
         ["NobleD4Credit"] = "Verbesserte Level-Informationen (MARIO-MAKER-D4TA-EDITOR)",
