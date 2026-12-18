@@ -94,6 +94,65 @@ public sealed class CourseCatalog : IDisposable
 
     public List<CourseEntry> RandomMixed(int count) => Shuffle(Store.All).Take(count).ToList();
 
+    /// <summary>How long a console list request waits for courses that are not cached yet.</summary>
+    public TimeSpan FreshWait { get; init; } = TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// Random levels from the database that are not cached yet, downloaded for a console list request.
+    /// Levels whose course file the API stores come first (no archive download). Downloads that do not finish
+    /// within <see cref="FreshWait"/> keep running and land in the cache for later lists.
+    /// </summary>
+    public async Task<List<CourseEntry>> FreshAsync(int? difficulty, int count, CancellationToken token)
+    {
+        if (!Fetching || count <= 0) return [];
+        var fresh = new System.Collections.Concurrent.ConcurrentQueue<CourseEntry>();
+        var work = Task.Run(async () =>
+        {
+            try
+            {
+                var filter = difficulty is { } d ? LevelFilter.ForDifficulty(d) : new LevelFilter(MinClears: 0);
+                var levels = await _api.RandomLevelsAsync(filter with { HasCourseFile = true }, Math.Min(20, count * 2), _stop.Token);
+                if (levels.Count < count)
+                    levels.AddRange(await _api.RandomLevelsAsync(filter, Math.Min(20, count * 2), _stop.Token));
+
+                var fetches = levels
+                    .Where(l => Store.Get(l.Id) == null && (difficulty == null || l.Difficulty == difficulty))
+                    .DistinctBy(l => l.Id)
+                    .Take(count)
+                    .Select(async l =>
+                    {
+                        if (await FetchAsync(l, priority: true, _stop.Token) is { } entry) fresh.Enqueue(entry);
+                    });
+                await Task.WhenAll(fetches);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+            {
+                _log.Debug($"new courses for a list: {ex.Message}");
+            }
+        });
+
+        // The whole lookup is bounded: the console gives up on a request after a few seconds.
+        await Task.WhenAny(work, Task.Delay(FreshWait, token));
+        var list = fresh.ToList();
+        _log.Info($"console list: {list.Count} new course(s){(work.IsCompleted ? "" : ", more still loading")}");
+        return list;
+    }
+
+    /// <summary>New courses first, then cached ones, without duplicates.</summary>
+    public static List<CourseEntry> Merge(List<CourseEntry> fresh, IEnumerable<CourseEntry> cached, int count) =>
+        fresh.Concat(cached).DistinctBy(e => e.Id).Take(count).ToList();
+
+    /// <summary>How many of the current highlights the app pushed ("show in game") and are cached.</summary>
+    public int PushedHighlightCount
+    {
+        get
+        {
+            List<long> pushed;
+            lock (_highlightGate) pushed = _highlights;
+            return pushed.Count(id => Store.Get(id) != null);
+        }
+    }
+
     public List<CourseEntry> Highlights(int count)
     {
         List<long> pushed;

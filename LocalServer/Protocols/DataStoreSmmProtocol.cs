@@ -49,13 +49,13 @@ internal sealed class DataStoreSmmProtocol(CourseCatalog catalog, Func<long, str
             case 57:
             case 58: input.Structure(r => r.U64()); output.String(uploadUrl() + "_success"); break;
             case 59: PrepareAttach(context, input, output); break;
-            case 60: input.U32(); SkipSearch(input); WriteCourses(output, catalog.RandomMixed(10)); break;
+            case 60: input.U32(); SkipSearch(input); WriteCourses(output, await MixedWithFresh(10)); break;
             case 61: ApplicationConfig(input.U32(), output); break;
             case 62: case 63: case 73: case 75: case 77: case 80: case 87: break; // settings and reports are ignored
             case 64: SkipSearch(input); WriteCourses(output, catalog.NewArrivals(50)); break;
             case 65: SkipSearch(input); output.U32(0); break; // courses of followed makers
-            case 66: Recommended(input, output); break;
-            case 67: case 68: case 82: SkipSearch(input); WriteCourses(output, catalog.RandomMixed(10)); break;
+            case 66: await Recommended(input, output); break;
+            case 67: case 68: case 82: SkipSearch(input); WriteCourses(output, await MixedWithFresh(10)); break;
             case 71: log.Info("course record uploaded (ignored)"); break;
             case 72: await CourseRecord(input, output); break;
             case 74: input.U32(); output.U32(0); break; // word filter lists: empty
@@ -195,7 +195,14 @@ internal sealed class DataStoreSmmProtocol(CourseCatalog catalog, Func<long, str
         output.List(courses, (w, _) => w.Result(NexResult.DataStoreSuccess));
     }
 
-    private void Recommended(NexReader input, NexWriter output)
+    // Lists mix cached courses with a few that are downloaded right now, so they are not limited to the cache.
+    private async Task<List<CourseEntry>> MixedWithFresh(int count)
+    {
+        var fresh = await catalog.FreshAsync(null, Math.Min(count, 5), CancellationToken.None);
+        return CourseCatalog.Merge(fresh, catalog.RandomMixed(count), count);
+    }
+
+    private async Task Recommended(NexReader input, NexWriter output)
     {
         var conditions = SkipSearch(input);
         if (conditions.Count >= 5 && conditions[0] is "" or "1" && conditions[4] == "0")
@@ -203,14 +210,24 @@ internal sealed class DataStoreSmmProtocol(CourseCatalog catalog, Func<long, str
             if (conditions[3] == "0")
             {
                 // Course World highlights (with an optional difficulty filter).
-                WriteCourses(output, catalog.Highlights(10));
+                var highlights = catalog.Highlights(10);
+                if (highlights.Count < 10 || Random.Shared.Next(2) == 0)
+                {
+                    // Pushed courses stay first; new database courses replace some random cached ones.
+                    var fresh = await catalog.FreshAsync(null, 4, CancellationToken.None);
+                    var pushed = catalog.PushedHighlightCount;
+                    highlights = CourseCatalog.Merge(highlights.Take(pushed).Concat(fresh).ToList(), highlights.Skip(pushed), 10);
+                }
+                WriteCourses(output, highlights);
                 return;
             }
             if (conditions[3] == "" && int.TryParse(conditions[1], out var min) && int.TryParse(conditions[2], out var max))
             {
                 var difficulty = min >= 90 ? 3 : min >= 65 ? 2 : max >= 60 ? 1 : 0;
                 log.Info($"100 Mario Challenge, difficulty {difficulty} (fail rate {min}-{max}%)");
-                WriteCourses(output, catalog.RandomByDifficulty(difficulty, 50));
+                // A run plays 8 (easy) to 16 courses: download some new ones, the rest comes from the cache.
+                var fresh = await catalog.FreshAsync(difficulty, 8, CancellationToken.None);
+                WriteCourses(output, CourseCatalog.Merge(fresh, catalog.RandomByDifficulty(difficulty, 50), 50));
                 return;
             }
         }
