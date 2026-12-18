@@ -11,7 +11,7 @@ info:
     an ongoing archive crawl. Until a course was crawled they are `null` (and `has_course_file` is
     `false`). `GET /crawlprogress` shows how far the crawl is.
 
-    **Rate limits** (per IP and minute): searches and `/level` 100, `/searchRandomLevels` 600,
+    **Rate limits** (per IP and minute): searches, `/randomLevels` and `/level` 100, `/searchRandomLevels` 600,
     `/levelLinks`, `/coursefile`, `/totallevels` and `/crawlprogress` 60, `/ping` 3.
     Exceeding a limit returns HTTP 429.
 
@@ -31,7 +31,7 @@ paths:
       description: |
         Searches by course name, course id (numeric or `XXXX-0000-XXXX-XXXX`), creator name and/or
         creator id. Select at least one search type with `=1`; several selected types are OR'ed, the
-        range filters are AND'ed on top. Name searches match the exact phrase. 20 results per page.
+        filters are AND'ed on top. Name searches match the exact phrase. 20 results per page.
       parameters:
         - $ref: '#/components/parameters/searchParam'
         - name: site
@@ -51,6 +51,15 @@ paths:
         - $ref: '#/components/parameters/maxattempts'
         - $ref: '#/components/parameters/minclears'
         - $ref: '#/components/parameters/maxclears'
+        - $ref: '#/components/parameters/minobjects'
+        - $ref: '#/components/parameters/maxobjects'
+        - $ref: '#/components/parameters/mintimelimit'
+        - $ref: '#/components/parameters/maxtimelimit'
+        - $ref: '#/components/parameters/gamestyle'
+        - $ref: '#/components/parameters/theme'
+        - $ref: '#/components/parameters/uploadfrom'
+        - $ref: '#/components/parameters/uploadto'
+        - $ref: '#/components/parameters/hascoursefile'
         - $ref: '#/components/parameters/orderby'
         - $ref: '#/components/parameters/order'
       responses:
@@ -71,8 +80,9 @@ paths:
       summary: Random course
       description: |
         Returns the course with the given database entry number. Pick a random number between 1 and
-        `TotalLevels` (see `/totallevels`). With any range filter, the first matching course at or after
-        that entry is returned (wrapping around to the start).
+        `TotalLevels` (see `/totallevels`). With any filter, the first matching course at or after
+        that entry is returned (wrapping around to the start). For several random courses, or random
+        courses with filters, `/randomLevels` gives a more even pick.
       parameters:
         - name: entry
           in: path
@@ -87,6 +97,15 @@ paths:
         - $ref: '#/components/parameters/maxattempts'
         - $ref: '#/components/parameters/minclears'
         - $ref: '#/components/parameters/maxclears'
+        - $ref: '#/components/parameters/minobjects'
+        - $ref: '#/components/parameters/maxobjects'
+        - $ref: '#/components/parameters/mintimelimit'
+        - $ref: '#/components/parameters/maxtimelimit'
+        - $ref: '#/components/parameters/gamestyle'
+        - $ref: '#/components/parameters/theme'
+        - $ref: '#/components/parameters/uploadfrom'
+        - $ref: '#/components/parameters/uploadto'
+        - $ref: '#/components/parameters/hascoursefile'
       responses:
         '200':
           description: An array with one course, or `{"error":"No Random Level Found!"}`.
@@ -98,6 +117,52 @@ paths:
                   - $ref: '#/components/schemas/Error'
         '400': { $ref: '#/components/responses/BadRequest' }
         '429': { $ref: '#/components/responses/RateLimited' }
+
+  /randomLevels:
+    get:
+      tags: [Search]
+      summary: Several random courses
+      description: |
+        Up to `count` random courses that match the filters, in random order. The server jumps to
+        several random points in the database and takes a few matching courses from each, so a course
+        that follows a long run of non-matching ones is not picked more often than the others.
+        Fewer courses (or an empty array) are returned when not enough courses match.
+
+        With `hascoursefile=1` only courses whose course file the database already stores are returned;
+        their `course_data_ash` field holds the main course file, so no archive download is needed.
+      parameters:
+        - name: count
+          in: query
+          description: Number of courses (1-20).
+          schema: { type: integer, minimum: 1, maximum: 20, default: 1 }
+        - $ref: '#/components/parameters/minstars'
+        - $ref: '#/components/parameters/maxstars'
+        - $ref: '#/components/parameters/minclearrate'
+        - $ref: '#/components/parameters/maxclearrate'
+        - $ref: '#/components/parameters/minattempts'
+        - $ref: '#/components/parameters/maxattempts'
+        - $ref: '#/components/parameters/minclears'
+        - $ref: '#/components/parameters/maxclears'
+        - $ref: '#/components/parameters/minobjects'
+        - $ref: '#/components/parameters/maxobjects'
+        - $ref: '#/components/parameters/mintimelimit'
+        - $ref: '#/components/parameters/maxtimelimit'
+        - $ref: '#/components/parameters/gamestyle'
+        - $ref: '#/components/parameters/theme'
+        - $ref: '#/components/parameters/uploadfrom'
+        - $ref: '#/components/parameters/uploadto'
+        - $ref: '#/components/parameters/hascoursefile'
+      responses:
+        '200':
+          description: Matching courses (empty array if none).
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Level' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500':
+          description: Database error.
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
 
   /worldRecords/{nnid}/{site}:
     get:
@@ -288,6 +353,35 @@ components:
     maxattempts: { name: maxattempts, in: query, schema: { type: integer, minimum: 0 } }
     minclears: { name: minclears, in: query, schema: { type: integer, minimum: 0 } }
     maxclears: { name: maxclears, in: query, schema: { type: integer, minimum: 0 } }
+    minobjects: { name: minobjects, in: query, description: 'Objects in the main area. Only crawled courses match.', schema: { type: integer, minimum: 0, maximum: 100000 } }
+    maxobjects: { name: maxobjects, in: query, description: 'Objects in the main area. Only crawled courses match.', schema: { type: integer, minimum: 0, maximum: 100000 } }
+    mintimelimit: { name: mintimelimit, in: query, description: 'Time limit in seconds. Only crawled courses match.', schema: { type: integer, minimum: 0, maximum: 1000 } }
+    maxtimelimit: { name: maxtimelimit, in: query, description: 'Time limit in seconds. Only crawled courses match.', schema: { type: integer, minimum: 0, maximum: 1000 } }
+    gamestyle:
+      name: gamestyle
+      in: query
+      description: 'Comma separated game styles: `M1` SMB1, `M3` SMB3, `MW` SMW, `WU` NSMBU. Only crawled courses match.'
+      schema: { type: string, example: 'M1,WU' }
+    theme:
+      name: theme
+      in: query
+      description: 'Comma separated themes: 0 ground, 1 underground, 2 castle, 3 airship, 4 water, 5 ghost house. Only crawled courses match.'
+      schema: { type: string, example: '0,5' }
+    uploadfrom:
+      name: uploadfrom
+      in: query
+      description: 'Uploaded on or after this day (UTC).'
+      schema: { type: string, format: date, example: '2016-01-01' }
+    uploadto:
+      name: uploadto
+      in: query
+      description: 'Uploaded on or before this day (UTC).'
+      schema: { type: string, format: date, example: '2016-12-31' }
+    hascoursefile:
+      name: hascoursefile
+      in: query
+      description: '`1` returns only courses whose course file the database stores (`has_course_file` is true).'
+      schema: { type: integer, enum: [0, 1] }
     orderby:
       name: orderby
       in: query
