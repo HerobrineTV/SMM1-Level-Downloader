@@ -25,5 +25,15 @@ public sealed record LocalServerOptions
     /// <summary>NEX password of that principal (only meaningful between the console and this server).</summary>
     public string UserPassword { get; init; } = "password";
 
+    /// <summary>Folder for cached course files (created if missing).</summary>
+    public string CacheDirectory { get; init; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SMMDownloader", "LocalServer", "courses");
+
+    /// <summary>Base address of the SMM1 level API.</summary>
+    public string ApiBaseUrl { get; init; } = Courses.LevelApi.DefaultBaseUrl;
+
+    /// <summary>Set to false to run without network access to the API and the archive (cache only).</summary>
+    public bool FetchCourses { get; init; } = true;
+
     public string Host => PublicHost ?? BindAddress.ToString();
 }

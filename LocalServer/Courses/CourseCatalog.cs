@@ -1,0 +1,220 @@
+namespace SMMDownloader.LocalServer.Courses;
+
+/// <summary>
+/// Decides which courses the game sees. Lists (100 Mario, Course World) only show courses whose file is
+/// already cached, because every new file costs one archive request and the budget is 10 per minute.
+/// A background task keeps a pool per 100 Mario difficulty filled; a course ID search fetches on demand.
+/// </summary>
+public sealed class CourseCatalog : IDisposable
+{
+    private readonly LevelApi _api;
+    private readonly WaybackCourseFetcher _wayback;
+    private readonly SourceLog _log;
+    private readonly CancellationTokenSource _stop = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, Lazy<Task<CourseEntry?>>> _inFlight = new();
+    private readonly object _highlightGate = new();
+    private List<long> _highlights = [];
+    private Task? _filler;
+
+    internal CourseCatalog(LevelApi api, WaybackCourseFetcher wayback, CourseStore store, MiiStore miis, SourceLog log)
+    {
+        _api = api;
+        _wayback = wayback;
+        Store = store;
+        Miis = miis;
+        _log = log;
+    }
+
+    public CourseStore Store { get; }
+    public MiiStore Miis { get; }
+
+    /// <summary>Courses kept ready per 100 Mario difficulty.</summary>
+    public int PoolTarget { get; init; } = 30;
+
+    /// <summary>Background fetching stops at this many cached courses.</summary>
+    public int MaxCached { get; init; } = 2000;
+
+    /// <summary>Optional source for course files the app already has (its download library), tried before the archive.</summary>
+    public Func<long, CancellationToken, Task<byte[]?>>? LocalFiles { get; set; }
+
+    /// <summary>False: only cached courses, no requests to the API or the archive.</summary>
+    public bool Fetching { get; init; } = true;
+
+    public void Start()
+    {
+        Store.Load(_log.Warn);
+        foreach (var entry in Store.All) RegisterMiis(entry.Level);
+        _log.Info($"{Store.Count} courses in the cache");
+        if (Fetching) _filler ??= Task.Run(() => FillLoop(_stop.Token));
+    }
+
+    /// <summary>A course by id; unknown ones are looked up and fetched when <paramref name="fetch"/> is set.</summary>
+    public async Task<CourseEntry?> GetAsync(long id, bool fetch, CancellationToken token)
+    {
+        if (Store.Get(id) is { } cached) return cached;
+        if (!fetch || !Fetching || id <= 0) return null;
+        var level = await _api.GetLevelAsync(id, token);
+        if (level == null || level.Id != id) return null;
+        return await FetchAsync(level, priority: true, token);
+    }
+
+    /// <summary>The list the app pushed with "show in game"; shown first in Course World highlights.</summary>
+    public void SetHighlights(IEnumerable<long> ids)
+    {
+        var list = ids.Distinct().Take(50).ToList();
+        lock (_highlightGate) _highlights = list;
+        _ = Task.Run(async () =>
+        {
+            foreach (var id in list)
+            {
+                try { await GetAsync(id, Fetching, _stop.Token); }
+                catch (OperationCanceledException) { return; }
+                catch (Exception ex) { _log.Warn($"highlight {id}: {ex.Message}"); }
+            }
+        });
+    }
+
+    public List<CourseEntry> RandomByDifficulty(int difficulty, int count) =>
+        Shuffle(Store.All.Where(e => e.Level.Difficulty == difficulty)).Take(count).ToList();
+
+    public List<CourseEntry> RandomMixed(int count) => Shuffle(Store.All).Take(count).ToList();
+
+    public List<CourseEntry> Highlights(int count)
+    {
+        List<long> pushed;
+        lock (_highlightGate) pushed = _highlights;
+        var list = pushed.Select(Store.Get).OfType<CourseEntry>().ToList();
+        if (list.Count < count) list.AddRange(RandomMixed(count * 2).Where(e => !pushed.Contains(e.Id)).Take(count - list.Count));
+        return list.Take(count).ToList();
+    }
+
+    public List<CourseEntry> NewArrivals(int count) =>
+        Store.All.OrderByDescending(e => e.Level.UploadTime ?? DateTime.MinValue).Take(count).ToList();
+
+    public List<CourseEntry> StarRanking(int count) =>
+        Store.All.OrderByDescending(e => e.Level.Stars).Take(count).ToList();
+
+    /// <summary>Fetches a course file once even if several requests ask for it; a console request does not wait for background work.</summary>
+    private Task<CourseEntry?> FetchAsync(ApiLevel level, bool priority, CancellationToken token)
+    {
+        var lazy = _inFlight.GetOrAdd(level.Id, _ => new Lazy<Task<CourseEntry?>>(() => FetchOnceAsync(level, priority, token)));
+        return lazy.Value;
+    }
+
+    private async Task<CourseEntry?> FetchOnceAsync(ApiLevel level, bool priority, CancellationToken token)
+    {
+        try
+        {
+            if (Store.Get(level.Id) is { } cached) return cached;
+            byte[]? file = null;
+            if (LocalFiles != null)
+            {
+                try { file = await LocalFiles(level.Id, token); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { _log.Warn($"local file for {level.Id}: {ex.Message}"); }
+            }
+            file ??= FromApi(level);
+            file ??= await _wayback.FetchAsync(level.Id, level.Url, priority, token);
+            if (file == null)
+            {
+                _log.Debug($"no archived file for course {level.Id}");
+                return null;
+            }
+            var entry = Store.Add(level, file);
+            RegisterMiis(level);
+            _log.Info($"cached course {level.Id} \"{level.Name}\" by {level.Creator}");
+            return entry;
+        }
+        catch (InvalidDataException ex)
+        {
+            _log.Warn($"course {level.Id} is not a valid course file: {ex.Message}");
+            return null;
+        }
+        finally
+        {
+            _inFlight.TryRemove(level.Id, out _);
+        }
+    }
+
+    /// <summary>Some levels carry their course file in the API answer (course_data_ash, base64); no archive request needed then.</summary>
+    private static byte[]? FromApi(ApiLevel level)
+    {
+        var text = level.Raw?["course_data_ash"] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue<string>(out var s) ? s : null;
+        if (string.IsNullOrEmpty(text)) return null;
+        try
+        {
+            var bytes = Convert.FromBase64String(text);
+            CoursePackage.Parse(bytes);
+            return bytes;
+        }
+        catch (Exception ex) when (ex is FormatException or InvalidDataException)
+        {
+            return null;
+        }
+    }
+
+    private async Task FillLoop(CancellationToken token)
+    {
+        while (!token.IsCancellationRequested)
+        {
+            try
+            {
+                var counts = Enumerable.Range(0, 4).Select(d => Store.All.Count(e => e.Level.Difficulty == d)).ToArray();
+                var difficulty = Array.IndexOf(counts, counts.Min());
+                if (Store.Count >= MaxCached)
+                {
+                    await Task.Delay(TimeSpan.FromMinutes(10), token);
+                    continue;
+                }
+                if (counts[difficulty] >= PoolTarget)
+                {
+                    // Pools are full: keep adding slowly so the lists change over time.
+                    await Task.Delay(TimeSpan.FromMinutes(5), token);
+                }
+
+                var level = await _api.RandomLevelAsync(LevelFilter.ForDifficulty(difficulty), token);
+                if (level == null || Store.Get(level.Id) != null)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(5), token);
+                    continue;
+                }
+                await FetchAsync(level, priority: false, token);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                _log.Warn($"background course fetch failed: {ex.Message}");
+                try { await Task.Delay(TimeSpan.FromSeconds(30), token); }
+                catch (OperationCanceledException) { return; }
+            }
+        }
+    }
+
+    private void RegisterMiis(ApiLevel level)
+    {
+        Miis.Register(level.CreatorPid, level.Creator, level.CreatorMii, level.CountryFlag);
+        Miis.Register(level.WorldRecordPid, level.WorldRecordNnid, level.WorldRecordMii, null);
+        Miis.Register(level.FirstClearPid, level.FirstClearNnid, level.FirstClearMii, null);
+    }
+
+    private static List<T> Shuffle<T>(IEnumerable<T> items)
+    {
+        var list = items.ToList();
+        for (var i = list.Count - 1; i > 0; i--)
+        {
+            var j = Random.Shared.Next(i + 1);
+            (list[i], list[j]) = (list[j], list[i]);
+        }
+        return list;
+    }
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        try { _filler?.Wait(TimeSpan.FromSeconds(2)); }
+        catch (AggregateException) { }
+        _stop.Dispose();
+    }
+}
