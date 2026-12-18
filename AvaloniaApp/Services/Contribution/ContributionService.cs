@@ -345,6 +345,13 @@ public sealed class ContributionService : IDisposable
             return TimeSpan.FromSeconds(15);
         }
 
+        // a pause after the archive asked to slow down holds for every worker
+        if (_settings.PausedUntil is { } pausedUntil && pausedUntil > _clock())
+        {
+            Set(ContributionState.Paused, pausedUntil);
+            return pausedUntil - _clock();
+        }
+
         BackfillLevel? backfill;
         lock (_settings.Backfill)
         {
@@ -367,6 +374,7 @@ public sealed class ContributionService : IDisposable
         var lease = await _api.LeaseAsync(_settings.InstanceId, _settings.Token, 1, ct).ConfigureAwait(false);
         if (lease.Status != ContributionCallStatus.Ok)
         {
+            AppLog.Info($"Lease: {lease.Status}{(string.IsNullOrEmpty(lease.Message) ? "" : ": " + lease.Message)}{(lease.RetryAfter is { } ra ? $", wait {ra.TotalSeconds:0} s" : "")}", AppLog.ApiServerSource);
             return await HandleCallProblemAsync(lease.Status, lease.Message, lease.RetryAfter, ct).ConfigureAwait(false);
         }
 
@@ -380,7 +388,9 @@ public sealed class ContributionService : IDisposable
             }
 
             Set(ContributionState.Idle);
-            return TimeSpan.FromSeconds(Math.Clamp(lease.Value.RetryAfterSec ?? 60, 20, 3600));
+            var idle = TimeSpan.FromSeconds(Math.Clamp(lease.Value.RetryAfterSec ?? 60, 20, 3600));
+            AppLog.Info($"Lease: no level handed out (open leases or nothing left), wait {idle.TotalSeconds:0} s", AppLog.ApiServerSource);
+            return idle;
         }
 
         return await ProcessAsync(leased, ct).ConfigureAwait(false);
@@ -438,7 +448,7 @@ public sealed class ContributionService : IDisposable
                 // The file was only held in memory for the upload; drop it right away.
                 Array.Clear(raw);
                 _backoff = FirstBackoff;
-                if (_settings.BackoffMinutes != 0 || _settings.PausedUntil != null)
+                if (_settings.BackoffMinutes != 0 || _settings.PausedUntil is { } p && p <= _clock())
                 {
                     _settings.BackoffMinutes = 0;
                     _settings.PausedUntil = null;
