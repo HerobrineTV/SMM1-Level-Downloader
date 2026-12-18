@@ -30,13 +30,16 @@ for (var i = 0; i < args.Length; i++)
             options = options with { OwnNnid = args[++i] };
             break;
         case "--no-update":
-            options = options with { LatestCourseDate = LocalServerOptions.NoUpdateCourseDate };
+            options = options with { LatestCourseDate = LocalServerOptions.LatestCourseDateFor("1.00") };
+            break;
+        case "--game-version" when i + 1 < args.Length:
+            options = options with { LatestCourseDate = LocalServerOptions.LatestCourseDateFor(args[++i]) };
             break;
         case "--verbose":
             verbose = true;
             break;
         default:
-            Console.Error.WriteLine("usage: smm-local-server [--bind <ip>] [--host <ip>] [--http-port <port>] [--cache <dir>] [--offline] [--verbose] [--setup-cemu <cemu folder>] [--no-update] [--nnid <your NNID>]");
+            Console.Error.WriteLine("usage: smm-local-server [--bind <ip>] [--host <ip>] [--http-port <port>] [--cache <dir>] [--offline] [--verbose] [--setup-cemu <cemu folder>] [--game-version <1.00..1.47>] [--nnid <your NNID>]");
             return 1;
     }
 }

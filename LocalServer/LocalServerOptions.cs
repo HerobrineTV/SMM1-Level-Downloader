@@ -41,14 +41,34 @@ public sealed record LocalServerOptions
     /// </summary>
     public DateTime? LatestCourseDate { get; init; }
 
-    /// <summary>Release of game update 1.10 (2015-09-23); an unpatched game plays courses saved before it.</summary>
     /// <summary>
     /// The player's own Nintendo Network ID: "your uploaded courses" in the game shows the courses this NNID
     /// uploaded to Nintendo's servers back then (the local account has a different player id).
     /// </summary>
     public string? OwnNnid { get; init; }
 
-    public static readonly DateTime NoUpdateCourseDate = new(2015, 9, 23);
+    /// <summary>
+    /// Game versions with their release day (Nintendo support page and news reports). A game plays courses
+    /// saved before the next version came out; newer courses can use parts it does not know and crash it.
+    /// </summary>
+    public static readonly IReadOnlyList<(string Version, DateTime Released)> GameVersions =
+    [
+        ("1.00", new(2015, 9, 10)),
+        ("1.10", new(2015, 9, 23)),
+        ("1.20", new(2015, 11, 4)),
+        ("1.30", new(2015, 12, 21)),
+        ("1.42", new(2016, 4, 6)),
+        ("1.45", new(2016, 11, 30)),
+        ("1.46", new(2017, 4, 27)),
+        ("1.47", new(2017, 11, 7)),
+    ];
+
+    /// <summary>The newest course date a game version can load, or null for the latest version (all courses).</summary>
+    public static DateTime? LatestCourseDateFor(string? version)
+    {
+        var index = GameVersions.ToList().FindIndex(v => v.Version == version?.Trim());
+        return index < 0 || index == GameVersions.Count - 1 ? null : GameVersions[index + 1].Released;
+    }
 
     public string Host => PublicHost ?? BindAddress.ToString();
 }

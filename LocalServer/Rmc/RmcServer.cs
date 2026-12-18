@@ -44,6 +44,10 @@ internal sealed class RmcServer : IDisposable
     public SourceLog Log { get; }
     public IPEndPoint? LocalEndPoint => _prudp.LocalEndPoint;
 
+    // Calls seen per connection, with the response once it is sent: a call that arrives again (the console
+    // resends a request it got no answer to in time) gets the same response instead of running twice.
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<PrudpConnection, System.Collections.Concurrent.ConcurrentDictionary<uint, byte[]?>> _calls = new();
+
     public void Register(IRmcProtocol protocol) => _protocols[protocol.ProtocolId] = protocol;
 
     public void Start(IPEndPoint endPoint) => _prudp.Start(endPoint);
@@ -64,6 +68,19 @@ internal sealed class RmcServer : IDisposable
         var methodId = BinaryPrimitives.ReadUInt32LittleEndian(message.AsSpan(9));
         var input = new NexReader(message, _settings, 13);
 
+        var calls = _calls.GetOrCreateValue(connection);
+        if (!calls.TryAdd(callId, null))
+        {
+            var done = calls.TryGetValue(callId, out var previous) && previous != null;
+            Log.Debug($"{connection.Remote}: call {callId} arrived again{(done ? ", response sent again" : " while still running")}");
+            if (done) connection.Send(previous!);
+            return;
+        }
+        if (calls.Count > 256)
+        {
+            foreach (var old in calls.Keys.Where(k => k + 200 < callId)) calls.TryRemove(old, out _);
+        }
+
         // Handlers may wait for course downloads, so each call runs on its own task. The console
         // matches responses by call id, so their order does not matter.
         _ = Task.Run(() => HandleCallAsync(connection, protocolId, callId, methodId, input));
@@ -80,7 +97,7 @@ internal sealed class RmcServer : IDisposable
         }
         else
         {
-            Log.Debug($"{protocol.Name}.{methodId} call {callId}");
+            Log.Debug($"{connection.Remote.Port}: {protocol.Name}.{methodId} call {callId}");
             try
             {
                 await protocol.HandleAsync(new RmcContext(connection, _settings), methodId, input, output);
@@ -115,6 +132,7 @@ internal sealed class RmcServer : IDisposable
         }
         var bytes = response.ToArray();
         BinaryPrimitives.WriteUInt32LittleEndian(bytes, (uint)(bytes.Length - 4));
+        if (_calls.TryGetValue(connection, out var calls)) calls[callId] = bytes;
         connection.Send(bytes);
     }
 

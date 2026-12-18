@@ -94,21 +94,31 @@ internal sealed class DataStoreSmmProtocol(CourseCatalog catalog, Func<long, str
     private void GetMetasMultiple(RmcContext context, NexReader input, NexWriter output)
     {
         var parameters = input.List(r => r.Structure(ReadGetMetaParam));
-        var infos = new List<Action<NexWriter>>();
+        log.Debug("get metas: " + string.Join(", ", parameters.Select(p => $"{p.DataId}/{p.Owner}/{p.ResultOption}")));
+        // One info and one result per requested item, in order: the game waits forever if the lists are shorter.
+        var infos = new List<(Action<NexWriter> Write, uint Result)>();
         foreach (var param in parameters)
         {
-            if (param.DataId == 0 && param.ResultOption is 0 or 4)
+            if (param.DataId == 0 && param.ResultOption is 0 or 4
+                && catalog.Miis.ByPid(param.Owner == 0 ? context.Pid : param.Owner, param.Owner is 0 or 1337 ? "Player" : null) is { } mii)
             {
-                var mii = MiiFor(param.Owner == 0 ? context.Pid : param.Owner);
-                infos.Add(w => WriteMii(w, mii));
+                infos.Add((w => WriteMii(w, mii), NexResult.DataStoreSuccess));
             }
             else if (param.DataId != 0 && catalog.Store.Get((long)param.DataId) is { } course)
             {
-                infos.Add(w => WriteCourseMeta(w, course));
+                infos.Add((w => WriteCourseMeta(w, course), NexResult.DataStoreSuccess));
+            }
+            else
+            {
+                // Unknown here (for example courses from the player's old play history): an empty info, "not found".
+                // Loaded in the background, so they are there the next time.
+                if (param.DataId != 0 && _requested.TryAdd((long)param.DataId, 0))
+                    _ = catalog.GetAsync((long)param.DataId, fetch: true, CancellationToken.None);
+                infos.Add((w => WriteMeta(w, new Meta(0, 0, 0, "", 0, [], NexDateTime.Zero, 0, [], [])), NexResult.DataStoreNotFound));
             }
         }
-        output.List(infos, (w, write) => write(w));
-        output.List(infos, (w, _) => w.Result(NexResult.DataStoreSuccess));
+        output.List(infos, (w, item) => item.Write(w));
+        output.List(infos, (w, item) => w.Result(item.Result));
     }
 
     private async Task PrepareGet(NexReader input, NexWriter output)
@@ -330,7 +340,9 @@ internal sealed class DataStoreSmmProtocol(CourseCatalog catalog, Func<long, str
             // The local account has its own player id; its uploads are the ones of the configured NNID.
             var own = pid == context.Pid;
             if (own && string.IsNullOrWhiteSpace(catalog.OwnNnid)) continue;
-            result.AddRange(await catalog.ByMakerAsync(pid, own ? catalog.OwnNnid!.Trim() : null, 50, CancellationToken.None));
+            var courses = await catalog.ByMakerAsync(pid, own ? catalog.OwnNnid!.Trim() : null, 50, CancellationToken.None);
+            if (own) foreach (var c in courses) _ownCourses[c.Id] = pid;
+            result.AddRange(courses);
         }
         return result.DistinctBy(e => e.Id).Take(50).ToList();
     }
@@ -361,16 +373,21 @@ internal sealed class DataStoreSmmProtocol(CourseCatalog catalog, Func<long, str
         meta(s);
     });
 
-    private static void WriteCourseStuff(NexWriter w, CourseEntry course) =>
+    // Courses the configured NNID uploaded are shown as the local player's own: the game's "uploaded courses"
+    // list expects them to belong to the player who asks.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, ulong> _ownCourses = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, byte> _requested = new();
+
+    private void WriteCourseStuff(NexWriter w, CourseEntry course) =>
         WriteInfoStuff(w, (uint)Math.Max(0, course.Level.Stars), s => WriteCourseMeta(s, course));
 
-    private static void WriteCourseMeta(NexWriter w, CourseEntry course)
+    private void WriteCourseMeta(NexWriter w, CourseEntry course)
     {
         var level = course.Level;
         var created = level.UploadTime is { } t ? NexDateTime.From(t) : NexDateTime.Make(1, 1, 2016, 0, 0, 0);
         var plays = (uint)Math.Max(0, level.Plays);
         WriteMeta(w, new Meta(
-            (ulong)level.Id, (ulong)Math.Max(0, level.CreatorPid), (uint)course.Package.Length, level.Name, 6,
+            (ulong)level.Id, _ownCourses.TryGetValue(level.Id, out var owner) ? owner : (ulong)Math.Max(0, level.CreatorPid), (uint)course.Package.Length, level.Name, 6,
             course.Package.MetaBinary(), created, 0xF00, [""],
             [
                 (0, plays, plays), (1, 0, 0), (2, (uint)level.Clears, plays), (3, (uint)level.Attempts, plays),

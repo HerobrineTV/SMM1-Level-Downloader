@@ -44,9 +44,13 @@ public sealed class AppSettings
     [JsonPropertyName("localServerAutoStart")]
     public bool LocalServerAutoStart { get; set; }
 
-    /// <summary>The game has no updates: the local server only hands out courses it can load.</summary>
+    /// <summary>Old setting "game has no update"; read once and turned into <see cref="LocalServerGameVersion"/> 1.00.</summary>
     [JsonPropertyName("localServerNoUpdate")]
     public bool LocalServerNoUpdate { get; set; }
+
+    /// <summary>The player's game version: the local server only hands out courses it can load.</summary>
+    [JsonPropertyName("localServerGameVersion")]
+    public string LocalServerGameVersion { get; set; } = "1.47";
 
     /// <summary>The player's Nintendo Network ID: the game's "your courses" list shows its uploads.</summary>
     [JsonPropertyName("localServerNnid")]

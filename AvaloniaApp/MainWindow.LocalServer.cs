@@ -30,7 +30,17 @@ public sealed partial class MainWindow
         _isLoadingLocalServerUi = true;
         LocalServerLogListBox.ItemsSource = _localServerLog;
         LocalServerAutoStartCheckBox.IsChecked = _settings.LocalServerAutoStart;
-        LocalServerNoUpdateCheckBox.IsChecked = _settings.LocalServerNoUpdate;
+        if (_settings.LocalServerNoUpdate)
+        {
+            _settings.LocalServerGameVersion = "1.00";
+            _settings.LocalServerNoUpdate = false;
+            _store.SaveSettings(_settings);
+        }
+        var versions = SMMDownloader.LocalServer.LocalServerOptions.GameVersions;
+        LocalServerGameVersionComboBox.ItemsSource = versions
+            .Select(v => $"{v.Version} ({v.Released.ToString("d", CultureInfo.CurrentCulture)})").ToList();
+        var selected = versions.ToList().FindIndex(v => v.Version == _settings.LocalServerGameVersion);
+        LocalServerGameVersionComboBox.SelectedIndex = selected < 0 ? versions.Count - 1 : selected;
         LocalServerNnidTextBox.Text = _settings.LocalServerNnid;
         _isLoadingLocalServerUi = false;
         ApplyLocalServerTexts();
@@ -45,7 +55,7 @@ public sealed partial class MainWindow
     {
         CacheDirectory = Path.Combine(_paths.DataDirectory, "LocalServer", "Courses"),
         OwnNnid = string.IsNullOrWhiteSpace(_settings.LocalServerNnid) ? null : _settings.LocalServerNnid.Trim(),
-        LatestCourseDate = _settings.LocalServerNoUpdate ? SMMDownloader.LocalServer.LocalServerOptions.NoUpdateCourseDate : null,
+        LatestCourseDate = SMMDownloader.LocalServer.LocalServerOptions.LatestCourseDateFor(_settings.LocalServerGameVersion),
         ApiBaseUrl = _settings.UseApiLink && !string.IsNullOrWhiteSpace(_settings.ApiLink) ? _settings.ApiLink : LocalServer.Courses.LevelApi.DefaultBaseUrl
     };
 
@@ -173,11 +183,11 @@ public sealed partial class MainWindow
         LocalServerTitle.Text = LS("LocalServerTitle");
         LocalServerIntro.Text = LS("LocalServerIntro") + " " + LS("LocalServerCredits");
         LocalServerAutoStartCheckBox.Content = LS("LocalServerAutoStart");
-        LocalServerNoUpdateCheckBox.Content = LS("LocalServerNoUpdate");
+        LocalServerGameVersionLabel.Text = LS("LocalServerGameVersion");
         LocalServerNnidLabel.Text = LS("LocalServerNnid");
         LocalServerNnidTextBox.Watermark = LS("LocalServerNnidWatermark");
         global::Avalonia.Controls.ToolTip.SetTip(LocalServerNnidTextBox, LS("LocalServerNnidHint"));
-        global::Avalonia.Controls.ToolTip.SetTip(LocalServerNoUpdateCheckBox, LS("LocalServerNoUpdateHint"));
+        global::Avalonia.Controls.ToolTip.SetTip(LocalServerGameVersionComboBox, LS("LocalServerGameVersionHint"));
         LocalServerCemuTitle.Text = "Cemu";
         LocalServerCemuHintText.Text = LS("LocalServerCemuHint");
         LocalServerCemuSetupButton.Content = LS("LocalServerCemuSetup");
@@ -216,10 +226,13 @@ public sealed partial class MainWindow
         }
     }
 
-    private void LocalServerNoUpdateCheckBox_OnChanged(object? sender, RoutedEventArgs e)
+    private void LocalServerGameVersionComboBox_OnSelectionChanged(object? sender, global::Avalonia.Controls.SelectionChangedEventArgs e)
     {
         if (_isLoadingLocalServerUi) return;
-        _settings.LocalServerNoUpdate = LocalServerNoUpdateCheckBox.IsChecked == true;
+        var versions = SMMDownloader.LocalServer.LocalServerOptions.GameVersions;
+        var index = LocalServerGameVersionComboBox.SelectedIndex;
+        if (index < 0 || index >= versions.Count || versions[index].Version == _settings.LocalServerGameVersion) return;
+        _settings.LocalServerGameVersion = versions[index].Version;
         _store.SaveSettings(_settings);
         if (LocalServerRunning)
         {
@@ -276,11 +289,11 @@ public sealed partial class MainWindow
         ["LocalServerTitle"] = "Local Super Mario Maker server",
         ["LocalServerIntro"] = "Play Super Mario Maker online in Cemu with courses from the level database: 100 Mario Challenge, Course World and course ID search. Runs on this computer only.",
         ["LocalServerAutoStart"] = "Start with the app",
-        ["LocalServerNoUpdate"] = "My game has no update",
+        ["LocalServerGameVersion"] = "Game version",
         ["LocalServerNnid"] = "Your NNID",
         ["LocalServerNnidWatermark"] = "optional",
         ["LocalServerNnidHint"] = "Your Nintendo Network ID. In the game, your uploaded courses then show the courses this NNID uploaded back then.",
-        ["LocalServerNoUpdateHint"] = "Only courses saved before update 1.10 (23 September 2015) are shown. Newer courses can use parts an unpatched game does not know, and it crashes on them.",
+        ["LocalServerGameVersionHint"] = "The version of your Super Mario Maker. Only courses your version can load are shown: courses saved after the next update can use parts an older game does not know, and it crashes on them. Version 1.00 is the game without any update.",
         ["LocalServerStart"] = "Start server",
         ["LocalServerStop"] = "Stop server",
         ["LocalServerRunning"] = "Running on {0} (account service port {1}).",
@@ -317,11 +330,11 @@ public sealed partial class MainWindow
         ["LocalServerTitle"] = "Lokaler Super-Mario-Maker-Server",
         ["LocalServerIntro"] = "Super Mario Maker in Cemu online spielen, mit Kursen aus der Level-Datenbank: 100-Mario-Herausforderung, Kurswelt und Kurs-ID-Suche. Läuft nur auf diesem Computer.",
         ["LocalServerAutoStart"] = "Mit der App starten",
-        ["LocalServerNoUpdate"] = "Mein Spiel hat kein Update",
+        ["LocalServerGameVersion"] = "Spielversion",
         ["LocalServerNnid"] = "Deine NNID",
         ["LocalServerNnidWatermark"] = "optional",
         ["LocalServerNnidHint"] = "Deine Nintendo Network ID. Im Spiel zeigen deine hochgeladenen Kurse dann die Kurse, die diese NNID damals hochgeladen hat.",
-        ["LocalServerNoUpdateHint"] = "Es werden nur Kurse gezeigt, die vor Update 1.10 (23. September 2015) gespeichert wurden. Neuere Kurse können Teile nutzen, die ein Spiel ohne Update nicht kennt, und es stürzt dann ab.",
+        ["LocalServerGameVersionHint"] = "Die Version deines Super Mario Maker. Es werden nur Kurse gezeigt, die deine Version laden kann: Kurse, die nach dem nächsten Update gespeichert wurden, können Teile nutzen, die ein älteres Spiel nicht kennt, und es stürzt dann ab. Version 1.00 ist das Spiel ohne Update.",
         ["LocalServerStart"] = "Server starten",
         ["LocalServerStop"] = "Server stoppen",
         ["LocalServerRunning"] = "Läuft auf {0} (Kontodienst-Port {1}).",
