@@ -154,6 +154,13 @@ public sealed class ContributeSettings
     [JsonPropertyName("backoffMinutes")]
     public int BackoffMinutes { get; set; }
 
+    /// <summary>After the archive slowed us down: the levels per minute that still worked, until <see cref="RateCapUntil"/>.</summary>
+    [JsonPropertyName("rateCap")]
+    public int? RateCap { get; set; }
+
+    [JsonPropertyName("rateCapUntil")]
+    public DateTimeOffset? RateCapUntil { get; set; }
+
     /// <summary>When the last level was handled, so a restart keeps the 3 per minute.</summary>
     [JsonPropertyName("lastStepAt")]
     public DateTimeOffset? LastStepAt { get; set; }

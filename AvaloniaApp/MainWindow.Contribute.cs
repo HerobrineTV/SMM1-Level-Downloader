@@ -228,8 +228,17 @@ public partial class MainWindow
     }
 
     /// <summary>The settings text names the chosen levels per minute.</summary>
-    private void ShowContributeHint() =>
-        ContributeHint.Text = string.Format(ContributionCulture, TC("Hint"), Math.Clamp(_settings.Contribute.LevelsPerMinute, 1, 30));
+    private void ShowContributeHint()
+    {
+        var text = string.Format(ContributionCulture, TC("Hint"), Math.Clamp(_settings.Contribute.LevelsPerMinute, 1, 30));
+        var c = _settings.Contribute;
+        if (c.RateCap is { } cap && c.RateCapUntil is { } until && until > DateTimeOffset.Now && cap < c.LevelsPerMinute)
+        {
+            text += " " + string.Format(ContributionCulture, TC("RateCapped"), cap, until.ToLocalTime().ToString("HH:mm", ContributionCulture));
+        }
+
+        ContributeHint.Text = text;
+    }
 
     private void ContributeRateUpDown_OnValueChanged(object? sender, NumericUpDownValueChangedEventArgs e)
     {
@@ -352,6 +361,7 @@ public partial class MainWindow
 
     private void ShowContributionStatus(ContributionStatus status)
     {
+        ShowContributeHint();
         var line = status.State switch
         {
             ContributionState.Off => TC("StateOff"),
@@ -411,6 +421,7 @@ public partial class MainWindow
         ["Title"] = "Support the project",
         ["UploadDownloads"] = "Upload downloaded levels to the server",
         ["RateLabel"] = "Levels per minute from the archive",
+        ["RateCapped"] = "The Wayback Machine slowed down recently, so it runs at most {0} levels per minute until {1}.",
         ["RateHint"] = "1 to 30, default 3. Runs in the background with the lowest priority: your downloads always go first, only thumbnails wait for it. All archive lookups of the app together, downloads included, never exceed 25 per minute; the archive allows about 30 per connection.",
         ["BackfillButton"] = "Upload all my downloaded levels",
         ["BackfillHint"] = "Checks which of your downloaded levels the database lacks and sends them at the pace above. Their original files are no longer on disk, so each one is fetched from the archive again.",
@@ -453,6 +464,7 @@ public partial class MainWindow
         ["Title"] = "Projekt unterstützen",
         ["UploadDownloads"] = "Heruntergeladene Level an den Server schicken",
         ["RateLabel"] = "Level pro Minute aus dem Archiv",
+        ["RateCapped"] = "Die Wayback Machine hat zuletzt gebremst, darum sind es bis {1} höchstens {0} Level pro Minute.",
         ["RateHint"] = "1 bis 30, Standard 3. Läuft im Hintergrund mit niedrigster Priorität: Deine Downloads gehen immer vor, nur Vorschaubilder warten darauf. Alle Archiv-Suchen der App zusammen, Downloads eingeschlossen, bleiben unter 25 pro Minute. Das Archiv erlaubt etwa 30 pro Anschluss.",
         ["BackfillButton"] = "Alle meine Downloads hochladen",
         ["BackfillHint"] = "Prüft, welche deiner heruntergeladenen Level der Datenbank fehlen, und schickt sie im Tempo darüber. Ihre Originaldateien liegen nicht mehr auf der Platte, darum wird jedes noch einmal aus dem Archiv geholt.",

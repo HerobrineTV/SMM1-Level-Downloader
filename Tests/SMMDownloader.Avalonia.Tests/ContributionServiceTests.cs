@@ -189,6 +189,25 @@ public sealed class ContributionServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ASlowDownCapsThePaceForTwoHoursAtTheRateThatStillWorked()
+    {
+        var (service, api, settings, _) = Create(Fetch(FetchOutcome.RateLimited));
+        settings.LevelsPerMinute = 30;
+        Assert.Equal(30, service.EffectiveRate);
+        api.Leases.Enqueue(OneLease());
+
+        await service.StepAsync(CancellationToken.None);
+
+        // nothing counted before the slow-down: half the pace
+        Assert.Equal(15, settings.RateCap);
+        Assert.Equal(15, service.EffectiveRate);
+        Assert.Equal(TimeSpan.FromSeconds(4), service.LevelInterval);
+
+        _now += ContributionService.RateCapDuration + TimeSpan.FromSeconds(1);
+        Assert.Equal(30, service.EffectiveRate);
+    }
+
+    [Fact]
     public async Task NothingHappensWhileADownloadRuns()
     {
         var (service, api, _, _) = Create(Fetch(FetchOutcome.Captured), downloads: true);

@@ -34,7 +34,7 @@ public sealed class ContributionService : IDisposable
     public static readonly TimeSpan MinInterval = TimeSpan.FromSeconds(20);
 
     /// <summary>The user's pace for archive levels (1 to 30 per minute; the shared archive budget caps it further).</summary>
-    public TimeSpan LevelInterval => TimeSpan.FromSeconds(60.0 / Math.Clamp(_settings.LevelsPerMinute, 1, 30));
+    public TimeSpan LevelInterval => TimeSpan.FromSeconds(60.0 / EffectiveRate);
 
     /// <summary>
     /// Courses the user downloaded anyway need no archive request: up to 30 per minute
@@ -72,7 +72,7 @@ public sealed class ContributionService : IDisposable
     private readonly HashSet<long> _backfillBusy = [];
 
     /// <summary>Levels worked on at once: the archive often needs 5 to 15 s per level, so one at a time stays far below the pace.</summary>
-    public int Workers => Math.Clamp((int)Math.Ceiling(Math.Clamp(_settings.LevelsPerMinute, 1, 30) / 6.0), 1, PreviewPolicy.MaxInFlight);
+    public int Workers => Math.Clamp((int)Math.Ceiling(EffectiveRate / 6.0), 1, PreviewPolicy.MaxInFlight);
 
     private bool LastStepWasSubmit
     {
@@ -118,7 +118,7 @@ public sealed class ContributionService : IDisposable
     public void Apply()
     {
         // the contribution's share of the archive budget, ahead of thumbnails
-        _policy.ContributionReserve = _settings.Enabled ? Math.Clamp(_settings.LevelsPerMinute, 1, 30) : 0;
+        _policy.ContributionReserve = _settings.Enabled ? EffectiveRate : 0;
         lock (_gate)
         {
             if (_settings.Enabled && _loop == null)
@@ -292,6 +292,7 @@ public sealed class ContributionService : IDisposable
                 continue;
             }
 
+            NoteArchiveStep();
             var now = _clock();
             var next = last + LevelInterval * Workers;
             last = now;
@@ -303,6 +304,69 @@ public sealed class ContributionService : IDisposable
                 await _delay(pause, ct).ConfigureAwait(false);
             }
         }
+    }
+
+    /// <summary>How long a slow-down caps the pace at the rate that still worked.</summary>
+    public static readonly TimeSpan RateCapDuration = TimeSpan.FromHours(2);
+
+    // when archive levels started, for the rate at the moment the archive slows us down
+    private readonly Queue<DateTimeOffset> _archiveSteps = new();
+
+    /// <summary>The user's levels per minute, or less for 2 h after the archive slowed us down.</summary>
+    public int EffectiveRate
+    {
+        get
+        {
+            var chosen = Math.Clamp(_settings.LevelsPerMinute, 1, 30);
+            return _settings.RateCap is { } cap && _settings.RateCapUntil is { } until && until > _clock()
+                ? Math.Clamp(cap, 1, chosen)
+                : chosen;
+        }
+    }
+
+    private void NoteArchiveStep()
+    {
+        lock (_archiveSteps)
+        {
+            var now = _clock();
+            _archiveSteps.Enqueue(now);
+            while (_archiveSteps.Count > 0 && now - _archiveSteps.Peek() > TimeSpan.FromMinutes(1))
+            {
+                _archiveSteps.Dequeue();
+            }
+        }
+    }
+
+    /// <summary>The archive said 429/503: pause (doubling) and cap the pace for 2 h just below the rate that hit the limit.</summary>
+    private TimeSpan Throttled()
+    {
+        int recent;
+        lock (_archiveSteps)
+        {
+            var now = _clock();
+            recent = _archiveSteps.Count(t => now - t <= TimeSpan.FromMinutes(1));
+        }
+
+        // this level is not counted yet, so the levels of the last minute are one below the rate that hit the limit
+        // right after a start nothing is counted yet: then half the current pace
+        var cap = recent > 0 ? Math.Clamp(recent, 1, 30) : Math.Max(1, EffectiveRate / 2);
+        if (_settings.RateCap is { } old && _settings.RateCapUntil is { } oldUntil && oldUntil > _clock())
+        {
+            cap = Math.Min(cap, old);
+        }
+
+        _settings.RateCap = cap;
+        _settings.RateCapUntil = _clock() + RateCapDuration;
+        _policy.ContributionReserve = _settings.Enabled ? EffectiveRate : 0;
+
+        var pause = _backoff;
+        _backoff = _backoff * 2 > MaxBackoff ? MaxBackoff : _backoff * 2;
+        _settings.PausedUntil = _clock() + pause;
+        _settings.BackoffMinutes = (int)_backoff.TotalMinutes;
+        _saveSettings();
+        AppLog.Warning($"The Wayback Machine asked to slow down; contribution pauses for {pause.TotalMinutes:0} minutes, then runs at most {EffectiveRate} levels per minute until {_settings.RateCapUntil.Value.ToLocalTime():HH:mm}.", "Contribute");
+        Set(ContributionState.Paused, _clock() + pause);
+        return pause;
     }
 
     /// <summary>One level (or one reason to wait). Returns how long to wait, or null to stop for good.</summary>
@@ -490,14 +554,7 @@ public sealed class ContributionService : IDisposable
             case FetchOutcome.RateLimited:
             {
                 await ReportAsync(lease, "throttled", ct).ConfigureAwait(false);
-                var pause = _backoff;
-                _backoff = _backoff * 2 > MaxBackoff ? MaxBackoff : _backoff * 2;
-                _settings.PausedUntil = _clock() + pause;
-                _settings.BackoffMinutes = (int)_backoff.TotalMinutes;
-                _saveSettings();
-                AppLog.Warning($"The Wayback Machine asked to slow down; contribution pauses for {pause.TotalMinutes:0} minutes.", "Contribute");
-                Set(ContributionState.Paused, _clock() + pause);
-                return pause;
+                return Throttled();
             }
             case FetchOutcome.Cancelled:
                 await ReportAsync(lease, "failed", CancellationToken.None).ConfigureAwait(false);
@@ -575,14 +632,7 @@ public sealed class ContributionService : IDisposable
                 return LevelInterval;
             case FetchOutcome.RateLimited:
             {
-                var pause = _backoff;
-                _backoff = _backoff * 2 > MaxBackoff ? MaxBackoff : _backoff * 2;
-                _settings.PausedUntil = _clock() + pause;
-                _settings.BackoffMinutes = (int)_backoff.TotalMinutes;
-                _saveSettings();
-                AppLog.Warning($"The Wayback Machine asked to slow down; contribution pauses for {pause.TotalMinutes:0} minutes.", "Contribute");
-                Set(ContributionState.Paused, _clock() + pause);
-                return pause;
+                return Throttled();
             }
             case FetchOutcome.Cancelled:
                 ct.ThrowIfCancellationRequested();
