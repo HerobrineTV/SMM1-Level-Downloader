@@ -231,6 +231,10 @@ public partial class MainWindow
     private static readonly Dictionary<string, string> ContributeEnglishText = new()
     {
         ["Title"] = "Support the project",
+        ["AutostartTitle"] = "Autostart",
+        ["AutostartCheckBox"] = "Start the downloader when I log in",
+        ["AutostartHint"] = "Opens minimised in the taskbar, so contributing to the database and the background tasks run without you starting it. Only for your user, no admin rights needed.",
+        ["AutostartFailed"] = "The system did not allow the autostart entry; see the log for details.",
         ["CheckBox"] = "Help fill the level database",
         ["Hint"] = "While the downloader is open, it fetches up to 3 levels per minute that the level database does not have yet from the Internet Archive and sends them to the project's server, which checks them and adds their details (style, theme, objects, course file) for everyone. Levels you download yourself are sent along too if the database still lacks them. Your own downloads and thumbnails always come first: it pauses while you download and stops at once if the archive asks to slow down. Course files are only kept in memory and never saved. To recognise misuse, the server gives this installation an id and receives a salted hash of your computer's machine id; nothing else about you is sent. Off by default, you can turn it off here at any time.",
         ["StateOff"] = "Not taking part.",
@@ -260,6 +264,10 @@ public partial class MainWindow
     private static readonly Dictionary<string, string> ContributeGermanText = new()
     {
         ["Title"] = "Projekt unterstützen",
+        ["AutostartTitle"] = "Autostart",
+        ["AutostartCheckBox"] = "Downloader beim Anmelden starten",
+        ["AutostartHint"] = "Öffnet sich minimiert in der Taskleiste, damit der Datenbank-Beitrag und die Hintergrundaufgaben laufen, ohne dass du ihn starten musst. Nur für deinen Benutzer, keine Adminrechte nötig.",
+        ["AutostartFailed"] = "Das System hat den Autostart-Eintrag nicht erlaubt, Details stehen im Log.",
         ["CheckBox"] = "Beim Füllen der Level-Datenbank helfen",
         ["Hint"] = "Solange der Downloader offen ist, holt er bis zu 3 Level pro Minute, die der Level-Datenbank noch fehlen, aus dem Internet Archive und schickt sie an den Server des Projekts. Der prüft sie und trägt ihre Details (Stil, Thema, Objekte, Leveldatei) für alle ein. Level, die du selbst herunterlädst, werden ebenfalls mitgeschickt, wenn sie der Datenbank noch fehlen. Eigene Downloads und Thumbnails haben immer Vorrang: Während du lädst, pausiert es, und wenn das Archiv bremst, hört es sofort auf. Leveldateien liegen nur im Arbeitsspeicher und werden nie gespeichert. Um Missbrauch zu erkennen, bekommt diese Installation vom Server eine ID, und der Server erhält einen gesalzenen Hash der Maschinen-ID deines Computers. Sonst wird nichts über dich gesendet. Standardmäßig aus, du kannst es hier jederzeit abschalten.",
         ["StateOff"] = "Nimmt nicht teil.",

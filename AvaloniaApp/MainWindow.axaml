@@ -1172,6 +1172,23 @@
               </StackPanel>
             </Border>
 
+            <Border x:Name="AutostartPanel" Classes="panel">
+              <StackPanel Spacing="12">
+                <TextBlock x:Name="AutostartTitle"
+                           Text="Autostart"
+                           FontSize="16"
+                           FontWeight="Bold"
+                           Foreground="{DynamicResource DsTextBrush}" />
+                <CheckBox x:Name="AutostartCheckBox"
+                          Content="Start with the computer"
+                          Checked="AutostartCheckBox_OnChanged"
+                          Unchecked="AutostartCheckBox_OnChanged" />
+                <TextBlock x:Name="AutostartHint"
+                           Classes="dsCaption"
+                           TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+
             <Border Classes="panel">
               <StackPanel Spacing="12">
                 <TextBlock x:Name="DebugSettingsTitle"

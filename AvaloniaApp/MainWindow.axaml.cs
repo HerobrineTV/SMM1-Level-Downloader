@@ -2625,6 +2625,7 @@ public sealed partial class MainWindow : Window
             ThumbnailCacheLimitUpDown.Value = _settings.ThumbnailCacheLimitMb;
             UpscaleThumbnailsCheckBox.IsChecked = _settings.UpscaleThumbnails;
             LoadContributionSettingsIntoUi();
+            LoadAutostartIntoUi();
             ApiLinkTextBox.Text = _settings.ApiLink;
             SelectComboBoxItemByTag(LanguageComboBox, _settings.Language);
             SelectComboBoxItemByTag(ReleaseChannelComboBox, ReleaseChannel.Normalize(_settings.ReleaseChannel));
@@ -2961,6 +2962,7 @@ public sealed partial class MainWindow : Window
         UseProxyCheckBox.Content = T("UseProxy");
         ApplyThumbnailPreviewTexts();
         ApplyContributionTexts();
+        ApplyAutostartTexts();
         OpenProxyFileButton.Content = T("OpenProxyFile");
         AdvancedSettingsTitle.Text = T("AdvancedSettings");
         ApiEndpointLabel.Text = T("ApiEndpoint");
