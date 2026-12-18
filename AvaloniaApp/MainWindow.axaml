@@ -155,8 +155,8 @@
                       <TextBox x:Name="FilterMaxClearsTextBox" Width="140" Watermark="Max Clears" />
                     </WrapPanel>
                     <WrapPanel ItemSpacing="8" LineSpacing="6">
-                      <CalendarDatePicker x:Name="FilterUploadFromPicker" Width="140" Watermark="Uploaded from" SelectedDateFormat="Short" />
-                      <CalendarDatePicker x:Name="FilterUploadToPicker" Width="140" Watermark="Uploaded until" SelectedDateFormat="Short" />
+                      <CalendarDatePicker x:Name="FilterUploadFromPicker" Width="160" Watermark="Uploaded from" SelectedDateFormat="Short" />
+                      <CalendarDatePicker x:Name="FilterUploadToPicker" Width="160" Watermark="Uploaded until" SelectedDateFormat="Short" />
                       <TextBox x:Name="FilterMinObjectsTextBox" Width="140" Watermark="Min Objects" />
                       <TextBox x:Name="FilterMaxObjectsTextBox" Width="140" Watermark="Max Objects" />
                       <TextBox x:Name="FilterMinTimeLimitTextBox" Width="140" Watermark="Min Time Limit" />
