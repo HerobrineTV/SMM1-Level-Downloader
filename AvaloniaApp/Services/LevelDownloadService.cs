@@ -448,7 +448,41 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
                (ex is OperationCanceledException or HttpRequestException);
     }
 
+    /// <summary>
+    /// Downloads the packed course file. The Wayback Machine answers 503/502/504/429 when it is busy or
+    /// wants fewer requests: wait (as long as it asks, at least 30 s, then 90 s) and try again, twice at most.
+    /// </summary>
     private async Task DownloadFileAsync(string url, string outputPath, CancellationToken cancellationToken)
+    {
+        TimeSpan[] waits = [TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(90)];
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                await DownloadFileOnceAsync(url, outputPath, cancellationToken);
+                return;
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode is System.Net.HttpStatusCode.ServiceUnavailable
+                                                      or System.Net.HttpStatusCode.BadGateway
+                                                      or System.Net.HttpStatusCode.GatewayTimeout
+                                                      or System.Net.HttpStatusCode.TooManyRequests)
+            {
+                if (attempt >= waits.Length)
+                {
+                    throw new HttpRequestException(
+                        $"The Wayback Machine is busy right now ({(int)ex.StatusCode!}). Please try again in a few minutes.",
+                        ex, ex.StatusCode);
+                }
+
+                var wait = ex.Data["RetryAfter"] is TimeSpan asked && asked > waits[attempt] ? asked : waits[attempt];
+                if (wait > TimeSpan.FromMinutes(5)) wait = TimeSpan.FromMinutes(5);
+                AppLog.Info($"The Wayback Machine answered {(int)ex.StatusCode!}; trying again in {wait.TotalSeconds:0} s.");
+                await Task.Delay(wait, cancellationToken);
+            }
+        }
+    }
+
+    private async Task DownloadFileOnceAsync(string url, string outputPath, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.TryAddWithoutValidation("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8");
@@ -462,7 +496,14 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
         request.Headers.TryAddWithoutValidation("Cache-Control", "no-cache");
 
         using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        response.EnsureSuccessStatusCode();
+        if (!response.IsSuccessStatusCode)
+        {
+            var error = new HttpRequestException(
+                $"Response status code does not indicate success: {(int)response.StatusCode} ({response.ReasonPhrase}).",
+                null, response.StatusCode);
+            if (response.Headers.RetryAfter?.Delta is { } delta) error.Data["RetryAfter"] = delta;
+            throw error;
+        }
         await using var network = await response.Content.ReadAsStreamAsync(cancellationToken);
         await using var file = File.Create(outputPath);
         await network.CopyToAsync(file, cancellationToken);
