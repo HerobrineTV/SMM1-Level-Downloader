@@ -30,8 +30,14 @@ public sealed record ContributionStatus(ContributionState State, int SessionStor
 /// </summary>
 public sealed class ContributionService : IDisposable
 {
-    /// <summary>3 levels per minute at most.</summary>
+    /// <summary>3 levels per minute at most (each one costs an archive request).</summary>
     public static readonly TimeSpan MinInterval = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// Courses the user downloaded anyway need no archive request: up to 30 per minute
+    /// (the server's upload limit per installation).
+    /// </summary>
+    public static readonly TimeSpan SubmitInterval = TimeSpan.FromSeconds(2);
 
     /// <summary>Chains of the shared preview budget (10/min) the contribution leaves to previews.</summary>
     public const int PreviewHeadroom = 5;
@@ -58,6 +64,7 @@ public sealed class ContributionService : IDisposable
     private int _sessionChecked;
     private ContributionStats? _totals;
     private bool _totalsRequested;
+    private bool _lastStepWasSubmit;
 
     public ContributionService(
         ContributeSettings settings,
@@ -115,7 +122,7 @@ public sealed class ContributionService : IDisposable
     }
 
     /// <summary>
-    /// A level the user downloaded anyway and the database lacks: sent along within the same 3 per minute,
+    /// A level the user downloaded anyway and the database lacks: sent along before any new level is fetched, up to 30 per minute,
     /// before any new level is fetched (it needs no archive request). Kept in memory only; when the app
     /// closes first or the queue is full, it is simply not sent.
     /// </summary>
@@ -131,7 +138,7 @@ public sealed class ContributionService : IDisposable
             if (_downloads.Count < MaxQueuedDownloads && _downloads.All(d => d.LevelId != levelId))
             {
                 _downloads.Enqueue((levelId, packed));
-                AppLog.Info($"Level {levelId}: downloaded course queued for the database ({_downloads.Count} waiting, 3 per minute).", AppLog.ApiServerSource);
+                AppLog.Info($"Level {levelId}: downloaded course queued for the database ({_downloads.Count} waiting).", AppLog.ApiServerSource);
             }
             else if (_downloads.Count >= MaxQueuedDownloads)
             {
@@ -179,10 +186,18 @@ public sealed class ContributionService : IDisposable
             var last = DateTimeOffset.MinValue;
             while (!ct.IsCancellationRequested)
             {
+                _lastStepWasSubmit = false;
                 var wait = await StepAsync(ct).ConfigureAwait(false);
                 if (wait == null)
                 {
                     return; // banned
+                }
+
+                if (_lastStepWasSubmit)
+                {
+                    // a sent download costs no archive request; the 3 per minute only count archive levels
+                    await _delay(wait.Value > SubmitInterval ? wait.Value : SubmitInterval, ct).ConfigureAwait(false);
+                    continue;
                 }
 
                 // never faster than 3 levels per minute
@@ -379,6 +394,7 @@ public sealed class ContributionService : IDisposable
 
     private async Task<TimeSpan?> SubmitAsync(long levelId, byte[] packed, CancellationToken ct)
     {
+        _lastStepWasSubmit = true;
         var size = packed.Length;
         var result = await _api.SubmitAsync(_settings.InstanceId, _settings.Token, levelId, packed, ct).ConfigureAwait(false);
         LogAnswer(levelId, $"downloaded course sent ({size / 1024} KB)", result.Status, result.Value, result.Message);
@@ -393,7 +409,7 @@ public sealed class ContributionService : IDisposable
                 }
 
                 Set(ContributionState.Working);
-                return MinInterval;
+                return SubmitInterval;
             case ContributionCallStatus.TooFast:
                 lock (_downloads)
                 {
@@ -407,11 +423,13 @@ public sealed class ContributionService : IDisposable
                     }
                 }
 
-                return result.RetryAfter ?? TimeSpan.FromMinutes(1);
+                // as long as the server asks, but never more often than every 10 s
+                var retry = result.RetryAfter ?? TimeSpan.FromMinutes(1);
+                return retry < TimeSpan.FromSeconds(10) ? TimeSpan.FromSeconds(10) : retry;
             case ContributionCallStatus.Rejected:
                 Array.Clear(packed);
                 AppLog.Warning($"Level {levelId}: the server did not accept the downloaded file ({result.Message}).", "Contribute");
-                return MinInterval;
+                return SubmitInterval;
             default:
                 Array.Clear(packed);
                 return HandleCallProblem(result.Status, result.Message, result.RetryAfter);

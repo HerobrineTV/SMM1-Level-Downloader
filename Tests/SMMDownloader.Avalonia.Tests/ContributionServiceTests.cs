@@ -262,7 +262,7 @@ public sealed class ContributionServiceTests : IDisposable
 
         var wait = await service.StepAsync(CancellationToken.None);
 
-        Assert.Equal(ContributionService.MinInterval, wait);
+        Assert.Equal(ContributionService.SubmitInterval, wait);
         Assert.Equal(["me", "submit:42", "me"], api.Calls);
         Assert.False(fetched);
         Assert.All(packed, b => Assert.Equal(0, b));
