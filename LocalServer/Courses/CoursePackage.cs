@@ -13,8 +13,9 @@ public sealed class CoursePackage
     public const int TnlSize = 51200;
     private static readonly int[] MemberSizes = [TnlSize, CdtSize, CdtSize, TnlSize];
 
-    private CoursePackage(int length, int[] starts, int[] lengths, uint[] crcs, int gameStyle, int theme)
+    private CoursePackage(int length, int[] starts, int[] lengths, uint[] crcs, int gameStyle, int theme, DateTime? createdAt)
     {
+        CreatedAt = createdAt;
         Length = length;
         Starts = starts;
         Lengths = lengths;
@@ -31,6 +32,9 @@ public sealed class CoursePackage
     /// <summary>0 SMB1, 1 SMB3, 2 SMW, 3 NSMBU.</summary>
     public int GameStyle { get; }
     public int Theme { get; }
+
+    /// <summary>When the course was last saved in the editor (course header), if the date is valid.</summary>
+    public DateTime? CreatedAt { get; }
 
     /// <summary>Decodes all four members and fails with <see cref="InvalidDataException"/> on anything unexpected.</summary>
     public static CoursePackage Parse(byte[] file)
@@ -58,7 +62,14 @@ public sealed class CoursePackage
 
         CheckCdt(main!);
         var style = StyleOf(main!.AsSpan(0x6A, 2));
-        return new CoursePackage(file.Length, starts, lengths, crcs, style, main![0x6D]);
+        return new CoursePackage(file.Length, starts, lengths, crcs, style, main![0x6D], ReadDate(main!));
+    }
+
+    private static DateTime? ReadDate(byte[] cdt)
+    {
+        int year = BinaryPrimitives.ReadUInt16BigEndian(cdt.AsSpan(0x10)), month = cdt[0x12], day = cdt[0x13];
+        if (year is < 2015 or > 2100 || month is < 1 or > 12 || day < 1 || day > DateTime.DaysInMonth(year, month)) return null;
+        return new DateTime(year, month, day, Math.Min((int)cdt[0x14], 23), Math.Min((int)cdt[0x15], 59), 0);
     }
 
     /// <summary>The 44 byte meta binary of a course object (big endian).</summary>

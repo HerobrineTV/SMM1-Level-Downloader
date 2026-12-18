@@ -29,7 +29,7 @@ public sealed class LocalSmmServer : IDisposable
             new WaybackCourseFetcher(_http, archiveBudget),
             new CourseStore(options.CacheDirectory),
             new MiiStore(),
-            Log.For("Courses")) { Fetching = options.FetchCourses };
+            Log.For("Courses")) { Fetching = options.FetchCourses, LatestCourseDate = options.LatestCourseDate };
         SmmProtocols.Add(new DataStoreSmmProtocol(Catalog, CourseUrl, () => $"{BaseUrl}/smm/upload", Log.For("DataStore")));
     }
 

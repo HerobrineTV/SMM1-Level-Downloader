@@ -28,8 +28,26 @@ public sealed class CourseCatalog : IDisposable
     public CourseStore Store { get; }
     public MiiStore Miis { get; }
 
-    /// <summary>Courses kept ready per 100 Mario difficulty.</summary>
+    /// <summary>Courses kept ready per 100 Mario difficulty; past that, preloading picks from the whole database.</summary>
     public int PoolTarget { get; init; } = 30;
+
+    /// <summary>Background preloading fetches at most one course per interval (3 per minute).</summary>
+    public TimeSpan PreloadInterval { get; init; } = TimeSpan.FromSeconds(20);
+
+    // When each course was last put in a console list: lists prefer courses the console has not seen yet,
+    // so newly preloaded courses from the database show up on the next refresh.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, DateTime> _shown = new();
+
+    private List<CourseEntry> Rotate(IEnumerable<CourseEntry> entries, int count)
+    {
+        var picked = Shuffle(entries)
+            .OrderBy(e => _shown.TryGetValue(e.Id, out var at) ? at : DateTime.MinValue)
+            .Take(count)
+            .ToList();
+        var now = DateTime.UtcNow;
+        foreach (var e in picked) _shown[e.Id] = now;
+        return picked;
+    }
 
     /// <summary>Background fetching stops at this many cached courses.</summary>
     public int MaxCached { get; init; } = 2000;
@@ -80,21 +98,34 @@ public sealed class CourseCatalog : IDisposable
     /// </summary>
     public List<CourseEntry> RandomByDifficulty(int difficulty, int count, int minimum = 16)
     {
-        var list = Shuffle(Store.All.Where(e => e.Level.Difficulty == difficulty)).Take(count).ToList();
+        var list = Shuffle(Playable.Where(e => e.Level.Difficulty == difficulty)).Take(count).ToList();
         for (var distance = 1; list.Count < Math.Min(minimum, count) && distance <= 3; distance++)
         {
             foreach (var other in new[] { difficulty - distance, difficulty + distance })
             {
                 if (other is < 0 or > 3) continue;
-                list.AddRange(Shuffle(Store.All.Where(e => e.Level.Difficulty == other)).Take(Math.Min(minimum, count) - list.Count));
+                list.AddRange(Shuffle(Playable.Where(e => e.Level.Difficulty == other)).Take(Math.Min(minimum, count) - list.Count));
             }
         }
         return list;
     }
 
-    public List<CourseEntry> RandomMixed(int count) => Shuffle(Store.All).Take(count).ToList();
+    public List<CourseEntry> RandomMixed(int count) => Rotate(Playable, count);
 
     /// <summary>How long a console list request waits for courses that are not cached yet.</summary>
+    /// <summary>Only courses saved before this day go to the console (game without updates); null for all.</summary>
+    public DateTime? LatestCourseDate { get; init; }
+
+    /// <summary>Whether the console's game version can load the course.</summary>
+    public bool IsPlayable(CourseEntry entry) =>
+        LatestCourseDate is not { } latest || entry.Package.CreatedAt is { } created && created < latest;
+
+    // Uploaded after the cut-off means saved after it too: such levels are not downloaded at all.
+    private bool MayBePlayable(ApiLevel level) =>
+        LatestCourseDate is not { } latest || level.UploadTime is not { } uploaded || uploaded < latest;
+
+    private IEnumerable<CourseEntry> Playable => Store.All.Where(IsPlayable);
+
     public TimeSpan FreshWait { get; init; } = TimeSpan.FromSeconds(3);
 
     /// <summary>
@@ -111,17 +142,18 @@ public sealed class CourseCatalog : IDisposable
             try
             {
                 var filter = difficulty is { } d ? LevelFilter.ForDifficulty(d) : new LevelFilter(MinClears: 0);
+                filter = filter with { UploadTo = LatestCourseDate?.AddDays(-1) };
                 var levels = await _api.RandomLevelsAsync(filter with { HasCourseFile = true }, Math.Min(20, count * 2), _stop.Token);
                 if (levels.Count < count)
                     levels.AddRange(await _api.RandomLevelsAsync(filter, Math.Min(20, count * 2), _stop.Token));
 
                 var fetches = levels
-                    .Where(l => Store.Get(l.Id) == null && (difficulty == null || l.Difficulty == difficulty))
+                    .Where(l => Store.Get(l.Id) == null && MayBePlayable(l) && (difficulty == null || l.Difficulty == difficulty))
                     .DistinctBy(l => l.Id)
                     .Take(count)
                     .Select(async l =>
                     {
-                        if (await FetchAsync(l, priority: true, _stop.Token) is { } entry) fresh.Enqueue(entry);
+                        if (await FetchAsync(l, priority: true, _stop.Token) is { } entry && IsPlayable(entry)) fresh.Enqueue(entry);
                     });
                 await Task.WhenAll(fetches);
             }
@@ -149,7 +181,7 @@ public sealed class CourseCatalog : IDisposable
         {
             List<long> pushed;
             lock (_highlightGate) pushed = _highlights;
-            return pushed.Count(id => Store.Get(id) != null);
+            return pushed.Count(id => Store.Get(id) is { } e && IsPlayable(e));
         }
     }
 
@@ -157,16 +189,16 @@ public sealed class CourseCatalog : IDisposable
     {
         List<long> pushed;
         lock (_highlightGate) pushed = _highlights;
-        var list = pushed.Select(Store.Get).OfType<CourseEntry>().ToList();
-        if (list.Count < count) list.AddRange(RandomMixed(count * 2).Where(e => !pushed.Contains(e.Id)).Take(count - list.Count));
+        var list = pushed.Select(Store.Get).OfType<CourseEntry>().Where(IsPlayable).ToList();
+        if (list.Count < count) list.AddRange(Rotate(Playable.Where(e => !pushed.Contains(e.Id)), count - list.Count));
         return list.Take(count).ToList();
     }
 
     public List<CourseEntry> NewArrivals(int count) =>
-        Store.All.OrderByDescending(e => e.Level.UploadTime ?? DateTime.MinValue).Take(count).ToList();
+        Playable.OrderByDescending(e => e.Level.UploadTime ?? DateTime.MinValue).Take(count).ToList();
 
     public List<CourseEntry> StarRanking(int count) =>
-        Store.All.OrderByDescending(e => e.Level.Stars).Take(count).ToList();
+        Playable.OrderByDescending(e => e.Level.Stars).Take(count).ToList();
 
     /// <summary>Fetches a course file once even if several requests ask for it; a console request does not wait for background work.</summary>
     private Task<CourseEntry?> FetchAsync(ApiLevel level, bool priority, CancellationToken token)
@@ -226,44 +258,48 @@ public sealed class CourseCatalog : IDisposable
         }
     }
 
+    /// <summary>
+    /// Preloads courses at a steady 3 per minute: first the smallest 100 Mario pool until each has
+    /// <see cref="PoolTarget"/> courses, then random courses from the whole database for the course lists.
+    /// </summary>
     private async Task FillLoop(CancellationToken token)
     {
+        var queue = new Queue<ApiLevel>();
+        int? queueDifficulty = -1;
         while (!token.IsCancellationRequested)
         {
             try
             {
-                var counts = Enumerable.Range(0, 4).Select(d => Store.All.Count(e => e.Level.Difficulty == d)).ToArray();
-                var difficulty = Array.IndexOf(counts, counts.Min());
                 if (Store.Count >= MaxCached)
                 {
                     await Task.Delay(TimeSpan.FromMinutes(10), token);
                     continue;
                 }
-                if (counts[difficulty] >= PoolTarget)
+                var counts = Enumerable.Range(0, 4).Select(d => Playable.Count(e => e.Level.Difficulty == d)).ToArray();
+                int? difficulty = counts.Min() < PoolTarget ? Array.IndexOf(counts, counts.Min()) : null;
+                if (difficulty != queueDifficulty) queue.Clear();
+                queueDifficulty = difficulty;
+
+                if (queue.Count == 0)
                 {
-                    // Pools are full: keep adding slowly so the lists change over time.
-                    await Task.Delay(TimeSpan.FromMinutes(5), token);
+                    var filter = (difficulty is { } d ? LevelFilter.ForDifficulty(d) : new LevelFilter(MinClears: 0))
+                        with { UploadTo = LatestCourseDate?.AddDays(-1) };
+                    foreach (var level in await _api.RandomLevelsAsync(filter, 10, token))
+                    {
+                        if (Store.Get(level.Id) == null && MayBePlayable(level) && (difficulty == null || level.Difficulty == difficulty))
+                            queue.Enqueue(level);
+                    }
+                    if (queue.Count == 0)
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(5), token);
+                        continue;
+                    }
                 }
 
-                // Levels whose course file the API already stores come first: they need no archive download.
-                var filter = LevelFilter.ForDifficulty(difficulty) with { HasCourseFile = true };
-                var levels = await _api.RandomLevelsAsync(filter, 10, token);
-                if (levels.Count == 0)
-                {
-                    levels = await _api.RandomLevelsAsync(filter with { HasCourseFile = false }, 10, token);
-                }
-
-                var added = 0;
-                foreach (var level in levels)
-                {
-                    if (Store.Get(level.Id) != null || level.Difficulty != difficulty) continue;
-                    if (await FetchAsync(level, priority: false, token) != null) added++;
-                    if (Store.Count >= MaxCached) break;
-                }
-                if (added == 0)
-                {
-                    await Task.Delay(TimeSpan.FromSeconds(5), token);
-                }
+                var started = DateTime.UtcNow;
+                await FetchAsync(queue.Dequeue(), priority: false, token);
+                var rest = PreloadInterval - (DateTime.UtcNow - started);
+                if (rest > TimeSpan.Zero) await Task.Delay(rest, token);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {

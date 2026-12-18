@@ -35,5 +35,14 @@ public sealed record LocalServerOptions
     /// <summary>Set to false to run without network access to the API and the archive (cache only).</summary>
     public bool FetchCourses { get; init; } = true;
 
+    /// <summary>
+    /// For a game without updates: only courses saved before this day are handed to the console. Courses from
+    /// later game versions can use parts an old version does not know, and the game crashes on them.
+    /// </summary>
+    public DateTime? LatestCourseDate { get; init; }
+
+    /// <summary>Release of game update 1.10 (2015-09-23); an unpatched game plays courses saved before it.</summary>
+    public static readonly DateTime NoUpdateCourseDate = new(2015, 9, 23);
+
     public string Host => PublicHost ?? BindAddress.ToString();
 }

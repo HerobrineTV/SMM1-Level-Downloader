@@ -80,6 +80,7 @@ internal sealed class RmcServer : IDisposable
         }
         else
         {
+            Log.Debug($"{protocol.Name}.{methodId} call {callId}");
             try
             {
                 await protocol.HandleAsync(new RmcContext(connection, _settings), methodId, input, output);

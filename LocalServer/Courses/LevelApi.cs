@@ -5,7 +5,7 @@ using System.Text;
 namespace SMMDownloader.LocalServer.Courses;
 
 /// <summary>Filters the server uses for random levels (percent values, as the API expects them).</summary>
-public sealed record LevelFilter(double? MinClearRate = null, double? MaxClearRate = null, int? MinClears = null, int? MinStars = null, bool HasCourseFile = false)
+public sealed record LevelFilter(double? MinClearRate = null, double? MaxClearRate = null, int? MinClears = null, int? MinStars = null, bool HasCourseFile = false, DateTime? UploadTo = null)
 {
     /// <summary>Levels of one 100 Mario difficulty, by fail rate as the game defines it, cleared at least once.</summary>
     public static LevelFilter ForDifficulty(int difficulty) => difficulty switch
@@ -24,6 +24,7 @@ public sealed record LevelFilter(double? MinClearRate = null, double? MaxClearRa
         if (MinClears is { } c) parts.Add("minclears=" + c.ToString(CultureInfo.InvariantCulture));
         if (MinStars is { } d) parts.Add("minstars=" + d.ToString(CultureInfo.InvariantCulture));
         if (HasCourseFile) parts.Add("hascoursefile=1");
+        if (UploadTo is { } to) parts.Add("uploadto=" + to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         return string.Join('&', parts);
     }
 }

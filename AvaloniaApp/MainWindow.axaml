@@ -980,6 +980,7 @@
                   <TextBlock x:Name="LocalServerIntro" Classes="dsCaption" TextWrapping="Wrap" />
                   <TextBlock x:Name="LocalServerStatusText" FontWeight="SemiBold" TextWrapping="Wrap" />
                   <CheckBox x:Name="LocalServerAutoStartCheckBox" Content="Start with the app" IsCheckedChanged="LocalServerAutoStartCheckBox_OnChanged" />
+                  <CheckBox x:Name="LocalServerNoUpdateCheckBox" Content="My game has no update" IsCheckedChanged="LocalServerNoUpdateCheckBox_OnChanged" />
                 </StackPanel>
                 <Button x:Name="LocalServerStartButton" Grid.Column="1" Classes="dsPrimary" Content="Start server"
                         VerticalAlignment="Center" Click="LocalServerStartButton_OnClick" />

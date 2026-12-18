@@ -44,6 +44,10 @@ public sealed class AppSettings
     [JsonPropertyName("localServerAutoStart")]
     public bool LocalServerAutoStart { get; set; }
 
+    /// <summary>The game has no updates: the local server only hands out courses it can load.</summary>
+    [JsonPropertyName("localServerNoUpdate")]
+    public bool LocalServerNoUpdate { get; set; }
+
     [JsonPropertyName("hideViewerInfo")]
     public bool HideViewerInfo { get; set; }
 

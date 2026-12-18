@@ -26,11 +26,14 @@ for (var i = 0; i < args.Length; i++)
         case "--setup-cemu" when i + 1 < args.Length:
             setupCemu = args[++i];
             break;
+        case "--no-update":
+            options = options with { LatestCourseDate = LocalServerOptions.NoUpdateCourseDate };
+            break;
         case "--verbose":
             verbose = true;
             break;
         default:
-            Console.Error.WriteLine("usage: smm-local-server [--bind <ip>] [--host <ip>] [--http-port <port>] [--cache <dir>] [--offline] [--verbose] [--setup-cemu <cemu folder>]");
+            Console.Error.WriteLine("usage: smm-local-server [--bind <ip>] [--host <ip>] [--http-port <port>] [--cache <dir>] [--offline] [--verbose] [--setup-cemu <cemu folder>] [--no-update]");
             return 1;
     }
 }

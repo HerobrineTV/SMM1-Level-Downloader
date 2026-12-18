@@ -30,6 +30,7 @@ public sealed partial class MainWindow
         _isLoadingLocalServerUi = true;
         LocalServerLogListBox.ItemsSource = _localServerLog;
         LocalServerAutoStartCheckBox.IsChecked = _settings.LocalServerAutoStart;
+        LocalServerNoUpdateCheckBox.IsChecked = _settings.LocalServerNoUpdate;
         _isLoadingLocalServerUi = false;
         ApplyLocalServerTexts();
         RefreshCemuSetupStatus();
@@ -42,6 +43,7 @@ public sealed partial class MainWindow
     private LocalServerOptions LocalServerOptions => new()
     {
         CacheDirectory = Path.Combine(_paths.DataDirectory, "LocalServer", "Courses"),
+        LatestCourseDate = _settings.LocalServerNoUpdate ? SMMDownloader.LocalServer.LocalServerOptions.NoUpdateCourseDate : null,
         ApiBaseUrl = _settings.UseApiLink && !string.IsNullOrWhiteSpace(_settings.ApiLink) ? _settings.ApiLink : LocalServer.Courses.LevelApi.DefaultBaseUrl
     };
 
@@ -169,6 +171,8 @@ public sealed partial class MainWindow
         LocalServerTitle.Text = LS("LocalServerTitle");
         LocalServerIntro.Text = LS("LocalServerIntro") + " " + LS("LocalServerCredits");
         LocalServerAutoStartCheckBox.Content = LS("LocalServerAutoStart");
+        LocalServerNoUpdateCheckBox.Content = LS("LocalServerNoUpdate");
+        global::Avalonia.Controls.ToolTip.SetTip(LocalServerNoUpdateCheckBox, LS("LocalServerNoUpdateHint"));
         LocalServerCemuTitle.Text = "Cemu";
         LocalServerCemuHintText.Text = LS("LocalServerCemuHint");
         LocalServerCemuSetupButton.Content = LS("LocalServerCemuSetup");
@@ -191,6 +195,19 @@ public sealed partial class MainWindow
         if (_isLoadingLocalServerUi) return;
         _settings.LocalServerAutoStart = LocalServerAutoStartCheckBox.IsChecked == true;
         _store.SaveSettings(_settings);
+    }
+
+    private void LocalServerNoUpdateCheckBox_OnChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_isLoadingLocalServerUi) return;
+        _settings.LocalServerNoUpdate = LocalServerNoUpdateCheckBox.IsChecked == true;
+        _store.SaveSettings(_settings);
+        if (LocalServerRunning)
+        {
+            // The course filter is fixed when the server starts.
+            StopLocalServer();
+            StartLocalServer();
+        }
     }
 
     private void LocalServerCemuSetupButton_OnClick(object? sender, RoutedEventArgs e)
@@ -240,6 +257,8 @@ public sealed partial class MainWindow
         ["LocalServerTitle"] = "Local Super Mario Maker server",
         ["LocalServerIntro"] = "Play Super Mario Maker online in Cemu with courses from the level database: 100 Mario Challenge, Course World and course ID search. Runs on this computer only.",
         ["LocalServerAutoStart"] = "Start with the app",
+        ["LocalServerNoUpdate"] = "My game has no update",
+        ["LocalServerNoUpdateHint"] = "Only courses saved before update 1.10 (23 September 2015) are shown. Newer courses can use parts an unpatched game does not know, and it crashes on them.",
         ["LocalServerStart"] = "Start server",
         ["LocalServerStop"] = "Stop server",
         ["LocalServerRunning"] = "Running on {0} (account service port {1}).",
@@ -276,6 +295,8 @@ public sealed partial class MainWindow
         ["LocalServerTitle"] = "Lokaler Super-Mario-Maker-Server",
         ["LocalServerIntro"] = "Super Mario Maker in Cemu online spielen, mit Kursen aus der Level-Datenbank: 100-Mario-Herausforderung, Kurswelt und Kurs-ID-Suche. Läuft nur auf diesem Computer.",
         ["LocalServerAutoStart"] = "Mit der App starten",
+        ["LocalServerNoUpdate"] = "Mein Spiel hat kein Update",
+        ["LocalServerNoUpdateHint"] = "Es werden nur Kurse gezeigt, die vor Update 1.10 (23. September 2015) gespeichert wurden. Neuere Kurse können Teile nutzen, die ein Spiel ohne Update nicht kennt, und es stürzt dann ab.",
         ["LocalServerStart"] = "Server starten",
         ["LocalServerStop"] = "Server stoppen",
         ["LocalServerRunning"] = "Läuft auf {0} (Kontodienst-Port {1}).",
