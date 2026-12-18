@@ -171,13 +171,25 @@ public sealed class CourseCatalog : IDisposable
                     await Task.Delay(TimeSpan.FromMinutes(5), token);
                 }
 
-                var level = await _api.RandomLevelAsync(LevelFilter.ForDifficulty(difficulty), token);
-                if (level == null || Store.Get(level.Id) != null)
+                // Levels whose course file the API already stores come first: they need no archive download.
+                var filter = LevelFilter.ForDifficulty(difficulty) with { HasCourseFile = true };
+                var levels = await _api.RandomLevelsAsync(filter, 10, token);
+                if (levels.Count == 0)
+                {
+                    levels = await _api.RandomLevelsAsync(filter with { HasCourseFile = false }, 10, token);
+                }
+
+                var added = 0;
+                foreach (var level in levels)
+                {
+                    if (Store.Get(level.Id) != null || level.Difficulty != difficulty) continue;
+                    if (await FetchAsync(level, priority: false, token) != null) added++;
+                    if (Store.Count >= MaxCached) break;
+                }
+                if (added == 0)
                 {
                     await Task.Delay(TimeSpan.FromSeconds(5), token);
-                    continue;
                 }
-                await FetchAsync(level, priority: false, token);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {

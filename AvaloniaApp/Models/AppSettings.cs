@@ -168,6 +168,24 @@ public sealed class SearchFilters
     public int? MaxAttempts { get; set; }
     public int? MinClears { get; set; }
     public int? MaxClears { get; set; }
+    public int? MinObjects { get; set; }
+    public int? MaxObjects { get; set; }
+    public int? MinTimeLimit { get; set; }
+    public int? MaxTimeLimit { get; set; }
+
+    /// <summary>Upload date range, inclusive, as yyyy-MM-dd.</summary>
+    public string? UploadFrom { get; set; }
+    public string? UploadTo { get; set; }
+
+    /// <summary>API codes M1, M3, MW, WU; empty means all.</summary>
+    public List<string> GameStyles { get; set; } = [];
+
+    /// <summary>Theme numbers 0-5 (ground ... ghost house); empty means all.</summary>
+    public List<int> Themes { get; set; } = [];
+
+    /// <summary>Only levels whose course file the database already stores.</summary>
+    public bool OnlyWithCourseFile { get; set; }
+
     public string OrderBy { get; set; } = "entry";
     public string OrderDirection { get; set; } = "desc";
 
@@ -175,10 +193,23 @@ public sealed class SearchFilters
 
     /// <summary>How many of the min/max range filters are set.</summary>
     public int ActiveRangeFilterCount =>
-        new object?[] { MinStars, MaxStars, MinClearRate, MaxClearRate, MinAttempts, MaxAttempts, MinClears, MaxClears }
-            .Count(value => value != null);
+        new object?[]
+            {
+                MinStars, MaxStars, MinClearRate, MaxClearRate, MinAttempts, MaxAttempts, MinClears, MaxClears,
+                MinObjects, MaxObjects, MinTimeLimit, MaxTimeLimit,
+                string.IsNullOrEmpty(UploadFrom) ? null : UploadFrom,
+                string.IsNullOrEmpty(UploadTo) ? null : UploadTo
+            }
+            .Count(value => value != null) +
+        (GameStyles.Count > 0 ? 1 : 0) + (Themes.Count > 0 ? 1 : 0) + (OnlyWithCourseFile ? 1 : 0);
 
-    public SearchFilters Clone() => (SearchFilters)MemberwiseClone();
+    public SearchFilters Clone()
+    {
+        var copy = (SearchFilters)MemberwiseClone();
+        copy.GameStyles = [.. GameStyles];
+        copy.Themes = [.. Themes];
+        return copy;
+    }
 
     public string ToQueryString()
     {
@@ -200,6 +231,15 @@ public sealed class SearchFilters
         Add("maxattempts", MaxAttempts);
         Add("minclears", MinClears);
         Add("maxclears", MaxClears);
+        Add("minobjects", MinObjects);
+        Add("maxobjects", MaxObjects);
+        Add("mintimelimit", MinTimeLimit);
+        Add("maxtimelimit", MaxTimeLimit);
+        if (!string.IsNullOrEmpty(UploadFrom)) parts.Add("uploadfrom=" + UploadFrom);
+        if (!string.IsNullOrEmpty(UploadTo)) parts.Add("uploadto=" + UploadTo);
+        if (GameStyles.Count > 0) parts.Add("gamestyle=" + string.Join(",", GameStyles));
+        if (Themes.Count > 0) parts.Add("theme=" + string.Join(",", Themes.Select(t => t.ToString(culture))));
+        if (OnlyWithCourseFile) parts.Add("hascoursefile=1");
 
         if (!string.IsNullOrWhiteSpace(OrderBy) && OrderBy != "entry")
         {

@@ -5,7 +5,7 @@ using System.Text;
 namespace SMMDownloader.LocalServer.Courses;
 
 /// <summary>Filters the server uses for random levels (percent values, as the API expects them).</summary>
-public sealed record LevelFilter(double? MinClearRate = null, double? MaxClearRate = null, int? MinClears = null, int? MinStars = null)
+public sealed record LevelFilter(double? MinClearRate = null, double? MaxClearRate = null, int? MinClears = null, int? MinStars = null, bool HasCourseFile = false)
 {
     /// <summary>Levels of one 100 Mario difficulty, by fail rate as the game defines it, cleared at least once.</summary>
     public static LevelFilter ForDifficulty(int difficulty) => difficulty switch
@@ -23,6 +23,7 @@ public sealed record LevelFilter(double? MinClearRate = null, double? MaxClearRa
         if (MaxClearRate is { } b) parts.Add("maxclearrate=" + b.ToString(CultureInfo.InvariantCulture));
         if (MinClears is { } c) parts.Add("minclears=" + c.ToString(CultureInfo.InvariantCulture));
         if (MinStars is { } d) parts.Add("minstars=" + d.ToString(CultureInfo.InvariantCulture));
+        if (HasCourseFile) parts.Add("hascoursefile=1");
         return string.Join('&', parts);
     }
 }
@@ -39,6 +40,7 @@ public sealed class LevelApi
     private readonly string _baseUrl;
     private readonly RateBudget _budget;
     private long _totalLevels;
+    private bool _noRandomLevelsEndpoint;
     private DateTime _totalLevelsAt;
 
     public LevelApi(HttpClient http, string? baseUrl = null, RateBudget? budget = null)
@@ -60,6 +62,32 @@ public sealed class LevelApi
         var query = filter.ToQuery();
         if (query.Length == 0) query = "minclears=0";
         return await FirstAsync($"{_baseUrl}/searchRandomLevels/{start}?{query}", priority: false, token);
+    }
+
+    /// <summary>
+    /// Up to <paramref name="count"/> random levels matching the filter in one request (/randomLevels).
+    /// Falls back to one level per call while the API does not offer that endpoint yet.
+    /// </summary>
+    public async Task<List<ApiLevel>> RandomLevelsAsync(LevelFilter filter, int count, CancellationToken token)
+    {
+        if (!_noRandomLevelsEndpoint)
+        {
+            var query = filter.ToQuery();
+            var url = $"{_baseUrl}/randomLevels?count={Math.Clamp(count, 1, 20)}" + (query.Length > 0 ? "&" + query : "");
+            var (status, text) = await GetAsync(url, priority: false, token);
+            if (status == HttpStatusCode.NotFound && (text == null || !text.TrimStart().StartsWith('[')))
+            {
+                _noRandomLevelsEndpoint = true;
+            }
+            else
+            {
+                return text == null ? [] : ApiLevel.ListFromJson(text);
+            }
+        }
+
+        // Older API: the course file filter is not known there.
+        var level = await RandomLevelAsync(filter with { HasCourseFile = false }, token);
+        return level == null ? [] : [level];
     }
 
     /// <summary>Levels by name, creator or id (the app's search), for the "show in game" list.</summary>
@@ -98,14 +126,20 @@ public sealed class LevelApi
 
     private async Task<string?> GetStringAsync(string url, bool priority, CancellationToken token)
     {
+        var (status, text) = await GetAsync(url, priority, token);
+        return status == HttpStatusCode.OK ? text : null;
+    }
+
+    private async Task<(HttpStatusCode Status, string? Text)> GetAsync(string url, bool priority, CancellationToken token)
+    {
         await _budget.WaitAsync(priority, token);
         using var response = await _http.GetAsync(url, token);
         if (response.StatusCode == HttpStatusCode.TooManyRequests)
         {
             _budget.CoolDown(TimeSpan.FromMinutes(1));
-            return null;
+            return (response.StatusCode, null);
         }
-        if (!response.IsSuccessStatusCode) return null;
-        return await response.Content.ReadAsStringAsync(token);
+        if (!response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.NotFound) return (response.StatusCode, null);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync(token));
     }
 }

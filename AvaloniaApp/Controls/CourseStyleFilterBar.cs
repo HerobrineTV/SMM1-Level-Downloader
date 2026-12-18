@@ -81,6 +81,16 @@ public class CourseStyleFilterBar : WrapPanel
                (_themes.Count == 0 || _themes.Contains(info.Theme));
     }
 
+    /// <summary>Selects the given styles and themes without raising <see cref="FilterChanged"/>.</summary>
+    public void SetSelection(IEnumerable<GameStyle> gameStyles, IEnumerable<CourseTheme> themes)
+    {
+        _gameStyles.Clear();
+        _gameStyles.UnionWith(gameStyles.Where(style => style != GameStyle.Unknown));
+        _themes.Clear();
+        _themes.UnionWith(themes.Where(theme => theme != CourseTheme.Unknown));
+        RefreshChips();
+    }
+
     public void Clear()
     {
         if (!IsActive)

@@ -154,6 +154,24 @@
                       <TextBox x:Name="FilterMinClearsTextBox" Width="140" Watermark="Min Clears" />
                       <TextBox x:Name="FilterMaxClearsTextBox" Width="140" Watermark="Max Clears" />
                     </WrapPanel>
+                    <WrapPanel ItemSpacing="8" LineSpacing="6">
+                      <CalendarDatePicker x:Name="FilterUploadFromPicker" Width="140" Watermark="Uploaded from" SelectedDateFormat="Short" />
+                      <CalendarDatePicker x:Name="FilterUploadToPicker" Width="140" Watermark="Uploaded until" SelectedDateFormat="Short" />
+                      <TextBox x:Name="FilterMinObjectsTextBox" Width="140" Watermark="Min Objects" />
+                      <TextBox x:Name="FilterMaxObjectsTextBox" Width="140" Watermark="Max Objects" />
+                      <TextBox x:Name="FilterMinTimeLimitTextBox" Width="140" Watermark="Min Time Limit" />
+                      <TextBox x:Name="FilterMaxTimeLimitTextBox" Width="140" Watermark="Max Time Limit" />
+                    </WrapPanel>
+                  </StackPanel>
+                  <StackPanel Spacing="4">
+                    <TextBlock x:Name="FilterStyleLabel" Text="Game style and theme" Classes="dsCaption" FontWeight="SemiBold" />
+                    <controls:CourseStyleFilterBar x:Name="SearchStyleFilterBar" Margin="0,0,0,-6" />
+                    <CheckBox x:Name="FilterOnlyWithCourseFileCheckBox" Content="Only courses with a stored course file" />
+                    <TextBlock x:Name="FilterDetailsHintText"
+                               Classes="muted"
+                               FontSize="11"
+                               TextWrapping="Wrap"
+                               Text="Game style, theme, objects, time limit and stored course files are only known for levels the crawler has already read." />
                   </StackPanel>
                   <StackPanel Spacing="4">
                     <TextBlock x:Name="SortByLabel" Text="Sort by" Classes="dsCaption" FontWeight="SemiBold" />

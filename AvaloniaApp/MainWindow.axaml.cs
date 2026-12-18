@@ -2680,6 +2680,16 @@ public sealed partial class MainWindow : Window
         FilterMaxAttemptsTextBox.Text = filters.MaxAttempts?.ToString(CultureInfo.InvariantCulture) ?? "";
         FilterMinClearsTextBox.Text = filters.MinClears?.ToString(CultureInfo.InvariantCulture) ?? "";
         FilterMaxClearsTextBox.Text = filters.MaxClears?.ToString(CultureInfo.InvariantCulture) ?? "";
+        FilterMinObjectsTextBox.Text = filters.MinObjects?.ToString(CultureInfo.InvariantCulture) ?? "";
+        FilterMaxObjectsTextBox.Text = filters.MaxObjects?.ToString(CultureInfo.InvariantCulture) ?? "";
+        FilterMinTimeLimitTextBox.Text = filters.MinTimeLimit?.ToString(CultureInfo.InvariantCulture) ?? "";
+        FilterMaxTimeLimitTextBox.Text = filters.MaxTimeLimit?.ToString(CultureInfo.InvariantCulture) ?? "";
+        FilterUploadFromPicker.SelectedDate = ParseFilterDate(filters.UploadFrom);
+        FilterUploadToPicker.SelectedDate = ParseFilterDate(filters.UploadTo);
+        SearchStyleFilterBar.SetSelection(
+            filters.GameStyles.Select(CourseStyleInfo.ParseGameStyle),
+            filters.Themes.Select(CourseStyleInfo.ParseTheme));
+        FilterOnlyWithCourseFileCheckBox.IsChecked = filters.OnlyWithCourseFile;
         SelectComboBoxItemByTag(SearchOrderByComboBox, filters.OrderBy);
         SelectComboBoxItemByTag(SearchOrderDirectionComboBox, filters.OrderDirection);
         UpdateSearchFilterButton();
@@ -2703,6 +2713,7 @@ public sealed partial class MainWindow : Window
         SearchInLabel.Text = T("SearchIn");
         FilterAndSortLabel.Text = T("Filter");
         SortByLabel.Text = T("SortBy");
+        FilterStyleLabel.Text = T("FilterStyle");
     }
     private SearchFilters ReadSearchFiltersFromUi()
     {
@@ -2716,10 +2727,34 @@ public sealed partial class MainWindow : Window
             MaxAttempts = ParseFilterInteger(FilterMaxAttemptsTextBox.Text),
             MinClears = ParseFilterInteger(FilterMinClearsTextBox.Text),
             MaxClears = ParseFilterInteger(FilterMaxClearsTextBox.Text),
+            MinObjects = ParseFilterInteger(FilterMinObjectsTextBox.Text),
+            MaxObjects = ParseFilterInteger(FilterMaxObjectsTextBox.Text),
+            MinTimeLimit = ParseFilterInteger(FilterMinTimeLimitTextBox.Text),
+            MaxTimeLimit = ParseFilterInteger(FilterMaxTimeLimitTextBox.Text),
+            UploadFrom = FormatFilterDate(FilterUploadFromPicker.SelectedDate),
+            UploadTo = FormatFilterDate(FilterUploadToPicker.SelectedDate),
+            GameStyles = SearchStyleFilterBar.SelectedGameStyles.Select(GameStyleApiCode).OfType<string>().Order().ToList(),
+            Themes = SearchStyleFilterBar.SelectedThemes.Select(theme => (int)theme - 1).Where(theme => theme >= 0).Order().ToList(),
+            OnlyWithCourseFile = FilterOnlyWithCourseFileCheckBox.IsChecked == true,
             OrderBy = (SearchOrderByComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "entry",
             OrderDirection = (SearchOrderDirectionComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "desc"
         };
     }
+
+    private static string? GameStyleApiCode(GameStyle style) => style switch
+    {
+        GameStyle.Smb1 => "M1",
+        GameStyle.Smb3 => "M3",
+        GameStyle.Smw => "MW",
+        GameStyle.Nsmbu => "WU",
+        _ => null
+    };
+
+    private static DateTime? ParseFilterDate(string? text) =>
+        DateTime.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
+
+    private static string? FormatFilterDate(DateTime? date) =>
+        date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     // Whole-number filters (stars, attempts, clears); "1,000" and "1.000" are not accepted as thousands.
     private static int? ParseFilterInteger(string? text)
@@ -2778,6 +2813,15 @@ public sealed partial class MainWindow : Window
         FilterMaxAttemptsTextBox.Watermark = T("FilterMaxAttempts");
         FilterMinClearsTextBox.Watermark = T("FilterMinClears");
         FilterMaxClearsTextBox.Watermark = T("FilterMaxClears");
+        FilterMinObjectsTextBox.Watermark = T("FilterMinObjects");
+        FilterMaxObjectsTextBox.Watermark = T("FilterMaxObjects");
+        FilterMinTimeLimitTextBox.Watermark = T("FilterMinTimeLimit");
+        FilterMaxTimeLimitTextBox.Watermark = T("FilterMaxTimeLimit");
+        FilterUploadFromPicker.Watermark = T("FilterUploadFrom");
+        FilterUploadToPicker.Watermark = T("FilterUploadTo");
+        FilterOnlyWithCourseFileCheckBox.Content = T("FilterOnlyWithCourseFile");
+        FilterDetailsHintText.Text = T("FilterDetailsHint");
+        SearchStyleFilterBar.ClearToolTip = T("FilterStyleClear");
         OrderByNewestItem.Content = T("OrderByNewest");
         OrderByUploadDateItem.Content = T("OrderByUploadDate");
         OrderByClearRateItem.Content = T("OrderByClearRate");
@@ -4949,6 +4993,16 @@ public sealed partial class MainWindow : Window
         ["FilterMaxAttempts"] = "Max Attempts",
         ["FilterMinClears"] = "Min Clears",
         ["FilterMaxClears"] = "Max Clears",
+        ["FilterMinObjects"] = "Min Objects",
+        ["FilterMaxObjects"] = "Max Objects",
+        ["FilterMinTimeLimit"] = "Min Time Limit",
+        ["FilterMaxTimeLimit"] = "Max Time Limit",
+        ["FilterUploadFrom"] = "Uploaded from",
+        ["FilterUploadTo"] = "Uploaded until",
+        ["FilterStyle"] = "Game style and theme",
+        ["FilterStyleClear"] = "Clear game style and theme",
+        ["FilterOnlyWithCourseFile"] = "Only courses with a stored course file",
+        ["FilterDetailsHint"] = "Game style, theme, objects, time limit and stored course files are only known for levels the crawler has already read.",
         ["SortBy"] = "Sort by",
         ["OrderByFailures"] = "Failures",
         ["OrderByFirstClear"] = "First clear time",
@@ -5266,6 +5320,16 @@ public sealed partial class MainWindow : Window
         ["FilterMaxAttempts"] = "Max. Versuche",
         ["FilterMinClears"] = "Min. Clears",
         ["FilterMaxClears"] = "Max. Clears",
+        ["FilterMinObjects"] = "Min. Objekte",
+        ["FilterMaxObjects"] = "Max. Objekte",
+        ["FilterMinTimeLimit"] = "Min. Zeitlimit",
+        ["FilterMaxTimeLimit"] = "Max. Zeitlimit",
+        ["FilterUploadFrom"] = "Hochgeladen ab",
+        ["FilterUploadTo"] = "Hochgeladen bis",
+        ["FilterStyle"] = "Spielstil und Thema",
+        ["FilterStyleClear"] = "Spielstil und Thema zurücksetzen",
+        ["FilterOnlyWithCourseFile"] = "Nur Kurse mit gespeicherter Kursdatei",
+        ["FilterDetailsHint"] = "Spielstil, Thema, Objekte, Zeitlimit und gespeicherte Kursdateien kennt die Datenbank nur für Level, die der Crawler schon gelesen hat.",
         ["SortBy"] = "Sortieren nach",
         ["OrderByFailures"] = "Fehlversuche",
         ["OrderByFirstClear"] = "Erstclear-Zeit",
