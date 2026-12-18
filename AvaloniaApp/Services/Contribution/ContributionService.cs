@@ -447,8 +447,14 @@ public sealed class ContributionService : IDisposable
                 LogAnswer(lease.LevelId, $"archived course uploaded ({raw.Length / 1024} KB{(lease.Purpose == "verify" ? ", check" : "")})", upload.Status, upload.Value, upload.Message);
                 // The file was only held in memory for the upload; drop it right away.
                 Array.Clear(raw);
-                _backoff = FirstBackoff;
-                if (_settings.BackoffMinutes != 0 || _settings.PausedUntil is { } p && p <= _clock())
+                // a level that was already running when another worker hit a slow-down must not lift that pause
+                var pauseRunning = _settings.PausedUntil is { } p && p > _clock();
+                if (!pauseRunning)
+                {
+                    _backoff = FirstBackoff;
+                }
+
+                if (!pauseRunning && (_settings.BackoffMinutes != 0 || _settings.PausedUntil != null))
                 {
                     _settings.BackoffMinutes = 0;
                     _settings.PausedUntil = null;

@@ -162,6 +162,33 @@ public sealed class ContributionServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ALevelFinishingDuringAnotherWorkersPauseKeepsThePause()
+    {
+        ContributeSettings? shared = null;
+        var (service, api, settings, _) = Create((target, traffic, ct) =>
+        {
+            // another worker hits a slow-down while this level is still being fetched
+            shared!.PausedUntil = _now + TimeSpan.FromMinutes(15);
+            shared.BackoffMinutes = 15;
+            return Fetch(FetchOutcome.Captured)(target, traffic, ct);
+        });
+        shared = settings;
+        api.Leases.Enqueue(OneLease());
+
+        await service.StepAsync(CancellationToken.None);
+
+        Assert.Contains("upload", api.Calls);
+        Assert.Equal(_now + TimeSpan.FromMinutes(15), settings.PausedUntil);
+        Assert.Equal(15, settings.BackoffMinutes);
+
+        api.Leases.Enqueue(OneLease());
+        var calls = api.Calls.Count;
+        var wait = await service.StepAsync(CancellationToken.None);
+        Assert.Equal(calls, api.Calls.Count); // no new lease while paused
+        Assert.True(wait >= TimeSpan.FromMinutes(14));
+    }
+
+    [Fact]
     public async Task NothingHappensWhileADownloadRuns()
     {
         var (service, api, _, _) = Create(Fetch(FetchOutcome.Captured), downloads: true);
