@@ -42,6 +42,12 @@ public sealed record LocalServerOptions
     public DateTime? LatestCourseDate { get; init; }
 
     /// <summary>Release of game update 1.10 (2015-09-23); an unpatched game plays courses saved before it.</summary>
+    /// <summary>
+    /// The player's own Nintendo Network ID: "your uploaded courses" in the game shows the courses this NNID
+    /// uploaded to Nintendo's servers back then (the local account has a different player id).
+    /// </summary>
+    public string? OwnNnid { get; init; }
+
     public static readonly DateTime NoUpdateCourseDate = new(2015, 9, 23);
 
     public string Host => PublicHost ?? BindAddress.ToString();

@@ -194,6 +194,60 @@ public sealed class CourseCatalog : IDisposable
         return list.Take(count).ToList();
     }
 
+    /// <summary>The player's own NNID, for "your uploaded courses" (see <see cref="LocalServerOptions.OwnNnid"/>).</summary>
+    public string? OwnNnid { get; init; }
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, List<ApiLevel> Levels)> _makerLevels = new();
+
+    /// <summary>
+    /// Courses uploaded by one maker, by player id or NNID. Cached ones come at once; the others are
+    /// downloaded, and those that are not done within <see cref="FreshWait"/> show up the next time.
+    /// </summary>
+    public async Task<List<CourseEntry>> ByMakerAsync(ulong pid, string? nnid, int count, CancellationToken token)
+    {
+        bool Mine(ApiLevel l) => nnid != null
+            ? string.Equals(l.Creator, nnid, StringComparison.OrdinalIgnoreCase)
+            : (ulong)l.CreatorPid == pid;
+        var cached = Store.All.Where(e => Mine(e.Level) && IsPlayable(e)).ToList();
+        if (!Fetching) return cached.Take(count).ToList();
+
+        var key = nnid != null ? "n:" + nnid.ToLowerInvariant() : "p:" + pid;
+        List<ApiLevel> levels;
+        if (_makerLevels.TryGetValue(key, out var known) && DateTime.UtcNow - known.At < TimeSpan.FromMinutes(10))
+        {
+            levels = known.Levels;
+        }
+        else
+        {
+            try
+            {
+                levels = nnid != null
+                    ? await _api.SearchAsync(nnid, "creator", 1, token)
+                    : await _api.SearchAsync(pid.ToString(System.Globalization.CultureInfo.InvariantCulture), "creatorid", 1, token);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _log.Warn($"courses of maker {nnid ?? pid.ToString()}: {ex.Message}");
+                levels = [];
+            }
+            levels = levels.Where(Mine).ToList();
+            _makerLevels[key] = (DateTime.UtcNow, levels);
+            _log.Info($"maker {nnid ?? pid.ToString()}: {levels.Count} uploaded course(s) in the database");
+        }
+
+        var missing = levels.Where(l => Store.Get(l.Id) == null && MayBePlayable(l)).Take(count).ToList();
+        if (missing.Count > 0)
+        {
+            var downloads = missing.Select(l => FetchAsync(l, priority: true, _stop.Token)).ToList();
+            await Task.WhenAny(Task.WhenAll(downloads), Task.Delay(FreshWait, token));
+        }
+        var order = levels.Select((l, i) => (l.Id, i)).ToDictionary(x => x.Id, x => x.i);
+        return levels.Select(l => Store.Get(l.Id)).OfType<CourseEntry>().Where(IsPlayable)
+            .Concat(cached).DistinctBy(e => e.Id)
+            .OrderBy(e => order.GetValueOrDefault(e.Id, int.MaxValue))
+            .Take(count).ToList();
+    }
+
     public List<CourseEntry> NewArrivals(int count) =>
         Playable.OrderByDescending(e => e.Level.UploadTime ?? DateTime.MinValue).Take(count).ToList();
 

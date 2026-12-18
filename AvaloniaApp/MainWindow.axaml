@@ -981,6 +981,10 @@
                   <TextBlock x:Name="LocalServerStatusText" FontWeight="SemiBold" TextWrapping="Wrap" />
                   <CheckBox x:Name="LocalServerAutoStartCheckBox" Content="Start with the app" IsCheckedChanged="LocalServerAutoStartCheckBox_OnChanged" />
                   <CheckBox x:Name="LocalServerNoUpdateCheckBox" Content="My game has no update" IsCheckedChanged="LocalServerNoUpdateCheckBox_OnChanged" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock x:Name="LocalServerNnidLabel" Text="Your NNID" VerticalAlignment="Center" />
+                    <TextBox x:Name="LocalServerNnidTextBox" Width="200" LostFocus="LocalServerNnidTextBox_OnLostFocus" />
+                  </StackPanel>
                 </StackPanel>
                 <Button x:Name="LocalServerStartButton" Grid.Column="1" Classes="dsPrimary" Content="Start server"
                         VerticalAlignment="Center" Click="LocalServerStartButton_OnClick" />

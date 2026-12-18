@@ -26,6 +26,9 @@ for (var i = 0; i < args.Length; i++)
         case "--setup-cemu" when i + 1 < args.Length:
             setupCemu = args[++i];
             break;
+        case "--nnid" when i + 1 < args.Length:
+            options = options with { OwnNnid = args[++i] };
+            break;
         case "--no-update":
             options = options with { LatestCourseDate = LocalServerOptions.NoUpdateCourseDate };
             break;
@@ -33,7 +36,7 @@ for (var i = 0; i < args.Length; i++)
             verbose = true;
             break;
         default:
-            Console.Error.WriteLine("usage: smm-local-server [--bind <ip>] [--host <ip>] [--http-port <port>] [--cache <dir>] [--offline] [--verbose] [--setup-cemu <cemu folder>] [--no-update]");
+            Console.Error.WriteLine("usage: smm-local-server [--bind <ip>] [--host <ip>] [--http-port <port>] [--cache <dir>] [--offline] [--verbose] [--setup-cemu <cemu folder>] [--no-update] [--nnid <your NNID>]");
             return 1;
     }
 }

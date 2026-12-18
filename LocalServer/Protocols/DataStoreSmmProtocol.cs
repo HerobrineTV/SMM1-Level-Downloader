@@ -49,20 +49,20 @@ internal sealed class DataStoreSmmProtocol(CourseCatalog catalog, Func<long, str
             case 57:
             case 58: input.Structure(r => r.U64()); output.String(uploadUrl() + "_success"); break;
             case 59: PrepareAttach(context, input, output); break;
-            case 60: input.U32(); SkipSearch(input); WriteCourses(output, await MixedWithFresh(10)); break;
+            case 60: input.U32(); WriteCourses(output, await Search(context, methodId, input, () => MixedWithFresh(10))); break;
             case 61: ApplicationConfig(input.U32(), output); break;
             case 62: case 63: case 73: case 75: case 77: case 80: case 87: break; // settings and reports are ignored
-            case 64: SkipSearch(input); WriteCourses(output, catalog.NewArrivals(50)); break;
-            case 65: SkipSearch(input); output.U32(0); break; // courses of followed makers
+            case 64: WriteCourses(output, await Search(context, methodId, input, () => Task.FromResult(catalog.NewArrivals(50)))); break;
+            case 65: WriteCourses(output, await Search(context, methodId, input, () => Task.FromResult(new List<CourseEntry>()))); break; // courses of followed makers
             case 66: await Recommended(input, output); break;
-            case 67: case 68: case 82: SkipSearch(input); WriteCourses(output, await MixedWithFresh(10)); break;
+            case 67: case 68: case 82: WriteCourses(output, await Search(context, methodId, input, () => MixedWithFresh(10))); break;
             case 71: log.Info("course record uploaded (ignored)"); break;
             case 72: await CourseRecord(input, output); break;
             case 74: input.U32(); output.U32(0); break; // word filter lists: empty
             case 76: DeletionReasons(input, output); break;
             case 78: await MetasWithCourseRecord(input, output); break;
             case 79: output.Bool(true); break; // check_rate_custom_ranking_counter
-            case 81: SkipSearch(input); WriteCourses(output, catalog.StarRanking(50)); break;
+            case 81: WriteCourses(output, await Search(context, methodId, input, () => Task.FromResult(catalog.StarRanking(50)))); break;
             case 86: output.U32(0); break; // search_unknown_platform_objects
             default: throw new NexException(NexResult.CoreNotImplemented);
         }
@@ -313,6 +313,28 @@ internal sealed class DataStoreSmmProtocol(CourseCatalog catalog, Func<long, str
     }
 
     /// <summary>Reads the search condition struct and the string list that every course search sends; returns the strings.</summary>
+    /// <summary>
+    /// A course search: with player ids in it (a maker's uploaded courses, the player's own or courses of
+    /// followed makers) it returns those makers' courses, otherwise <paramref name="general"/>.
+    /// </summary>
+    private async Task<List<CourseEntry>> Search(RmcContext context, uint methodId, NexReader input, Func<Task<List<CourseEntry>>> general)
+    {
+        var pids = input.Structure(r => { r.U8(); return r.List(x => x.Pid()); });
+        var conditions = input.List(r => r.String() ?? "");
+        if (pids.Count == 0) return await general();
+
+        log.Debug($"search {methodId}: makers {string.Join(",", pids)}, conditions [{string.Join(",", conditions)}]");
+        var result = new List<CourseEntry>();
+        foreach (var pid in pids.Distinct().Take(20))
+        {
+            // The local account has its own player id; its uploads are the ones of the configured NNID.
+            var own = pid == context.Pid;
+            if (own && string.IsNullOrWhiteSpace(catalog.OwnNnid)) continue;
+            result.AddRange(await catalog.ByMakerAsync(pid, own ? catalog.OwnNnid!.Trim() : null, 50, CancellationToken.None));
+        }
+        return result.DistinctBy(e => e.Id).Take(50).ToList();
+    }
+
     private static List<string> SkipSearch(NexReader input)
     {
         input.Structure(r => 0);

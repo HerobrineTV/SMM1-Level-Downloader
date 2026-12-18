@@ -48,6 +48,10 @@ public sealed class AppSettings
     [JsonPropertyName("localServerNoUpdate")]
     public bool LocalServerNoUpdate { get; set; }
 
+    /// <summary>The player's Nintendo Network ID: the game's "your courses" list shows its uploads.</summary>
+    [JsonPropertyName("localServerNnid")]
+    public string LocalServerNnid { get; set; } = "";
+
     [JsonPropertyName("hideViewerInfo")]
     public bool HideViewerInfo { get; set; }
 

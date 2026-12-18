@@ -97,6 +97,7 @@ public sealed class LevelApi
         var flags = mode switch
         {
             "creator" => "creatorname=1",
+            "creatorid" => "creatorid=1",
             "id" => "courseid=1",
             _ => "coursename=1"
         };

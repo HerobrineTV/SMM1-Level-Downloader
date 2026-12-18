@@ -31,6 +31,7 @@ public sealed partial class MainWindow
         LocalServerLogListBox.ItemsSource = _localServerLog;
         LocalServerAutoStartCheckBox.IsChecked = _settings.LocalServerAutoStart;
         LocalServerNoUpdateCheckBox.IsChecked = _settings.LocalServerNoUpdate;
+        LocalServerNnidTextBox.Text = _settings.LocalServerNnid;
         _isLoadingLocalServerUi = false;
         ApplyLocalServerTexts();
         RefreshCemuSetupStatus();
@@ -43,6 +44,7 @@ public sealed partial class MainWindow
     private LocalServerOptions LocalServerOptions => new()
     {
         CacheDirectory = Path.Combine(_paths.DataDirectory, "LocalServer", "Courses"),
+        OwnNnid = string.IsNullOrWhiteSpace(_settings.LocalServerNnid) ? null : _settings.LocalServerNnid.Trim(),
         LatestCourseDate = _settings.LocalServerNoUpdate ? SMMDownloader.LocalServer.LocalServerOptions.NoUpdateCourseDate : null,
         ApiBaseUrl = _settings.UseApiLink && !string.IsNullOrWhiteSpace(_settings.ApiLink) ? _settings.ApiLink : LocalServer.Courses.LevelApi.DefaultBaseUrl
     };
@@ -172,6 +174,9 @@ public sealed partial class MainWindow
         LocalServerIntro.Text = LS("LocalServerIntro") + " " + LS("LocalServerCredits");
         LocalServerAutoStartCheckBox.Content = LS("LocalServerAutoStart");
         LocalServerNoUpdateCheckBox.Content = LS("LocalServerNoUpdate");
+        LocalServerNnidLabel.Text = LS("LocalServerNnid");
+        LocalServerNnidTextBox.Watermark = LS("LocalServerNnidWatermark");
+        global::Avalonia.Controls.ToolTip.SetTip(LocalServerNnidTextBox, LS("LocalServerNnidHint"));
         global::Avalonia.Controls.ToolTip.SetTip(LocalServerNoUpdateCheckBox, LS("LocalServerNoUpdateHint"));
         LocalServerCemuTitle.Text = "Cemu";
         LocalServerCemuHintText.Text = LS("LocalServerCemuHint");
@@ -195,6 +200,20 @@ public sealed partial class MainWindow
         if (_isLoadingLocalServerUi) return;
         _settings.LocalServerAutoStart = LocalServerAutoStartCheckBox.IsChecked == true;
         _store.SaveSettings(_settings);
+    }
+
+    private void LocalServerNnidTextBox_OnLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (_isLoadingLocalServerUi) return;
+        var nnid = (LocalServerNnidTextBox.Text ?? "").Trim();
+        if (nnid == _settings.LocalServerNnid) return;
+        _settings.LocalServerNnid = nnid;
+        _store.SaveSettings(_settings);
+        if (LocalServerRunning)
+        {
+            StopLocalServer();
+            StartLocalServer();
+        }
     }
 
     private void LocalServerNoUpdateCheckBox_OnChanged(object? sender, RoutedEventArgs e)
@@ -258,6 +277,9 @@ public sealed partial class MainWindow
         ["LocalServerIntro"] = "Play Super Mario Maker online in Cemu with courses from the level database: 100 Mario Challenge, Course World and course ID search. Runs on this computer only.",
         ["LocalServerAutoStart"] = "Start with the app",
         ["LocalServerNoUpdate"] = "My game has no update",
+        ["LocalServerNnid"] = "Your NNID",
+        ["LocalServerNnidWatermark"] = "optional",
+        ["LocalServerNnidHint"] = "Your Nintendo Network ID. In the game, your uploaded courses then show the courses this NNID uploaded back then.",
         ["LocalServerNoUpdateHint"] = "Only courses saved before update 1.10 (23 September 2015) are shown. Newer courses can use parts an unpatched game does not know, and it crashes on them.",
         ["LocalServerStart"] = "Start server",
         ["LocalServerStop"] = "Stop server",
@@ -296,6 +318,9 @@ public sealed partial class MainWindow
         ["LocalServerIntro"] = "Super Mario Maker in Cemu online spielen, mit Kursen aus der Level-Datenbank: 100-Mario-Herausforderung, Kurswelt und Kurs-ID-Suche. Läuft nur auf diesem Computer.",
         ["LocalServerAutoStart"] = "Mit der App starten",
         ["LocalServerNoUpdate"] = "Mein Spiel hat kein Update",
+        ["LocalServerNnid"] = "Deine NNID",
+        ["LocalServerNnidWatermark"] = "optional",
+        ["LocalServerNnidHint"] = "Deine Nintendo Network ID. Im Spiel zeigen deine hochgeladenen Kurse dann die Kurse, die diese NNID damals hochgeladen hat.",
         ["LocalServerNoUpdateHint"] = "Es werden nur Kurse gezeigt, die vor Update 1.10 (23. September 2015) gespeichert wurden. Neuere Kurse können Teile nutzen, die ein Spiel ohne Update nicht kennt, und es stürzt dann ab.",
         ["LocalServerStart"] = "Server starten",
         ["LocalServerStop"] = "Server stoppen",
