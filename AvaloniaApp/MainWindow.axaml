@@ -1180,8 +1180,21 @@
                            Text="Each backup is one ZIP with the downloaded courses, course packs and data files. Pick a folder inside Google Drive or OneDrive to keep the backups in the cloud." />
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <Button x:Name="BackupNowButton" Classes="dsPrimary" Content="Back up now" Click="BackupNowButton_OnClick" />
+                  <Button x:Name="RestoreFileButton" Content="Restore a backup..." Click="RestoreFileButton_OnClick" />
                 </StackPanel>
                 <TextBlock x:Name="BackupStatusText" Classes="dsCaption" TextWrapping="Wrap" Text="No backup yet" />
+                <!-- Only visible in builds with a Google client -->
+                <StackPanel x:Name="DrivePanel" Spacing="8" IsVisible="False">
+                  <TextBlock x:Name="DriveTitle" Text="Google Drive" FontWeight="SemiBold" />
+                  <TextBlock x:Name="DriveHint" Classes="dsCaption" TextWrapping="Wrap" />
+                  <TextBlock x:Name="DriveStatusText" TextWrapping="Wrap" />
+                  <CheckBox x:Name="DriveUploadCheckBox" Content="Upload every backup to Google Drive"
+                            Checked="BackupSetting_OnClick" Unchecked="BackupSetting_OnClick" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="DriveConnectButton" Content="Connect Google Drive" Click="DriveConnectButton_OnClick" />
+                    <Button x:Name="RestoreDriveButton" Content="Restore from Google Drive..." Click="RestoreDriveButton_OnClick" />
+                  </StackPanel>
+                </StackPanel>
               </StackPanel>
             </Border>
 

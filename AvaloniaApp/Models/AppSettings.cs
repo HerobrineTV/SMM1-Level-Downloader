@@ -207,6 +207,14 @@ public sealed class BackupSettings
     [JsonPropertyName("lastBackupUtc")]
     public DateTime? LastBackupUtc { get; set; }
 
+    /// <summary>Also upload every backup to the connected Google Drive.</summary>
+    [JsonPropertyName("uploadToDrive")]
+    public bool UploadToDrive { get; set; } = true;
+
+    /// <summary>Random id that marks this installation's uploads, so only its own old backups are removed from the Drive.</summary>
+    [JsonPropertyName("driveDeviceId")]
+    public string DriveDeviceId { get; set; } = "";
+
     /// <summary>When the manual-mode reminder was last shown; it asks at most once a day.</summary>
     [JsonPropertyName("lastReminderUtc")]
     public DateTime? LastReminderUtc { get; set; }

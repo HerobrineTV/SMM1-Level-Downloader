@@ -23,6 +23,9 @@ public sealed class BackupService(string dataDirectory)
     // Rebuildable or machine-specific: not worth the space in every backup.
     private static readonly string[] ExcludedDataFolders = ["ThumbnailCache", "UpdateCache", "logs", "WiiUFtp"];
 
+    // The Google sign-in must never end up in a ZIP, and the archive limits only count for now.
+    private static readonly string[] ExcludedDataFiles = [GoogleSignInStore.FileName, "wayback-limits.json"];
+
     public static string DefaultBackupFolder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "SMM1 Level Downloader Backups");
 
@@ -137,6 +140,13 @@ public sealed class BackupService(string dataDirectory)
     public static bool IsDue(DateTime? lastBackupUtc, TimeSpan interval, DateTime nowUtc) =>
         lastBackupUtc == null || nowUtc - lastBackupUtc.Value >= interval;
 
+    /// <summary>False for files of the data folder that neither belong into a backup nor may come back from one.</summary>
+    public static bool IsBackedUp(string relativePath)
+    {
+        var parts = relativePath.Split('/', '\\');
+        return !(parts.Length == 1 ? ExcludedDataFiles : ExcludedDataFolders).Contains(parts[0], StringComparer.OrdinalIgnoreCase);
+    }
+
     private IEnumerable<(string Source, string EntryName)> CollectFiles(string? cemuUserRoot, string targetFolder)
     {
         var dataRoot = dataDirectory;
@@ -151,9 +161,7 @@ public sealed class BackupService(string dataDirectory)
                 }
 
                 var relative = Path.GetRelativePath(dataRoot, file);
-                var top = relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
-                if (relative.Contains(Path.DirectorySeparatorChar) &&
-                    ExcludedDataFolders.Contains(top, StringComparer.OrdinalIgnoreCase))
+                if (!IsBackedUp(relative))
                 {
                     continue;
                 }

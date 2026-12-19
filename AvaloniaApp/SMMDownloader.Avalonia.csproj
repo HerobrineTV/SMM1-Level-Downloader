@@ -32,6 +32,7 @@
     <PackageReference Include="Avalonia.Desktop" Version="11.3.18" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.18" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -42,6 +43,8 @@
     <AvaloniaResource Include="Assets\CourseStyles\**\*.png" />
     <AvaloniaResource Include="Assets\Backgrounds\*.jpg" />
     <EmbeddedResource Include="Assets\legacy-layout-files.txt" LogicalName="SMMDownloader.Avalonia.legacy-layout-files.txt" />
+    <!-- OAuth client for Google Drive backups. Not in the repository; without it the app hides Google Drive. -->
+    <EmbeddedResource Include="Assets\google-oauth.json" LogicalName="SMMDownloader.Avalonia.google-oauth.json" Condition="Exists('Assets\google-oauth.json')" />
     <None Include="Assets\Upscale\*.onnx;Assets\Upscale\*.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

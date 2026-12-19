@@ -393,6 +393,10 @@ FodyWeavers.xsd
 # JetBrains Rider
 *.sln.iml
 
+# OAuth client of the official builds (Google Drive backup)
+AvaloniaApp/Assets/google-oauth.json
+client_secret*.json
+
 # Custom Exceptions
 SMMDownloader/Data/logs/*
 !SMMDownloader/Data/logs/example

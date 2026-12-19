@@ -42,6 +42,7 @@ public sealed partial class MainWindow
             BackupFolderTextBox.Text = backup.Folder;
             BackupFolderTextBox.Watermark = BackupService.DefaultBackupFolder;
             BackupIncludeCemuCheckBox.IsChecked = backup.IncludeCemuSave;
+            InitializeDriveUi();
         }
         finally
         {
@@ -76,6 +77,7 @@ public sealed partial class MainWindow
         BackupIncludeCemuCheckBox.Content = T("BackupIncludeCemu");
         BackupHint.Text = T("BackupHint");
         BackupNowButton.Content = T("BackupNow");
+        ApplyDriveTexts();
         UpdateBackupUi();
     }
 
@@ -95,6 +97,7 @@ public sealed partial class MainWindow
         backup.KeepCount = (int)(BackupKeepUpDown.Value ?? 10);
         backup.Folder = BackupFolderTextBox.Text?.Trim() ?? "";
         backup.IncludeCemuSave = BackupIncludeCemuCheckBox.IsChecked == true;
+        backup.UploadToDrive = DriveUploadCheckBox.IsChecked == true;
         _store.SaveSettings(_settings);
         UpdateBackupUi();
     }
@@ -105,6 +108,7 @@ public sealed partial class MainWindow
         BackupIntervalLabel.IsVisible = BackupIntervalUpDown.IsVisible = mode == "auto";
         BackupReminderLabel.IsVisible = BackupReminderUpDown.IsVisible = mode == "manual";
         BackupNowButton.IsEnabled = !_backupRunning;
+        UpdateDriveUi();
         if (_backupRunning)
         {
             return;
@@ -242,9 +246,11 @@ public sealed partial class MainWindow
                 $"{(automatic ? "Automatic" : "Manual")} backup: {result.ZipPath} ({result.FileCount} files, {result.Bytes / 1024 / 1024.0:0.0} MB), " +
                 $"{pruned} old backup(s) removed{(result.Skipped.Count > 0 ? ", skipped: " + string.Join("; ", result.Skipped) : "")}.",
                 "Backup");
+            var uploaded = await UploadBackupToDriveAsync(result.ZipPath);
             _backupRunning = false;
             UpdateBackupUi();
-            var done = string.Format(CultureInfo.CurrentCulture, T("BackupDone"), result.FileCount, Path.GetFileName(result.ZipPath));
+            var done = string.Format(CultureInfo.CurrentCulture, T(uploaded ? "BackupDoneDrive" : "BackupDone"),
+                result.FileCount, Path.GetFileName(result.ZipPath));
             BackupStatusText.Text += "  ·  " + done;
             SetStatus(done);
         }
@@ -260,6 +266,7 @@ public sealed partial class MainWindow
         {
             _backupRunning = false;
             BackupNowButton.IsEnabled = true;
+            UpdateDriveUi();
         }
     }
 }

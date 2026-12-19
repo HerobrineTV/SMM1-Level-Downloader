@@ -110,6 +110,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         AppLog.Initialize(Path.Combine(_paths.DataDirectory, "Logs"));
 
+        _restoreOutcome = new RestoreService(_paths.DataDirectory).ApplyPending();
         _store = new JsonStore(_paths);
         _dataMigrationService = new DataMigrationService(_paths);
         _downloadService = new LevelDownloadService(_paths, _store);
@@ -173,6 +174,7 @@ public sealed partial class MainWindow : Window
         ResetPrereleaseWarningOptOutIfStableRelease();
         await ShowPrereleaseWarningIfNeededAsync();
         await AskForContributionIfNeededAsync();
+        ReportRestoreOutcome();
         await RunStartupBackupCheckAsync();
     }
 
@@ -395,6 +397,7 @@ public sealed partial class MainWindow : Window
         StopLocalServer();
         DisposeContribution();
         DisposeThumbnailPreview();
+        _drive?.Dispose();
         _statusHttpClient.Dispose();
         base.OnClosed(e);
     }
@@ -5252,6 +5255,36 @@ public sealed partial class MainWindow : Window
         ["BackupReminderTitle"] = "Backup",
         ["BackupReminderMessage"] = "Last backup performed on {0}. Would you like to back up your courses and profiles now?",
         ["BackupReminderNever"] = "No backup of your courses and profiles has been made yet. Would you like to back up now?",
+        ["BackupDoneDrive"] = "Backup done: {0} files in {1}, also uploaded to Google Drive",
+        ["DriveTitle"] = "Google Drive",
+        ["DriveHint"] = "Uploads each backup to the folder \"SMM1 Level Downloader Backups\" in your Google Drive. The app only sees files it created itself. The sign-in stays on this computer, and backups go straight from here to Google.",
+        ["DriveUpload"] = "Upload every backup to Google Drive",
+        ["DriveConnect"] = "Connect Google Drive",
+        ["DriveDisconnect"] = "Disconnect",
+        ["DriveCancel"] = "Cancel",
+        ["DriveWaiting"] = "Waiting for you to sign in in the browser...",
+        ["DriveNotConnected"] = "Not connected",
+        ["DriveConnected"] = "Connected: {0}",
+        ["DriveBrowserDone"] = "Signed in. You can close this tab and go back to the SMM1 Level Downloader.",
+        ["DriveFailed"] = "Google Drive: {0}",
+        ["DriveExpired"] = "The Google Drive sign-in is no longer valid. Please connect Google Drive again.",
+        ["DriveUploading"] = "Uploading to Google Drive... {0}",
+        ["DriveDownloading"] = "Loading from Google Drive... {0}",
+        ["DriveListing"] = "Looking for backups in Google Drive...",
+        ["DriveEmpty"] = "There are no backups in Google Drive yet.",
+        ["RestoreFile"] = "Restore a backup...",
+        ["RestoreDrive"] = "Restore from Google Drive...",
+        ["RestoreTitle"] = "Restore a backup",
+        ["RestorePick"] = "Which backup should be restored?",
+        ["RestoreNext"] = "Next",
+        ["RestoreNow"] = "Restore and restart",
+        ["RestoreMessage"] = "Backup from {0} with {1} files.\n\nIt replaces your settings and level lists with those from the backup. Levels you downloaded later keep their files but disappear from the list. Your current state is backed up first, then the app restarts.",
+        ["RestoreCemu"] = "Also restore the Cemu save (overwrites the current one)",
+        ["RestoreCloseCemu"] = "Please close Cemu first.",
+        ["RestoreInvalid"] = "This file is not a backup of the SMM1 Level Downloader.",
+        ["RestorePreparing"] = "Preparing the backup...",
+        ["RestoreDone"] = "Restored: {0} ({1} files)",
+        ["RestoreFailed"] = "Restoring failed: {0}",
         ["WiiUFtpFound"] = "Found {0} SMM1 save(s): {1}",
         ["WiiUFtpFailed"] = "Wii U FTP: {0}",
         ["WiiUFtpLoading"] = "Loading {0} from the Wii U: {1}",
@@ -5581,6 +5614,36 @@ public sealed partial class MainWindow : Window
         ["BackupReminderTitle"] = "Backup",
         ["BackupReminderMessage"] = "Letztes Backup am {0}. Möchtest du deine Kurse und Profile jetzt sichern?",
         ["BackupReminderNever"] = "Von deinen Kursen und Profilen gibt es noch kein Backup. Jetzt sichern?",
+        ["BackupDoneDrive"] = "Backup fertig: {0} Dateien in {1}, auch auf Google Drive hochgeladen",
+        ["DriveTitle"] = "Google Drive",
+        ["DriveHint"] = "Lädt jedes Backup in den Ordner „SMM1 Level Downloader Backups“ in deinem Google Drive hoch. Die App sieht nur Dateien, die sie selbst angelegt hat. Die Anmeldung bleibt auf diesem Computer, und Backups gehen direkt von hier zu Google.",
+        ["DriveUpload"] = "Jedes Backup auf Google Drive hochladen",
+        ["DriveConnect"] = "Google Drive verbinden",
+        ["DriveDisconnect"] = "Trennen",
+        ["DriveCancel"] = "Abbrechen",
+        ["DriveWaiting"] = "Warte auf deine Anmeldung im Browser...",
+        ["DriveNotConnected"] = "Nicht verbunden",
+        ["DriveConnected"] = "Verbunden: {0}",
+        ["DriveBrowserDone"] = "Angemeldet. Du kannst diesen Tab schließen und zum SMM1 Level Downloader zurückgehen.",
+        ["DriveFailed"] = "Google Drive: {0}",
+        ["DriveExpired"] = "Die Anmeldung bei Google Drive ist nicht mehr gültig. Bitte verbinde Google Drive neu.",
+        ["DriveUploading"] = "Lade auf Google Drive hoch... {0}",
+        ["DriveDownloading"] = "Lade von Google Drive... {0}",
+        ["DriveListing"] = "Suche Backups in Google Drive...",
+        ["DriveEmpty"] = "In Google Drive gibt es noch keine Backups.",
+        ["RestoreFile"] = "Backup wiederherstellen...",
+        ["RestoreDrive"] = "Von Google Drive wiederherstellen...",
+        ["RestoreTitle"] = "Backup wiederherstellen",
+        ["RestorePick"] = "Welches Backup soll wiederhergestellt werden?",
+        ["RestoreNext"] = "Weiter",
+        ["RestoreNow"] = "Wiederherstellen und neu starten",
+        ["RestoreMessage"] = "Backup vom {0} mit {1} Dateien.\n\nEs ersetzt deine Einstellungen und Level-Listen durch die aus dem Backup. Später heruntergeladene Level behalten ihre Dateien, verschwinden aber aus der Liste. Dein jetziger Stand wird vorher gesichert, danach startet die App neu.",
+        ["RestoreCemu"] = "Auch den Cemu-Spielstand wiederherstellen (überschreibt den jetzigen)",
+        ["RestoreCloseCemu"] = "Bitte schließe zuerst Cemu.",
+        ["RestoreInvalid"] = "Diese Datei ist kein Backup des SMM1 Level Downloaders.",
+        ["RestorePreparing"] = "Bereite das Backup vor...",
+        ["RestoreDone"] = "Wiederhergestellt: {0} ({1} Dateien)",
+        ["RestoreFailed"] = "Wiederherstellen fehlgeschlagen: {0}",
         ["WiiUFtpFound"] = "{0} SMM1-Spielstand/-stände gefunden: {1}",
         ["WiiUFtpFailed"] = "Wii U FTP: {0}",
         ["WiiUFtpLoading"] = "Lade {0} von der Wii U: {1}",

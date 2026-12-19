@@ -133,6 +133,6 @@ public sealed class AutostartService
     }
 
     /// <summary>An AppImage runs from a temporary mount; the autostart has to start the AppImage itself.</summary>
-    private static string? CurrentExecutable() =>
+    internal static string? CurrentExecutable() =>
         Environment.GetEnvironmentVariable("APPIMAGE") is { Length: > 0 } appImage ? appImage : Environment.ProcessPath;
 }

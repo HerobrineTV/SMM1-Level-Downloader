@@ -6,6 +6,9 @@ namespace SMMDownloader.Avalonia;
 
 internal static class Program
 {
+    /// <summary>Followed by the id of the process that is closing for a restart.</summary>
+    public const string RestartArgument = "--restart-after";
+
     private const string AppUserModelId = "TastelessStudios.SMM1LevelDownloader";
 
     [STAThread]
@@ -16,6 +19,7 @@ internal static class Program
             return;
         }
 
+        WaitForPreviousInstance(args);
         LegacyLayoutCleanup.Run();
 
         if (OperatingSystem.IsWindows())
@@ -33,6 +37,26 @@ internal static class Program
 
         BuildAvaloniaApp()
             .StartWithClassicDesktopLifetime(args);
+    }
+
+    /// <summary>After a restart the old process must be gone before the data folder is touched.</summary>
+    private static void WaitForPreviousInstance(string[] args)
+    {
+        var index = Array.IndexOf(args, RestartArgument);
+        if (index < 0 || index + 1 >= args.Length || !int.TryParse(args[index + 1], out var processId))
+        {
+            return;
+        }
+
+        try
+        {
+            using var previous = System.Diagnostics.Process.GetProcessById(processId);
+            previous.WaitForExit(TimeSpan.FromSeconds(30));
+        }
+        catch (ArgumentException)
+        {
+            // already closed
+        }
     }
 
     public static AppBuilder BuildAvaloniaApp()
