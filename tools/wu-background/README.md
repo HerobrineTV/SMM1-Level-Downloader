@@ -22,19 +22,19 @@ In Blender 5.x, with `Overworld.blend` open, run from the Python console:
 ```
 ns = {}; exec(open('render_overworld.py').read(), ns)
 ns['setup'](ns['DEFAULT_P'])
-ns['render']('render.png', 3744, 864, 128)
+ns['render']('render.png', 9360, 2160, 96)
 ```
 
-Then halve it, make it tileable and move the start so the course begins
-just before the mountain:
+The viewer shows a 27 tile high part of it, at the size the game uses (the whole render would be
+40 tiles high). Cut that part out, make it tileable and start the image just before the mountain:
 
 ```
-python -c "from PIL import Image; Image.open('render.png').convert('RGB').resize((1872,432),Image.LANCZOS).save('half.png')"
-python make_tileable.py half.png tiled.png 1712 160
-python -c "from PIL import Image; import numpy as np; a=np.asarray(Image.open('tiled.png')); Image.fromarray(np.concatenate([a[:,250:],a[:,:250]],1)).save('WU-overworld.png')"
+python -c "from PIL import Image; Image.open('render.png').convert('RGB').crop((0,462,9360,1920)).save('crop.png')"
+python make_tileable.py crop.png tiled.png 8560 800
+python -c "from PIL import Image; import numpy as np; a=np.roll(np.asarray(Image.open('tiled.png')),-2924,1); Image.fromarray(a).resize((6341,1080),Image.LANCZOS).save('WU-overworld.png')"
 ```
 
-`make_tileable.py` crossfades the extra 160 px on the right into the left edge
+`make_tileable.py` crossfades the extra 800 px on the right into the left edge
 (over grass and sky only), so the panel repeats without a seam. A `*_x3.png`
 preview shows three copies.
 
@@ -46,7 +46,11 @@ scaled by its own factor (nearer layers are bigger). Every layer repeats with a
 period that fits the frame, so the result tiles.
 
 - `blender_layers.py`: generic layered renderer, `build(cfg)` / `render(cfg, out, H, samples)`.
-  This renderer made underground and underwater.
+  `vcol` multiplies the texture by the mesh's vertex colours, as the game does.
+- `render_water.py`: underwater corals on a transparent background (1080 px, 48 samples).
+  `water_post.py` puts them on the backdrop (the rip's `BG` mesh rendered alone and made tileable),
+  graded to the game's water colours, and adds the light shafts.
+- `render_underground.py`: cave wall (1080 px, 48 samples). `underground_post.py` grades it to the game's dark blue.
 - `render_ghost.py`: ghost house, matched to an in-game screenshot (uses `blender_layers.py` and `flame.png`).
   `ghost_post.py` adds the darkness above the arches.
 - `render_airship.py`: airship sky, built from the rip's cloud textures at the size the game shows.
@@ -56,7 +60,6 @@ period that fits the frame, so the result tiles.
   'cam_y': 500, 'zc': -50, 'key_str': 9.0, 'mid_dim': 0.35, 'back_dim': 0.25,
   's': {'mid': 0.34, 'back': 0.25, 'cloud': 0.24, 'sky': 0.25}})`, rendered at 8846x2160.
   `beam_alpha` sets how strong the light shafts are.
-- `water_post.py`: recolours the underwater render to the water gradient from in-game screenshots.
 - `dae_to_obj.py`: Blender 5 can no longer import COLLADA, so this converts the ghost house `.dae` to OBJ.
 
-The viewer sets each theme's height in tiles in `WuBackgroundTiles` (`CoursePreviewControl.cs`).
+Every image fills the full course height of 27 tiles (`WuBackgroundTiles` in `CoursePreviewControl.cs`).

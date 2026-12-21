@@ -420,24 +420,9 @@ public sealed class CoursePreviewControl : Control
     }
 
     /// <summary>
-    /// Height in tiles of the rendered NSMBU backgrounds, measured against in-game screenshots
-    /// (in the overworld the mountain top sits about 18 tiles above the ground).
+    /// Height in tiles of the rendered NSMBU backgrounds: each one is made to fill the full course height.
     /// </summary>
-    private static readonly Dictionary<string, double> WuBackgroundTiles = new()
-    {
-        ["overworld"] = 22.5,
-        ["castle"] = 27,
-        ["water"] = 27,
-        ["underground"] = 26,
-        ["ghostHouse"] = 27,
-        ["airship"] = 27,
-    };
-
-    /// <summary>Tiles of an NSMBU background that sit below the course bottom (the game shows the overworld panorama with its nearest hills cut off).</summary>
-    private static readonly Dictionary<string, double> WuBackgroundSink = new() { ["overworld"] = 2.5 };
-
-    /// <summary>NSMBU backgrounds that the game repeats upwards instead of ending in a sky.</summary>
-    private static readonly HashSet<string> WuBackgroundRepeatUp = new() { "underground" };
+    private const double WuBackgroundTiles = 27;
 
     private static void DrawCourseBackground(DrawingContext context, CoursePreview course, double width, double height)
     {
@@ -446,15 +431,14 @@ public sealed class CoursePreviewControl : Control
         if (background != null)
         {
             // Sprite backgrounds are 16 px per tile like the game. The NSMBU renders are
-            // high resolution and say how many tiles tall they are. Anchor them to the
+            // high resolution and fill the full course height. Anchor them to the
             // bottom of the course and repeat them horizontally.
-            var scale = SpriteAssets.NormalizeMode(course.Mode) == "WU" && WuBackgroundTiles.TryGetValue(themeName, out var tiles)
-                ? Tile * tiles / background.Size.Height
+            var scale = SpriteAssets.NormalizeMode(course.Mode) == "WU"
+                ? Tile * WuBackgroundTiles / background.Size.Height
                 : Tile / 16.0;
             var imageWidth = background.Size.Width * scale;
             var imageHeight = background.Size.Height * scale;
-            var sink = SpriteAssets.NormalizeMode(course.Mode) == "WU" && WuBackgroundSink.TryGetValue(themeName, out var sinkTiles) ? sinkTiles * Tile : 0;
-            var imageTop = height - imageHeight + sink;
+            var imageTop = height - imageHeight;
             if (background.Size.Height <= 64)
             {
                 // Small swatches from the sprite sheets (solid colours, the SMB3
@@ -474,22 +458,8 @@ public sealed class CoursePreviewControl : Control
                 return;
             }
 
-            var repeatUp = SpriteAssets.NormalizeMode(course.Mode) == "WU" && WuBackgroundRepeatUp.Contains(themeName);
             for (var x = 0.0; x < width; x += imageWidth)
             {
-                if (repeatUp)
-                {
-                    for (var y = imageTop; y > -imageHeight; y -= imageHeight)
-                    {
-                        context.DrawImage(
-                            background,
-                            new Rect(0, 0, background.Size.Width, background.Size.Height),
-                            new Rect(x, y, imageWidth + 1, imageHeight));
-                    }
-
-                    continue;
-                }
-
                 if (imageTop > 0)
                 {
                     // Extend the top row of the image up to the course top.
