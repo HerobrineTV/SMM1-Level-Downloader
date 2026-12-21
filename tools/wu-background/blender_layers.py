@@ -92,6 +92,12 @@ def _material(mat, L):
             nt.links.new(tc.outputs['Generated'], sep.inputs[0]); src = sep.outputs['Z']
         nt.links.new(src, ramp.inputs['Fac'])
         col = ramp.outputs['Color']
+    if L.get('vcol'):
+        # The game multiplies the texture by the mesh's vertex colours: that is what makes one coral red, the next blue.
+        vc = nt.nodes.new('ShaderNodeVertexColor'); vc.layer_name = 'Attribute'
+        m = nt.nodes.new('ShaderNodeMix'); m.data_type = 'RGBA'; m.blend_type = 'MULTIPLY'
+        m.inputs['Factor'].default_value = 1.0
+        nt.links.new(col, m.inputs['A']); nt.links.new(vc.outputs['Color'], m.inputs['B']); col = m.outputs['Result']
     if L.get('sat', 1.0) != 1.0:
         hs = nt.nodes.new('ShaderNodeHueSaturation'); hs.inputs['Saturation'].default_value = L['sat']
         nt.links.new(col, hs.inputs['Color']); col = hs.outputs['Color']
@@ -183,7 +189,10 @@ def build(C):
     cd = bpy.data.cameras.new(C['scene'] + '_cam'); cd.type = 'ORTHO'; cd.sensor_fit = 'HORIZONTAL'
     cd.ortho_scale = frame_w; cd.clip_start, cd.clip_end = 1, 1e6
     cam = bpy.data.objects.new(C['scene'] + '_cam', cd); sc.collection.objects.link(cam)
-    cam.location = (xc, -1e5, (C['z_lo'] + C['z_hi']) / 2); cam.rotation_euler = (math.radians(90), 0, 0)
+    # An orthographic camera may look down a little (pitch) and still tile sideways.
+    pitch = math.radians(C.get('pitch', 0))
+    cam.location = (xc, -1e5 * math.cos(pitch), (C['z_lo'] + C['z_hi']) / 2 + 1e5 * math.sin(pitch))
+    cam.rotation_euler = (math.radians(90) - pitch, 0, 0)
     sc.camera = cam
     for i, (rot, col, en) in enumerate(C.get('lights', [])):
         ld = bpy.data.lights.new('%s_l%d' % (C['scene'], i), 'SUN'); ld.energy = en; ld.color = col; ld.angle = math.radians(15)
