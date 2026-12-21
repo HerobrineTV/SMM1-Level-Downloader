@@ -92,6 +92,9 @@ def _material(mat, L):
             nt.links.new(tc.outputs['Generated'], sep.inputs[0]); src = sep.outputs['Z']
         nt.links.new(src, ramp.inputs['Fac'])
         col = ramp.outputs['Color']
+    if L.get('sat', 1.0) != 1.0:
+        hs = nt.nodes.new('ShaderNodeHueSaturation'); hs.inputs['Saturation'].default_value = L['sat']
+        nt.links.new(col, hs.inputs['Color']); col = hs.outputs['Color']
     if L.get('tint'):
         m = nt.nodes.new('ShaderNodeMix'); m.data_type = 'RGBA'; m.blend_type = 'MULTIPLY'
         m.inputs['Factor'].default_value = 1.0; m.inputs['B'].default_value = (*L['tint'], 1)
@@ -100,6 +103,17 @@ def _material(mat, L):
         m = nt.nodes.new('ShaderNodeMix'); m.data_type = 'RGBA'; m.blend_type = 'MIX'
         m.inputs['Factor'].default_value = L['fog'][0]; m.inputs['B'].default_value = (*L['fog'][1], 1)
         nt.links.new(col, m.inputs['A']); col = m.outputs['Result']
+    if L.get('additive'):
+        # Light shafts: add light on top and block nothing behind them.
+        am = nt.nodes.new('ShaderNodeMath'); am.operation = 'MULTIPLY'; am.inputs[1].default_value = L['additive']
+        nt.links.new(tex.outputs['Alpha'], am.inputs[0])
+        em = nt.nodes.new('ShaderNodeEmission')
+        nt.links.new(col, em.inputs['Color']); nt.links.new(am.outputs[0], em.inputs['Strength'])
+        tr = nt.nodes.new('ShaderNodeBsdfTransparent'); add = nt.nodes.new('ShaderNodeAddShader')
+        nt.links.new(em.outputs[0], add.inputs[0]); nt.links.new(tr.outputs[0], add.inputs[1])
+        out = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL')
+        nt.links.new(add.outputs[0], out.inputs['Surface'])
+        return
     nt.links.new(col, bsdf.inputs['Emission Color'])
     if L.get('lit', 0) > 0:
         nt.links.new(col, bsdf.inputs['Base Color'])
@@ -137,6 +151,12 @@ def build(C):
             o.active_material = o.active_material.copy()
             _material(o.active_material, L)
         o.visible_shadow = L.get('shadow', False)
+        if L.get('shear'):
+            # Lean light shafts down and sideways: seen straight on they would cover their own window.
+            y0 = max(v.co.y for v in o.data.vertices)
+            for v in o.data.vertices:
+                d = v.co.y - y0
+                v.co.x += L['shear'][0] * d; v.co.z += L['shear'][1] * d
         s = L['s']; sz = L.get('sz', s)
         if L.get('stretch'):
             o.scale = (L['stretch'], 1, sz); o.location = (xc * (1 - L['stretch']), L.get('dy', 0), zc * (1 - sz))
@@ -153,9 +173,9 @@ def build(C):
             # Shift so the window centre lands on the frame centre.
             o.data.transform(Matrix.Translation((xc - c0, 0, 0)))
         o.scale = (s, 1, sz)
-        o.location = (xc * (1 - s), L.get('dy', 0), zc * (1 - sz) + L.get('dz', 0))
+        o.location = (xc * (1 - s) + L.get('dx', 0), L.get('dy', 0), zc * (1 - sz) + L.get('dz', 0))
         step = win_w * s
-        k = int(math.ceil(frame_w / step)) + 1
+        k = int(math.ceil(frame_w / step)) + 2
         for j in range(-k, k + 1):
             if j:
                 c = o.copy(); c.location.x += j * step; sc.collection.objects.link(c)

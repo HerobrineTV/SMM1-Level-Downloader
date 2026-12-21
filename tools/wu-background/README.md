@@ -46,10 +46,16 @@ scaled by its own factor (nearer layers are bigger). Every layer repeats with a
 period that fits the frame, so the result tiles.
 
 - `blender_layers.py`: generic layered renderer, `build(cfg)` / `render(cfg, out, H, samples)`.
-  This renderer made underground, underwater, airship and ghost house.
+  This renderer made underground and underwater.
+- `render_ghost.py`: ghost house, matched to an in-game screenshot (uses `blender_layers.py` and `flame.png`).
+  `ghost_post.py` adds the darkness above the arches.
+- `render_airship.py`: airship sky, built from the rip's cloud textures at the size the game shows.
 - `render_castle.py`: castle scene with flames, soft window light and desaturated columns.
   `castle_post.py` adds the lava glow and downscales the render to 1080 px.
-  `flame.png` is the flame card.
+  `flame.png` is the flame card. The current image uses `build({'n_front': 1, 'z_lo': -400, 'z_hi': 440,
+  'cam_y': 500, 'zc': -50, 'key_str': 9.0, 'mid_dim': 0.35, 'back_dim': 0.25,
+  's': {'mid': 0.34, 'back': 0.25, 'cloud': 0.24, 'sky': 0.25}})`, rendered at 8846x2160.
+  `beam_alpha` sets how strong the light shafts are.
 - `water_post.py`: recolours the underwater render to the water gradient from in-game screenshots.
 - `dae_to_obj.py`: Blender 5 can no longer import COLLADA, so this converts the ghost house `.dae` to OBJ.
 
