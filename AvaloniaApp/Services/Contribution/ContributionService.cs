@@ -476,6 +476,13 @@ public sealed class ContributionService : IDisposable
         using var queued = _policy.Queue(ArchivePriority.Automatic);
         while ((traffic = _policy.TryReserve(lease.LevelId, out var reason, PreviewHeadroom, ArchiveUse.Contribution)) == null)
         {
+            if (reason == PreviewSuppression.RecentlyFailed)
+            {
+                // a thumbnail just failed on this level: give it back at once instead of waiting for it
+                await ReportAsync(lease, "failed", ct).ConfigureAwait(false);
+                return LevelInterval;
+            }
+
             if (_downloadsRunning() || _clock() >= giveUp)
             {
                 await ReportAsync(lease, "failed", ct).ConfigureAwait(false);
@@ -559,6 +566,10 @@ public sealed class ContributionService : IDisposable
             case FetchOutcome.Cancelled:
                 await ReportAsync(lease, "failed", CancellationToken.None).ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();
+                return LevelInterval;
+            case FetchOutcome.BrokenCapture:
+                AppLog.Info($"Level {lease.LevelId}: the archived copy is broken (the lookup works, the file does not); skipped.", "Contribute");
+                await ReportAsync(lease, "failed", ct).ConfigureAwait(false);
                 return LevelInterval;
             default:
                 AppLog.Info($"Level {lease.LevelId}: archive fetch failed ({result.Outcome}), given back.", "Contribute");

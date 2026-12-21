@@ -161,7 +161,7 @@ public sealed class PreviewPolicy
 
             _inFlight++;
             reason = PreviewSuppression.None;
-            return new PreviewTraffic { Use = use };
+            return new PreviewTraffic { Use = use, Policy = this, LevelId = levelId };
         }
     }
 
@@ -319,6 +319,35 @@ public sealed class PreviewPolicy
 
             Save();
         }
+    }
+
+    // levels whose capture answered 503 although the lookup worked, since the last capture that arrived
+    private readonly HashSet<long> _suspects = [];
+
+    /// <summary>
+    /// A capture answered 503 although its lookup worked. One such level alone is a broken archive entry (false);
+    /// a second level before any capture arrived means the archive really slows us down (true: the caller pauses).
+    /// </summary>
+    public bool CaptureUnavailable(long levelId)
+    {
+        lock (_gate)
+        {
+            _suspects.Add(levelId);
+            if (_suspects.Count < 2)
+            {
+                return false;
+            }
+
+            // the pause follows; after it every level gets a fresh chance, so two broken entries cannot pause forever
+            _suspects.Clear();
+            return true;
+        }
+    }
+
+    /// <summary>The archive delivered a capture: it does not slow us down.</summary>
+    public void CaptureArrived()
+    {
+        lock (_gate) { _suspects.Clear(); }
     }
 
     private void Throttle(DateTimeOffset now, System.Net.Http.Headers.RetryConditionHeaderValue? hint)

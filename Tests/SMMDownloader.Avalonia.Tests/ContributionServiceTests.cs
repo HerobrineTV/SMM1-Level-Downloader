@@ -146,6 +146,18 @@ public sealed class ContributionServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task BrokenCaptureIsReportedAsFailedWithoutAPause()
+    {
+        var (service, api, settings, _) = Create(Fetch(FetchOutcome.BrokenCapture));
+        api.Leases.Enqueue(OneLease());
+        var wait = await service.StepAsync(CancellationToken.None);
+        Assert.Equal(["me", "lease", "report:failed"], api.Calls);
+        Assert.Equal(service.LevelInterval, wait);
+        Assert.Null(settings.PausedUntil);
+        Assert.Null(settings.RateCap);
+    }
+
+    [Fact]
     public async Task ThrottlingReportsAndBacksOffForLong()
     {
         var (service, api, _, _) = Create(Fetch(FetchOutcome.RateLimited));

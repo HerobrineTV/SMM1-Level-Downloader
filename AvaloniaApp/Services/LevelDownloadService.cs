@@ -5,13 +5,30 @@ using SMMDownloader.Avalonia.Services.Thumbnails;
 
 namespace SMMDownloader.Avalonia.Services;
 
-public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
+public sealed class LevelDownloadService(
+    ProjectPaths paths,
+    JsonStore store,
+    HttpMessageHandler? handler = null,
+    Func<TimeSpan, CancellationToken, Task>? delay = null)
 {
+    private readonly Func<TimeSpan, CancellationToken, Task> _delay = delay ?? Task.Delay;
+
+    /// <summary>The capture to download; <paramref name="LaterUrl"/> is the last capture, if there is another one.</summary>
+    internal sealed record ArchiveLocation(string Url, string? LaterUrl = null);
+
+    /// <summary>The capture is an error page the archive saved: no reason to slow down, and trying again is useless.</summary>
+    private sealed class ArchivedErrorException(System.Net.HttpStatusCode status)
+        : HttpRequestException($"The archived copy is an error page ({(int)status}).", null, status);
+
+    /// <summary>The archive answered 503 for one capture although the lookup worked.</summary>
+    private sealed class CaptureUnavailableException()
+        : HttpRequestException("The archived copy answers 503.", null, System.Net.HttpStatusCode.ServiceUnavailable);
+
     private static readonly TimeSpan WaybackAttemptTimeout = TimeSpan.FromSeconds(15);
     private static readonly byte[] AshHeader = "ASH0"u8.ToArray();
     private static readonly string[] PartBaseNames = ["thumbnail0", "course_data", "course_data_sub", "thumbnail1"];
     private static readonly string[] OutputNames = ["thumbnail0.tnl", "course_data.cdt", "course_data_sub.cdt", "thumbnail1.tnl"];
-    private readonly HttpClient _httpClient = new();
+    private readonly HttpClient _httpClient = handler == null ? new() : new(handler);
 
     /// <summary>
     /// The packed archive file of a finished download, right before it is deleted (the opt-in
@@ -49,7 +66,7 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
         }
 
         AppLog.Info($"The Wayback Machine asked for a pause; waiting {remaining.TotalSeconds:0} s.");
-        await Task.Delay(remaining, cancellationToken);
+        await _delay(remaining, cancellationToken);
     }
 
     public async Task DownloadAsync(
@@ -91,7 +108,7 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
                 }
 
                 status.Report("Downloading packed course file...");
-                await DownloadFileAsync(archiveUrl, packedFile, cancellationToken);
+                await DownloadFileAsync(level.LevelId, archiveUrl, packedFile, cancellationToken);
             }
 
             await Task.Run(() =>
@@ -343,7 +360,7 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
         }
     }
 
-    private async Task<string?> FetchArchiveUrlWithRetriesAsync(string originalUrl, CancellationToken cancellationToken)
+    private async Task<ArchiveLocation?> FetchArchiveUrlWithRetriesAsync(string originalUrl, CancellationToken cancellationToken)
     {
         Exception? lastException = null;
         for (var attempt = 0; attempt < 3; attempt++)
@@ -382,7 +399,7 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
         return null;
     }
 
-    private async Task<string?> FetchArchiveUrlAsync(string originalUrl, CancellationToken cancellationToken)
+    private async Task<ArchiveLocation?> FetchArchiveUrlAsync(string originalUrl, CancellationToken cancellationToken)
     {
         Exception? sparklineException = null;
         try
@@ -408,7 +425,7 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
         }
     }
 
-    private async Task<string?> FetchArchiveUrlFromSparklineAsync(string originalUrl, CancellationToken cancellationToken)
+    private async Task<ArchiveLocation?> FetchArchiveUrlFromSparklineAsync(string originalUrl, CancellationToken cancellationToken)
     {
         var encoded = Uri.EscapeDataString(originalUrl);
         var apiUrl = $"https://web.archive.org/__wb/sparkline?output=json&url={encoded}&collection=web";
@@ -427,12 +444,20 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
         }
 
         var timestamp = firstTs.GetString();
-        return string.IsNullOrWhiteSpace(timestamp)
-            ? null
-            : BuildWaybackDownloadUrl(timestamp, originalUrl);
+        if (string.IsNullOrWhiteSpace(timestamp))
+        {
+            return null;
+        }
+
+        var last = document.RootElement.TryGetProperty("last_ts", out var lastTs) && lastTs.ValueKind == JsonValueKind.String
+            ? lastTs.GetString()
+            : null;
+        return new ArchiveLocation(
+            BuildWaybackDownloadUrl(timestamp, originalUrl),
+            string.IsNullOrWhiteSpace(last) || last == timestamp ? null : BuildWaybackDownloadUrl(last, originalUrl));
     }
 
-    private async Task<string?> FetchArchiveUrlFromAvailabilityAsync(string originalUrl, CancellationToken cancellationToken)
+    private async Task<ArchiveLocation?> FetchArchiveUrlFromAvailabilityAsync(string originalUrl, CancellationToken cancellationToken)
     {
         var encoded = Uri.EscapeDataString(originalUrl);
         var apiUrl = $"https://archive.org/wayback/available?url={encoded}";
@@ -456,7 +481,7 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
         var timestamp = timestampElement.GetString();
         return string.IsNullOrWhiteSpace(timestamp)
             ? null
-            : BuildWaybackDownloadUrl(timestamp, originalUrl);
+            : new ArchiveLocation(BuildWaybackDownloadUrl(timestamp, originalUrl));
     }
 
     /// <summary>
@@ -526,16 +551,47 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
     /// Downloads the packed course file. The Wayback Machine answers 503/502/504/429 when it is busy or
     /// wants fewer requests: wait 30 s, then 90 s (and at least as long as the shared pause it asked for) and
     /// try again, twice at most. Every attempt is charged to the shared archive budget.
+    /// A broken archive entry is no slow-down: an archived error page is replaced by the last capture, and a 503 of
+    /// this one level is tried once more after a minute.
     /// </summary>
-    private async Task DownloadFileAsync(string url, string outputPath, CancellationToken cancellationToken)
+    internal async Task DownloadFileAsync(long levelId, ArchiveLocation location, string outputPath, CancellationToken cancellationToken)
     {
         TimeSpan[] waits = [TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(90)];
+        var (url, later) = location;
+        var triedAgain = false;
         for (var attempt = 0; ; attempt++)
         {
             try
             {
-                await DownloadFileOnceAsync(url, outputPath, cancellationToken);
+                await DownloadFileOnceAsync(levelId, url, outputPath, cancellationToken);
                 return;
+            }
+            catch (ArchivedErrorException ex)
+            {
+                if (later == null)
+                {
+                    throw new HttpRequestException(
+                        $"The Wayback Machine only has an error page ({(int)ex.StatusCode!}) for this level, not the course file.",
+                        ex, ex.StatusCode);
+                }
+
+                AppLog.Info($"Level {levelId}: the first archived copy is an error page ({(int)ex.StatusCode!}); trying the last one.");
+                url = later;
+                later = null;
+                attempt--; // no wait and no try used up: this is a different capture
+            }
+            catch (CaptureUnavailableException ex)
+            {
+                if (triedAgain)
+                {
+                    throw new HttpRequestException(
+                        "The archived copy of this level cannot be read right now (503). Other levels still work; please try this one again later.",
+                        ex, ex.StatusCode);
+                }
+
+                triedAgain = true;
+                AppLog.Info($"Level {levelId}: the archived copy answers 503 although the lookup works; one more try in {WaybackPreviewFetcher.BrokenCaptureWait.TotalSeconds:0} s.");
+                await _delay(WaybackPreviewFetcher.BrokenCaptureWait, cancellationToken);
             }
             catch (HttpRequestException ex) when (ex.StatusCode is System.Net.HttpStatusCode.ServiceUnavailable
                                                       or System.Net.HttpStatusCode.BadGateway
@@ -551,12 +607,12 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
 
                 // the shared pause (set by a 429/503) is waited for before the next request as well
                 AppLog.Info($"The Wayback Machine answered {(int)ex.StatusCode!}; trying again in {waits[attempt].TotalSeconds:0} s at the earliest.");
-                await Task.Delay(waits[attempt], cancellationToken);
+                await _delay(waits[attempt], cancellationToken);
             }
         }
     }
 
-    private async Task DownloadFileOnceAsync(string url, string outputPath, CancellationToken cancellationToken)
+    private async Task DownloadFileOnceAsync(long levelId, string url, string outputPath, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.TryAddWithoutValidation("User-Agent", ArchiveUserAgent.Value);
@@ -584,6 +640,20 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
 
         using (response)
         {
+            if (WaybackPreviewFetcher.IsArchivedError(response))
+            {
+                ArchivePolicy?.Charge(startsChain: false, 0);
+                throw new ArchivedErrorException(response.StatusCode);
+            }
+
+            // a 503 for this one level is no slow-down yet; one with Retry-After or for a second level is
+            if (response.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable && response.Headers.RetryAfter == null &&
+                ArchivePolicy?.CaptureUnavailable(levelId) != true)
+            {
+                ArchivePolicy?.Charge(startsChain: false, 0);
+                throw new CaptureUnavailableException();
+            }
+
             if (!response.IsSuccessStatusCode)
             {
                 ArchivePolicy?.Charge(startsChain: false, 0, response.StatusCode, response.Headers.RetryAfter);
@@ -592,6 +662,7 @@ public sealed class LevelDownloadService(ProjectPaths paths, JsonStore store)
                     null, response.StatusCode);
             }
 
+            ArchivePolicy?.CaptureArrived();
             long bytes = 0;
             try
             {
