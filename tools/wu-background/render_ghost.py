@@ -1,15 +1,14 @@
 """NSMBU ghost house background, matched to an in-game screenshot.
 blender -b -P render_ghost.py -- <ghost.obj> <out.png> <height px> <samples>
 
-The frame holds three pillar pairs and two periods of the window wall, so it tiles. One tile is 99.3
-units. The wall is drawn at 1.5x: that gives the window size and spacing the game shows."""
+The frame holds three pillar pairs and two periods of the window wall, so it tiles. The viewer stretches it to the full course height. The wall is drawn at 1.5x: that gives the window size and spacing the game shows."""
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ns = {}; exec(open(os.path.join(HERE, 'blender_layers.py'), encoding='utf8').read(), ns)
 model, out, H, spp = sys.argv[sys.argv.index('--') + 1:][:4]
 WALL = dict(s=1.5, period=1430, dx=-310, dz=30)
 C = {'scene': 'L_ghost', 'model': model, 'tex': os.path.dirname(model),
-     'frame_w': 4290, 'xc': 1800, 'zc': -150, 'z_lo': -845, 'z_hi': 845,
+     'frame_w': 4290, 'xc': 1800, 'zc': -150, 'z_lo': -845, 'z_hi': 665,
      'layers': [
          {'match': ['haikei'], 's': 1, 'stretch': 3.0, 'alpha': False, 'flat': (0.02, 0.025, 0.09)},
          {'match': ['pPlane23'], 'hide': True},

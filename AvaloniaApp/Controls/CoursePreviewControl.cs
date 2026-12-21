@@ -429,7 +429,7 @@ public sealed class CoursePreviewControl : Control
         ["castle"] = 27,
         ["water"] = 27,
         ["underground"] = 26,
-        ["ghostHouse"] = 17,
+        ["ghostHouse"] = 27,
         ["airship"] = 27,
     };
 
