@@ -49,8 +49,10 @@ period that fits the frame, so the result tiles.
   `vcol` multiplies the texture by the mesh's vertex colours, as the game does.
 - `render_water.py`: underwater corals on a transparent background (1080 px, 48 samples).
   `water_post.py` puts them on the backdrop (the rip's `BG` mesh rendered alone and made tileable),
-  graded to the game's water colours, and adds the light shafts.
-- `render_underground.py`: cave wall (1080 px, 48 samples). `underground_post.py` grades it to the game's dark blue.
+  graded to the game's water colours, and adds the light shafts. Finally the image is rolled 1340 px
+  to the left, so a course starts at the same big island as in the game.
+- `render_underground.py`: the continuous cave wall and a second pass with only the side light (1080 px, 48 samples).
+  `underground_post.py` combines both and grades them to the game's dark blue.
 - `render_ghost.py`: ghost house, matched to an in-game screenshot (uses `blender_layers.py` and `flame.png`).
   `ghost_post.py` adds the darkness above the arches.
 - `render_airship.py`: airship sky, built from the rip's cloud textures at the size the game shows.
