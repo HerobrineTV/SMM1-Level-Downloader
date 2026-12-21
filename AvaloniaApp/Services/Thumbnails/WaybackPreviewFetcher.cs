@@ -59,6 +59,8 @@ public sealed class PreviewTraffic
     public HttpStatusCode? ThrottleStatus { get; private set; }
     /// <summary>Who reserved the chain (set by the policy).</summary>
     public ArchiveUse Use { get; internal init; }
+    internal PreviewPolicy? Policy { get; init; }
+    internal long LevelId { get; init; }
     internal void Dispatch() => Interlocked.Increment(ref _sends);
     internal void Read(int count) => Interlocked.Add(ref _bytes, count);
 
@@ -74,6 +76,8 @@ public enum FetchOutcome
     Captured,
     Missing,
     RateLimited,
+    /// <summary>The lookup works but the capture cannot be read: an archived error page, or a 503 twice.</summary>
+    BrokenCapture,
     HttpError,
     InvalidResponse,
     Network,
@@ -90,7 +94,9 @@ public sealed record FetchResult(FetchOutcome Outcome, ArchiveCapture? Capture =
 
 /// <summary>
 /// One preview acquisition chain: at most one Wayback locator request and one timestamp-pinned
-/// <c>if_</c> replay. No redirects, no retries, bounded bodies, header and total deadlines.
+/// <c>if_</c> replay. No redirects, bounded bodies, header and total deadlines. Two exceptions to one replay:
+/// when the first capture is an archived error page, the last capture is read instead, and a 503 of the archive
+/// itself right after a working lookup is tried once more after <see cref="BrokenCaptureWait"/>.
 /// The normal download pipeline keeps its own transport and never goes through this class.
 /// </summary>
 public sealed class WaybackPreviewFetcher
@@ -98,6 +104,8 @@ public sealed class WaybackPreviewFetcher
     public const int LocatorLimit = 256 * 1024;
     public const int ReplayLimit = 4 * 1024 * 1024;
     public const int ReservedBytes = LocatorLimit + ReplayLimit + 2;
+    /// <summary>Wait before the second try of a capture that answered 503 although the lookup worked.</summary>
+    public static readonly TimeSpan BrokenCaptureWait = TimeSpan.FromSeconds(60);
     private const string Wayback = "https://web.archive.org";
     private static readonly TimeSpan HeaderTimeout = TimeSpan.FromSeconds(20); // the archive often needs 6 to 15 s
     private static readonly TimeSpan ResponseTimeout = TimeSpan.FromSeconds(22);
@@ -106,9 +114,13 @@ public sealed class WaybackPreviewFetcher
 
     private readonly Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> _send;
 
-    public WaybackPreviewFetcher(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send)
+    private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+
+    public WaybackPreviewFetcher(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send,
+        Func<TimeSpan, CancellationToken, Task>? delay = null)
     {
         _send = send;
+        _delay = delay ?? Task.Delay;
     }
 
     /// <summary>
@@ -154,11 +166,51 @@ public sealed class WaybackPreviewFetcher
                     : new FetchResult(FetchOutcome.InvalidResponse);
             }
 
-            var replay = await ReadAsync($"{Wayback}/web/{stamp}if_/{target.Url}", ReplayLimit, isLocator: false, time,
-                traffic, chain.Token);
-            return replay.Outcome == FetchOutcome.Captured
-                ? new FetchResult(FetchOutcome.Captured, new ArchiveCapture(target, stamp, time, replay.Data!))
-                : new FetchResult(replay.Outcome);
+            var last = ParseLastCapture(locator.Data!);
+            var retried = false;
+            while (true)
+            {
+                var replay = await ReadAsync($"{Wayback}/web/{stamp}if_/{target.Url}", ReplayLimit, isLocator: false, time,
+                    traffic, chain.Token);
+                if (replay.Outcome == FetchOutcome.Captured)
+                {
+                    traffic.Policy?.CaptureArrived();
+                    return new FetchResult(FetchOutcome.Captured, new ArchiveCapture(target, stamp, time, replay.Data!));
+                }
+
+                if (replay.ArchivedError && last is { } later && later.Stamp != stamp)
+                {
+                    // the archive saved an error page first and the course file later
+                    (stamp, time) = later;
+                    last = null;
+                    continue;
+                }
+
+                if (!replay.Unavailable)
+                {
+                    return new FetchResult(replay.Outcome);
+                }
+
+                if (traffic.Policy?.CaptureUnavailable(target.LevelId) == true)
+                {
+                    traffic.Throttled(HttpStatusCode.ServiceUnavailable, null);
+                    return new FetchResult(FetchOutcome.RateLimited);
+                }
+
+                if (retried)
+                {
+                    return new FetchResult(FetchOutcome.BrokenCapture);
+                }
+
+                retried = true;
+                chain.CancelAfter(BrokenCaptureWait + ChainTimeout);
+                await _delay(BrokenCaptureWait, chain.Token).ConfigureAwait(false);
+                if (traffic.Policy is { } policy && policy.CooldownUntil > policy.Now)
+                {
+                    // another request was slowed down meanwhile: the pause holds for this one, too
+                    return new FetchResult(FetchOutcome.RateLimited);
+                }
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -186,7 +238,16 @@ public sealed class WaybackPreviewFetcher
         return allowed && path >= 0 && string.Equals(uri.PathAndQuery, route[path..], StringComparison.Ordinal) ? uri : null;
     }
 
-    private readonly record struct ReadResult(FetchOutcome Outcome, byte[]? Data = null);
+    /// <param name="ArchivedError">The capture itself is an error page the archive saved.</param>
+    /// <param name="Unavailable">The archive answered 503 for a capture its lookup had just named.</param>
+    private readonly record struct ReadResult(FetchOutcome Outcome, byte[]? Data = null, bool ArchivedError = false, bool Unavailable = false);
+
+    /// <summary>
+    /// True when an error answer is the archived page, not the archive's own answer: the Wayback Machine replays
+    /// the status of the original server and marks every replay with Memento-Datetime.
+    /// </summary>
+    internal static bool IsArchivedError(HttpResponseMessage response) =>
+        (int)response.StatusCode >= 400 && response.Headers.Contains("Memento-Datetime");
 
     private async Task<ReadResult> ReadAsync(string route, int limit, bool isLocator, DateTimeOffset? replayTime,
         PreviewTraffic traffic, CancellationToken chainToken)
@@ -226,6 +287,18 @@ public sealed class WaybackPreviewFetcher
             if (response.RequestMessage?.RequestUri is { } sent && sent.OriginalString != route)
             {
                 return new ReadResult(FetchOutcome.InvalidResponse);
+            }
+
+            if (!isLocator && IsArchivedError(response))
+            {
+                return new ReadResult(
+                    response.StatusCode == HttpStatusCode.NotFound ? FetchOutcome.Missing : FetchOutcome.BrokenCapture,
+                    ArchivedError: true);
+            }
+
+            if (!isLocator && response.StatusCode == HttpStatusCode.ServiceUnavailable && response.Headers.RetryAfter == null)
+            {
+                return new ReadResult(FetchOutcome.RateLimited, Unavailable: true);
             }
 
             if ((int)response.StatusCode == 429 || response.StatusCode == HttpStatusCode.ServiceUnavailable)
@@ -355,9 +428,7 @@ public sealed class WaybackPreviewFetcher
             }
 
             var candidate = value.GetString() ?? "";
-            if (candidate.Length != 14 || candidate.Any(c => c is < '0' or > '9') ||
-                !DateTimeOffset.TryParseExact(candidate, "yyyyMMddHHmmss", CultureInfo.InvariantCulture,
-                    DateTimeStyles.AssumeUniversal, out time))
+            if (!TryParseStamp(candidate, out time))
             {
                 return false;
             }
@@ -369,6 +440,24 @@ public sealed class WaybackPreviewFetcher
         {
             return false;
         }
+    }
+
+    private static bool TryParseStamp(string candidate, out DateTimeOffset time)
+    {
+        time = default;
+        return candidate.Length == 14 && candidate.All(c => c is >= '0' and <= '9') &&
+               DateTimeOffset.TryParseExact(candidate, "yyyyMMddHHmmss", CultureInfo.InvariantCulture,
+                   DateTimeStyles.AssumeUniversal, out time);
+    }
+
+    /// <summary>The last capture of a locator answer that <see cref="TryParseLocator"/> accepted, if it names a valid one.</summary>
+    private static (string Stamp, DateTimeOffset Time)? ParseLastCapture(byte[] body)
+    {
+        using var document = JsonDocument.Parse(StrictUtf8.GetString(body).TrimStart('\uFEFF'));
+        return document.RootElement.TryGetProperty("last_ts", out var last) && last.ValueKind == JsonValueKind.String &&
+               last.GetString() is { } stamp && TryParseStamp(stamp, out var time)
+            ? (stamp, time)
+            : null;
     }
 
     private static bool IsNullFirstTs(byte[] body)

@@ -48,6 +48,16 @@ public sealed class PreviewArchiveBudget(PreviewPolicy policy) : IArchiveBudget
         public void Throttled(TimeSpan? retryAfter) =>
             traffic.Throttled(HttpStatusCode.TooManyRequests, retryAfter is { } delta ? new RetryConditionHeaderValue(delta) : null);
 
+        public void CaptureUnavailable()
+        {
+            if (policy.CaptureUnavailable(levelId))
+            {
+                Throttled(null);
+            }
+        }
+
+        public void CaptureArrived() => policy.CaptureArrived();
+
         public void Dispose()
         {
             if (Interlocked.Exchange(ref _disposed, 1) == 0)

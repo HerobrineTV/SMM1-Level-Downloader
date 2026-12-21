@@ -19,6 +19,12 @@ public interface IArchiveChain : IDisposable
     void Sent();
     void Received(long bytes);
     void Throttled(TimeSpan? retryAfter);
+
+    /// <summary>The capture answered 503 although the lookup worked: one level alone is a broken entry, not a slow-down.</summary>
+    void CaptureUnavailable() => Throttled(null);
+
+    /// <summary>A capture arrived, so the archive does not slow us down.</summary>
+    void CaptureArrived() { }
 }
 
 /// <summary>Stand-alone budget for the server without the app: 10 chains per minute, 3 of them kept for the console.</summary>
@@ -65,28 +71,56 @@ public sealed class WaybackCourseFetcher(HttpClient http, IArchiveBudget? budget
         if (locator == null) return null;
         var locatorBytes = await locator.Content.ReadAsByteArrayAsync(timeout.Token);
         chain.Received(locatorBytes.Length);
-        string? stamp;
+        string? stamp, last;
         using (var doc = JsonDocument.Parse(locatorBytes))
         {
             stamp = doc.RootElement.TryGetProperty("first_ts", out var ts) && ts.ValueKind == JsonValueKind.String ? ts.GetString() : null;
+            last = doc.RootElement.TryGetProperty("last_ts", out var lts) && lts.ValueKind == JsonValueKind.String ? lts.GetString() : null;
         }
-        if (stamp == null || stamp.Length != 14 || !stamp.All(char.IsDigit)) return null;
+        if (!IsStamp(stamp)) return null;
 
-        using var capture = await SendAsync(chain, $"https://web.archive.org/web/{stamp}if_/{url}", timeout.Token);
+        var (first, archivedError) = await SendCaptureAsync(chain, stamp!, url, timeout.Token);
+        // the archive sometimes saved an error page first and the course file later
+        if (archivedError && IsStamp(last) && last != stamp) (first, _) = await SendCaptureAsync(chain, last!, url, timeout.Token);
+        using var capture = first;
         if (capture == null) return null;
+        chain.CaptureArrived();
         if (capture.Content.Headers.ContentLength > MaxCourseBytes) return null;
         var bytes = await capture.Content.ReadAsByteArrayAsync(timeout.Token);
         chain.Received(bytes.Length);
         return bytes.Length is > 0 and <= MaxCourseBytes ? bytes : null;
     }
 
-    private async Task<HttpResponseMessage?> SendAsync(IArchiveChain chain, string url, CancellationToken token)
+    private static bool IsStamp(string? stamp) => stamp is { Length: 14 } && stamp.All(char.IsDigit);
+
+    /// <summary>One capture; ArchivedError when it is an error page the archive saved (marked with Memento-Datetime).</summary>
+    private async Task<(HttpResponseMessage? Response, bool ArchivedError)> SendCaptureAsync(IArchiveChain chain, string stamp, string url, CancellationToken token)
+    {
+        var archivedError = false;
+        var response = await SendAsync(chain, $"https://web.archive.org/web/{stamp}if_/{url}", token, failed =>
+        {
+            archivedError = failed.Headers.Contains("Memento-Datetime");
+            if (archivedError) return true;
+            if (failed.StatusCode != HttpStatusCode.ServiceUnavailable || failed.Headers.RetryAfter != null) return false;
+            chain.CaptureUnavailable();
+            return true;
+        });
+        return (response, archivedError);
+    }
+
+    /// <param name="handled">Looks at an error answer first; true when it is no general slow-down.</param>
+    private async Task<HttpResponseMessage?> SendAsync(IArchiveChain chain, string url, CancellationToken token, Func<HttpResponseMessage, bool>? handled = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.TryAddWithoutValidation("Accept", "*/*");
         request.Headers.TryAddWithoutValidation("Cache-Control", "no-cache");
         chain.Sent();
         var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+        if ((int)response.StatusCode >= 400 && handled?.Invoke(response) == true)
+        {
+            response.Dispose();
+            return null;
+        }
         if ((int)response.StatusCode == 429 || response.StatusCode == HttpStatusCode.ServiceUnavailable)
         {
             chain.Throttled(response.Headers.RetryAfter?.Delta);
