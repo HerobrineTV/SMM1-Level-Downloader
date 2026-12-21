@@ -21,7 +21,7 @@ DEFAULTS = dict(
     back_dim=0.55, mid_dim=0.8, glow_back=400.0,
     sky_col=(0.9, 0.35, 0.15), cloud_col=(0.08, 0.02, 0.03),
     torch_col=(1.0, 0.55, 0.2), torch_str=3.0,
-    stone_sat=0.72, beam_alpha=0.0005,
+    stone_sat=0.72, beam_alpha=0.00008,
     flame_img='flame.png', flame_str=0.8, flame_h=1.7, flame_aspect=798/1176, flame_sink=0.1, beam_shear=(0.45, 0.9),
 )
 
