@@ -15,7 +15,7 @@ C = {'scene': 'L_water', 'model': model, 'tex': os.path.dirname(model),
      'frame_w': 8000, 'xc': 0, 'zc': 0, 'z_lo': -900, 'z_hi': 1040,
      'layers': [
          {'match': ['Front1', 'BG'], 'hide': True},
-         {'match': ['Hiratake'], 's': 1.0, 'stretch': 1.0, 'alpha_mul': 0.88, 'tint': (0.42, 0.62, 0.72), 'fog': (0.45, (0.04, 0.27, 0.33))},
+         {'match': ['Hiratake'], 's': 1.0, 'stretch': 1.0, 'alpha_mul': 0.88, 'tint': (0.42, 0.62, 0.72), 'fog': (0.15, (0.04, 0.27, 0.33))},
          {'match': ['pPlane71'], 's': 1.0, 'stretch': 1.0},
          {'match': ['Sekityu'], 's': 1.0, 'stretch': 1.0, 'vcol': True, 'tint': (0.42, 0.72, 1.35)},
          {'match': ['egg'], 's': 1.0, 'stretch': 1.0, 'vcol': True, 'emit': 2.8, 'sat': 0.8, 'tint': (1.3, 1.0, 1.0), 'fog': (0.06, WATER)},
@@ -56,10 +56,10 @@ for o in meshes:
         # Its vertex colours are reddish, the game shows blue rock: use them as shading only.
         ca = o.data.color_attributes['Attribute']; v = np.empty(len(ca.data) * 4, np.float32); ca.data.foreach_get('color', v)
         v = v.reshape(-1, 4); v[:, :3] = np.clip(v[:, :3].min(1) ** 0.5 * 1.15, 0.3, 1)[:, None]; ca.data.foreach_set('color', v.ravel())
-        dark = {l.vertex_index for l in o.data.loops if o.data.vertices[l.vertex_index].co.z < -400}   # the foot lies in shadow
+        dark = {l.vertex_index for l in o.data.loops if o.data.vertices[l.vertex_index].co.z < -365}   # the foot lies in shadow
         for i, c in enumerate(ca.data):
             if (o.data.loops[i].vertex_index if ca.domain == 'CORNER' else i) in dark:
-                c.color = (0.1, 0.1, 0.1, 1)
+                c.color = (0.03, 0.03, 0.03, 1)
     bm, ps = parts(o); dead = []
     far = o.name.startswith('Hiratake')
     moved = set()
@@ -84,3 +84,19 @@ for o in meshes:
     for j in (-1, 1):
         c = o.copy(); c.location.x += j * 8000; sc.collection.objects.link(c)
 ns['render'](C, os.path.abspath(out), int(H), int(spp))
+# Second pass for water_post.py: red = how far a surface faces up, green = how edge-on it is,
+# blue = distance to the camera (near 0, far 1).
+for m in {o.active_material for o in sc.objects if o.type == 'MESH' and not o.hide_render}:
+    nt = m.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+    geo = nt.nodes.new('ShaderNodeNewGeometry'); sep = nt.nodes.new('ShaderNodeSeparateXYZ')
+    rng = nt.nodes.new('ShaderNodeMapRange')
+    rng.inputs['From Min'].default_value = 3600; rng.inputs['From Max'].default_value = 12000
+    nt.links.new(geo.outputs['Position'], sep.inputs[0]); nt.links.new(sep.outputs['Y'], rng.inputs['Value'])
+    up = nt.nodes.new('ShaderNodeSeparateXYZ'); half = nt.nodes.new('ShaderNodeMapRange'); half.inputs['From Min'].default_value = -1
+    nt.links.new(geo.outputs['Normal'], up.inputs[0]); nt.links.new(up.outputs['Z'], half.inputs['Value'])
+    lw = nt.nodes.new('ShaderNodeLayerWeight'); lw.inputs['Blend'].default_value = 0.5
+    rgb = nt.nodes.new('ShaderNodeCombineColor')
+    nt.links.new(half.outputs[0], rgb.inputs[0]); nt.links.new(lw.outputs['Facing'], rgb.inputs[1]); nt.links.new(rng.outputs[0], rgb.inputs[2])
+    nt.links.new(rgb.outputs[0], bsdf.inputs['Emission Color']); bsdf.inputs['Emission Strength'].default_value = 1
+ns['render'](C, os.path.abspath(out).replace('.png', '_shape.png'), int(H), 16)

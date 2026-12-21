@@ -47,9 +47,11 @@ period that fits the frame, so the result tiles.
 
 - `blender_layers.py`: generic layered renderer, `build(cfg)` / `render(cfg, out, H, samples)`.
   `vcol` multiplies the texture by the mesh's vertex colours, as the game does.
-- `render_water.py`: underwater corals on a transparent background (1080 px, 48 samples).
+- `render_water.py`: underwater corals on a transparent background (1080 px, 48 samples), and a second image with
+  the shape of the surfaces and their distance, which the filter needs.
   `water_post.py` puts them on the backdrop (the rip's `BG` mesh rendered alone and made tileable),
-  graded to the game's water colours, and adds the light shafts. Finally the image is rolled 1340 px
+  graded to the game's water colours, and is the underwater filter: sunlight from above, haze by depth,
+  the light net on the rocks (`ami.png` from the rip), light shafts and a soft glow. Finally the image is rolled 1340 px
   to the left, so a course starts at the same big island as in the game.
 - `render_underground.py`: the continuous cave wall and a second pass with only the side light (1080 px, 48 samples).
   `underground_post.py` combines both and grades them to the game's dark blue.
