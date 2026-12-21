@@ -7,6 +7,7 @@ game shows. One unit is one tile, z = 0 is the course bottom, the frame repeats 
 import bpy, math, os, sys
 tex, out, H, spp = sys.argv[sys.argv.index('--') + 1:][:4]
 FRAME, TOP = 26.0, 27.0
+VIEW = 15.2  # tiles of game view in the image; the viewer stretches them to the full course height
 bpy.ops.wm.read_homefile(use_empty=True)
 sc = bpy.context.scene
 
@@ -111,7 +112,7 @@ for i, (x, z, w, h) in enumerate(((6.8, 3.6, 10.5, 4.4), (8.2, 6.2, 2.2, 0.9), (
 
 cd = bpy.data.cameras.new('cam'); cd.type = 'ORTHO'; cd.sensor_fit = 'HORIZONTAL'; cd.ortho_scale = FRAME
 cam = bpy.data.objects.new('cam', cd); sc.collection.objects.link(cam); sc.camera = cam
-cam.location = (FRAME / 2, -50, TOP / 2); cam.rotation_euler = (math.radians(90), 0, 0)
+cam.location = (FRAME / 2, -50, VIEW / 2); cam.rotation_euler = (math.radians(90), 0, 0)
 sc.render.engine = 'CYCLES'; sc.cycles.samples = int(spp); sc.cycles.use_denoising = False
 sc.cycles.max_bounces = 0; sc.cycles.transparent_max_bounces = 64
 prefs = bpy.context.preferences.addons['cycles'].preferences
@@ -119,6 +120,6 @@ prefs.compute_device_type = 'OPTIX'; prefs.get_devices()
 for d in prefs.devices:
     d.use = d.type == 'OPTIX'
 sc.cycles.device = 'GPU'; sc.view_settings.view_transform = 'Standard'
-sc.render.resolution_y = int(H); sc.render.resolution_x = round(int(H) * FRAME / TOP); sc.render.resolution_percentage = 100
+sc.render.resolution_y = int(H); sc.render.resolution_x = round(int(H) * FRAME / VIEW); sc.render.resolution_percentage = 100
 sc.render.image_settings.file_format = 'PNG'; sc.render.filepath = os.path.abspath(out)
 bpy.ops.render.render(write_still=True)
