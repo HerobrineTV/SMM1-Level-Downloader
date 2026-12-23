@@ -89,24 +89,7 @@
         <Grid RowDefinitions="Auto,*" Margin="0,12,0,0">
           <Border Classes="panel" Grid.Row="0">
             <StackPanel Spacing="10">
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock x:Name="SearchCoursesTitle" Text="Search Courses" Classes="sectionTitle" VerticalAlignment="Center" />
-                <Button x:Name="SearchFilterButton"
-                        Grid.Column="1"
-                        Classes="dsFilterButton"
-                        Click="SearchFilterButton_OnClick">
-                  <StackPanel Orientation="Horizontal" Spacing="7">
-                    <!-- Funnel icon -->
-                    <Path Classes="dsIcon"
-                          Width="14"
-                          Height="14"
-                          Stretch="Uniform"
-                          VerticalAlignment="Center"
-                          Data="M2,3 L22,3 L14,13 L14,21 L10,19 L10,13 Z" />
-                    <TextBlock x:Name="SearchFilterButtonText" Text="Filter" VerticalAlignment="Center" />
-                  </StackPanel>
-                </Button>
-              </Grid>
+              <TextBlock x:Name="SearchCoursesTitle" Text="Search Courses" Classes="sectionTitle" />
               <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                 <TextBox x:Name="SearchTextBox"
                          KeyDown="SearchTextBox_OnKeyDown"
@@ -132,83 +115,16 @@
                     <TextBlock x:Name="SearchButtonText" Text="Search" VerticalAlignment="Center" />
                   </StackPanel>
                 </Button>
-                <Button x:Name="RandomButton" Grid.Column="2" Content="Random" Click="RandomButton_OnClick" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                  <Button x:Name="RandomButton" Content="Random" CornerRadius="8,0,0,8" Click="RandomButton_OnClick" />
+                  <!-- How many random levels to load -->
+                  <Button x:Name="RandomCountButton" CornerRadius="0,8,8,0" Padding="7,7" Margin="-1,0,0,0">
+                    <Path Classes="dsIcon dsChevron" Height="6" Data="M6,9 L12,15 L18,9" />
+                  </Button>
+                </StackPanel>
               </Grid>
 
-              <Border x:Name="SearchFilterPanel" Classes="dsSection" Padding="14,12" IsVisible="False">
-                <StackPanel Spacing="10">
-                  <StackPanel Spacing="4">
-                    <TextBlock x:Name="SearchInLabel" Text="Search in" Classes="dsCaption" FontWeight="SemiBold" />
-                    <WrapPanel ItemSpacing="14" LineSpacing="4">
-                      <CheckBox x:Name="SearchLevelNameCheckBox" Content="Level Name" />
-                      <CheckBox x:Name="SearchLevelIdCheckBox" Content="Level ID" />
-                      <CheckBox x:Name="SearchCreatorNameCheckBox" Content="Creator Name" />
-                      <CheckBox x:Name="SearchCreatorIdCheckBox" Content="Creator ID" />
-                    </WrapPanel>
-                  </StackPanel>
-                  <StackPanel Spacing="4">
-                    <TextBlock x:Name="FilterAndSortLabel" Text="Filter and sort" Classes="dsCaption" FontWeight="SemiBold" />
-                    <WrapPanel ItemSpacing="8" LineSpacing="6">
-                      <TextBox x:Name="FilterMinStarsTextBox" Width="140" Watermark="Min Stars" />
-                      <TextBox x:Name="FilterMaxStarsTextBox" Width="140" Watermark="Max Stars" />
-                      <TextBox x:Name="FilterMinClearRateTextBox" Width="140" Watermark="Min Clear Rate %" />
-                      <TextBox x:Name="FilterMaxClearRateTextBox" Width="140" Watermark="Max Clear Rate %" />
-                    </WrapPanel>
-                    <WrapPanel ItemSpacing="8" LineSpacing="6">
-                      <TextBox x:Name="FilterMinAttemptsTextBox" Width="140" Watermark="Min Attempts" />
-                      <TextBox x:Name="FilterMaxAttemptsTextBox" Width="140" Watermark="Max Attempts" />
-                      <TextBox x:Name="FilterMinClearsTextBox" Width="140" Watermark="Min Clears" />
-                      <TextBox x:Name="FilterMaxClearsTextBox" Width="140" Watermark="Max Clears" />
-                    </WrapPanel>
-                    <WrapPanel ItemSpacing="8" LineSpacing="6">
-                      <CalendarDatePicker x:Name="FilterUploadFromPicker" Width="160" Watermark="Uploaded from" SelectedDateFormat="Short" />
-                      <CalendarDatePicker x:Name="FilterUploadToPicker" Width="160" Watermark="Uploaded until" SelectedDateFormat="Short" />
-                      <TextBox x:Name="FilterMinObjectsTextBox" Width="140" Watermark="Min Objects" />
-                      <TextBox x:Name="FilterMaxObjectsTextBox" Width="140" Watermark="Max Objects" />
-                      <TextBox x:Name="FilterMinTimeLimitTextBox" Width="140" Watermark="Min Time Limit" />
-                      <TextBox x:Name="FilterMaxTimeLimitTextBox" Width="140" Watermark="Max Time Limit" />
-                    </WrapPanel>
-                  </StackPanel>
-                  <StackPanel Spacing="4">
-                    <TextBlock x:Name="FilterStyleLabel" Text="Game style and theme" Classes="dsCaption" FontWeight="SemiBold" />
-                    <controls:CourseStyleFilterBar x:Name="SearchStyleFilterBar" Margin="0,0,0,-6" />
-                    <CheckBox x:Name="FilterOnlyWithCourseFileCheckBox" Content="Only courses with a stored course file" />
-                    <TextBlock x:Name="FilterDetailsHintText"
-                               Classes="muted"
-                               FontSize="11"
-                               TextWrapping="Wrap"
-                               Text="Game style, theme, objects, time limit and stored course files are only known for levels the crawler has already read." />
-                  </StackPanel>
-                  <StackPanel Spacing="4">
-                    <TextBlock x:Name="SortByLabel" Text="Sort by" Classes="dsCaption" FontWeight="SemiBold" />
-                    <WrapPanel ItemSpacing="8" LineSpacing="6">
-                    <ComboBox x:Name="SearchOrderByComboBox" MinWidth="200">
-                      <ComboBoxItem x:Name="OrderByNewestItem" Content="Newest in database" Tag="entry" />
-                      <ComboBoxItem x:Name="OrderByUploadDateItem" Content="Upload date" Tag="uploaddate" />
-                      <ComboBoxItem x:Name="OrderByClearRateItem" Content="Clear rate" Tag="clearrate" />
-                      <ComboBoxItem x:Name="OrderByStarsItem" Content="Stars" Tag="stars" />
-                      <ComboBoxItem x:Name="OrderByAttemptsItem" Content="Total attempts" Tag="attempts" />
-                      <ComboBoxItem x:Name="OrderByClearsItem" Content="Clears" Tag="clears" />
-                      <ComboBoxItem x:Name="OrderByFailuresItem" Content="Failures" Tag="failures" />
-                      <ComboBoxItem x:Name="OrderByDownloadsItem" Content="Downloads" Tag="downloads" />
-                      <ComboBoxItem x:Name="OrderByWorldRecordItem" Content="World record time" Tag="worldrecord" />
-                      <ComboBoxItem x:Name="OrderByFirstClearItem" Content="First clear time" Tag="firstclear" />
-                      <ComboBoxItem x:Name="OrderByClearCheckDeathsItem" Content="Deaths during clear check" Tag="clearcheckdeaths" />
-                      <ComboBoxItem x:Name="OrderByObjectCountItem" Content="Object count" Tag="objcount" />
-                      <ComboBoxItem x:Name="OrderByCourseLengthItem" Content="Course length" Tag="coursewidth" />
-                      <ComboBoxItem x:Name="OrderByTimeLimitItem" Content="Time limit" Tag="timelimit" />
-                      <ComboBoxItem x:Name="OrderByGameStyleItem" Content="Game style" Tag="gamestyle" />
-                      <ComboBoxItem x:Name="OrderByThemeItem" Content="Theme" Tag="theme" />
-                      <ComboBoxItem x:Name="OrderByEditTimeItem" Content="Last edited" Tag="edittime" />
-                    </ComboBox>
-                    <ComboBox x:Name="SearchOrderDirectionComboBox" MinWidth="130">
-                      <ComboBoxItem x:Name="OrderDescendingItem" Content="Descending" Tag="desc" />
-                      <ComboBoxItem x:Name="OrderAscendingItem" Content="Ascending" Tag="asc" />
-                    </ComboBox>
-                    </WrapPanel>
-                  </StackPanel>
-                </StackPanel>
-              </Border>
+              <controls:SearchFilterBar x:Name="SearchFilters" OptionsChanged="SearchFilters_OnOptionsChanged" />
               <WrapPanel>
                 <CheckBox x:Name="DownloadToPackCheckBox" Content="Save in Level Pack" />
                 <AutoCompleteBox x:Name="PackNameTextBox"

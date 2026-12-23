@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using Avalonia;
 using Avalonia.Headless;
+using Avalonia.Threading;
 using SkiaSharp;
 using SMMDownloader.Avalonia.Services.Thumbnails;
 
@@ -12,27 +13,41 @@ namespace SMMDownloader.Avalonia.Tests;
 /// </summary>
 internal static class SyntheticCourse
 {
+    // Avalonia belongs to the thread that sets it up. The tests run on changing pool threads, so it gets
+    // one of its own that keeps working through the dispatcher queue.
     private static readonly Lazy<bool> AvaloniaReady = new(() =>
     {
-        // Setup installs Avalonia's synchronization context on this thread; restore the test's own
-        // context so async tests do not post continuations to a dispatcher nobody runs.
-        var context = SynchronizationContext.Current;
-        try
+        var ready = new TaskCompletionSource();
+        new Thread(() =>
         {
-            AppBuilder.Configure<Application>()
-                .UseSkia()
-                .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
-                .SetupWithoutStarting();
-        }
-        finally
-        {
-            SynchronizationContext.SetSynchronizationContext(context);
-        }
+            try
+            {
+                AppBuilder.Configure<Application>()
+                    .UseSkia()
+                    .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+                    .SetupWithoutStarting();
+                ready.SetResult();
+            }
+            catch (Exception ex)
+            {
+                ready.SetException(ex);
+                return;
+            }
 
+            Dispatcher.UIThread.MainLoop(CancellationToken.None);
+        }) { IsBackground = true, Name = "Avalonia UI" }.Start();
+        ready.Task.GetAwaiter().GetResult();
         return true;
     });
 
     public static void EnsureAvalonia() => _ = AvaloniaReady.Value;
+
+    /// <summary>Runs code that creates or changes controls on Avalonia's own thread.</summary>
+    public static void OnUiThread(Action action)
+    {
+        EnsureAvalonia();
+        Dispatcher.UIThread.Invoke(action);
+    }
 
     public static byte[] Cdt(int seed, uint objectCount = 3)
     {

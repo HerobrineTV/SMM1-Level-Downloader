@@ -19,6 +19,7 @@ public class CourseStyleFilterBar : WrapPanel
     private readonly HashSet<CourseTheme> _themes = [];
     private readonly List<(Button Chip, Func<bool> IsSelected)> _chips = [];
     private readonly Button _clearChip;
+    private readonly Border _separator;
 
     public event EventHandler? FilterChanged;
 
@@ -33,14 +34,15 @@ public class CourseStyleFilterBar : WrapPanel
             AddChip(badge, CourseStyleNames.GameStyleName(style), () => _gameStyles.Contains(style), () => Toggle(_gameStyles, style));
         }
 
-        Children.Add(new Border
+        _separator = new Border
         {
             Width = 1,
             Height = 22,
             Margin = new Thickness(4, 0, 10, 6),
             Background = new SolidColorBrush(Color.FromArgb(50, 16, 24, 40)),
             VerticalAlignment = VerticalAlignment.Center
-        });
+        };
+        Children.Add(_separator);
 
         foreach (var theme in CourseStyleNames.AllThemes)
         {
@@ -72,6 +74,19 @@ public class CourseStyleFilterBar : WrapPanel
         {
             ToolTip.SetTip(_clearChip, value);
             AutomationProperties.SetName(_clearChip, value);
+        }
+    }
+
+    /// <summary>Themes in a row of their own below the game styles, for narrow places.</summary>
+    public bool IsStacked
+    {
+        get => _separator.Height == 0;
+        set
+        {
+            // An empty element as wide as the panel fills a line, so the themes start on the next one.
+            _separator.Width = value ? 300 : 1;
+            _separator.Height = value ? 0 : 22;
+            _separator.Margin = value ? default : new Thickness(4, 0, 10, 6);
         }
     }
 

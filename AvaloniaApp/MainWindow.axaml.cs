@@ -69,6 +69,8 @@ public sealed partial class MainWindow : Window
     private int _currentSearchPage = 1;
     private bool _isLoadingSearchPage;
     private bool _hasMoreSearchPages;
+    private bool _searchAgain;
+    private static readonly int[] RandomLevelCounts = [1, 5, 10, 20];
     private LevelInfo? _selectedSearchResult;
     private LevelInfo? _lastMultiSelectedSearchResult;
     private string _currentProfileUserName = "";
@@ -108,6 +110,7 @@ public sealed partial class MainWindow : Window
     {
         ArchiveUserAgent.Value = $"SMM1-Level-Downloader/{CurrentReleaseTag} (+{ArchiveUserAgent.ProjectUrl})";
         InitializeComponent();
+        InitializeRandomCountMenu();
         AppLog.Initialize(Path.Combine(_paths.DataDirectory, "Logs"));
 
         _restoreOutcome = new RestoreService(_paths.DataDirectory).ApplyPending();
@@ -414,11 +417,70 @@ public sealed partial class MainWindow : Window
         SetSearchRunning(true);
         try
         {
-            await SearchAsync();
+            do
+            {
+                _searchAgain = false;
+                await SearchAsync();
+            } while (_searchAgain);
         }
         finally
         {
             SetSearchRunning(false);
+        }
+    }
+
+    /// <summary>Changed filters or sorting apply to the shown search right away (not to random levels).</summary>
+    private void SearchFilters_OnOptionsChanged(object? sender, EventArgs e)
+    {
+        if (_isLoadingSettings)
+        {
+            return;
+        }
+
+        if (!SearchButton.IsEnabled)
+        {
+            // The running search still uses the old options.
+            _searchAgain = true;
+        }
+        else if (_currentSearchPhrase.Length > 0 && _currentSearchPhrase == SearchTextBox.Text?.Trim())
+        {
+            SearchButton_OnClick(SearchButton, new RoutedEventArgs(Button.ClickEvent));
+        }
+        else
+        {
+            SaveSettingsFromUi();
+            _store.SaveSettings(_settings);
+        }
+    }
+
+    private void InitializeRandomCountMenu()
+    {
+        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
+        foreach (var count in RandomLevelCounts)
+        {
+            var item = new MenuItem { Tag = count, ToggleType = MenuItemToggleType.Radio };
+            item.Click += (_, _) =>
+            {
+                _settings.RandomLevelCount = count;
+                _store.SaveSettings(_settings);
+                UpdateRandomButton();
+            };
+            menu.Items.Add(item);
+        }
+
+        RandomCountButton.Flyout = menu;
+    }
+
+    private void UpdateRandomButton()
+    {
+        var count = _settings.RandomLevelCount;
+        RandomButton.Content = count > 1 ? $"{T("Random")} ({count})" : T("Random");
+        ToolTip.SetTip(RandomCountButton, T("RandomCount"));
+        global::Avalonia.Automation.AutomationProperties.SetName(RandomCountButton, T("RandomCount"));
+        foreach (var item in ((MenuFlyout)RandomCountButton.Flyout!).Items.OfType<MenuItem>())
+        {
+            item.Header = item.Tag is 1 ? T("RandomCountOne") : string.Format(T("RandomCountMany"), item.Tag);
+            item.IsChecked = Equals(item.Tag, count);
         }
     }
 
@@ -442,7 +504,7 @@ public sealed partial class MainWindow : Window
 
             SetBusy("Searching courses...");
             var filters = _settings.SearchParams.Filters.Clone();
-            var results = await _apiClient.SearchAsync(_settings, phrase, 1, token, filters);
+            var (results, hasMore) = await _apiClient.SearchPageAsync(_settings, phrase, 1, token, filters);
             _isDownloadMultiSelectMode = false;
             _lastMultiSelectedSearchResult = null;
             SelectAllDownloadButton.IsVisible = false;
@@ -456,7 +518,7 @@ public sealed partial class MainWindow : Window
             _currentSearchPhrase = phrase;
             _currentSearchFilters = filters;
             _currentSearchPage = 1;
-            _hasMoreSearchPages = results.Count > 0;
+            _hasMoreSearchPages = hasMore;
             UpdateLoadMoreSearchResultsButton();
             UpdateDownloadMultiSelectUi();
             _settings.LastSearchPhrase = phrase;
@@ -472,7 +534,7 @@ public sealed partial class MainWindow : Window
         {
             SaveSettingsFromUi();
             SetBusy("Loading random course...");
-            var results = await _apiClient.RandomAsync(_settings, token, _settings.SearchParams.Filters);
+            var results = await _apiClient.RandomAsync(_settings, token, _settings.SearchParams.Filters, _settings.RandomLevelCount);
             _isDownloadMultiSelectMode = false;
             _lastMultiSelectedSearchResult = null;
             SelectAllDownloadButton.IsVisible = false;
@@ -540,7 +602,7 @@ public sealed partial class MainWindow : Window
             SaveSettingsFromUi();
             var nextPage = _currentSearchPage + 1;
             SetStatus($"Loading search page {nextPage}...");
-            var results = await _apiClient.SearchAsync(_settings, _currentSearchPhrase, nextPage, CancellationToken.None, _currentSearchFilters);
+            var (results, hasMore) = await _apiClient.SearchPageAsync(_settings, _currentSearchPhrase, nextPage, CancellationToken.None, _currentSearchFilters);
             if (results.Count == 0)
             {
                 _hasMoreSearchPages = false;
@@ -564,6 +626,7 @@ public sealed partial class MainWindow : Window
             }
 
             _currentSearchPage = nextPage;
+            _hasMoreSearchPages = hasMore;
             SetStatus($"Loaded {SearchResultCount} courses.");
         }
         catch (Exception ex)
@@ -2639,11 +2702,7 @@ public sealed partial class MainWindow : Window
         try
         {
             SearchTextBox.Text = _settings.LastSearchPhrase;
-            SearchLevelNameCheckBox.IsChecked = _settings.SearchParams.LevelName;
-            SearchLevelIdCheckBox.IsChecked = _settings.SearchParams.LevelID;
-            SearchCreatorNameCheckBox.IsChecked = _settings.SearchParams.CreatorName;
-            SearchCreatorIdCheckBox.IsChecked = _settings.SearchParams.CreatorID;
-            LoadSearchFiltersIntoUi(_settings.SearchParams.Filters);
+            SearchFilters.Load(_settings.SearchParams);
             HideViewerInfoCheckBox.IsChecked = _settings.HideViewerInfo;
             DebugLevelViewerCheckBox.IsChecked = _settings.Debug.LevelViewer;
             DebugTileRegionsCheckBox.IsChecked = _settings.Debug.TileRegions;
@@ -2676,11 +2735,7 @@ public sealed partial class MainWindow : Window
     private void SaveSettingsFromUi()
     {
         _settings.LastSearchPhrase = SearchTextBox.Text?.Trim() ?? "";
-        _settings.SearchParams.LevelName = SearchLevelNameCheckBox.IsChecked == true;
-        _settings.SearchParams.LevelID = SearchLevelIdCheckBox.IsChecked == true;
-        _settings.SearchParams.CreatorName = SearchCreatorNameCheckBox.IsChecked == true;
-        _settings.SearchParams.CreatorID = SearchCreatorIdCheckBox.IsChecked == true;
-        _settings.SearchParams.Filters = ReadSearchFiltersFromUi();
+        SearchFilters.Save(_settings.SearchParams);
         _settings.HideViewerInfo = HideViewerInfoCheckBox.IsChecked == true;
         SaveDebugSettingsFromUi();
         _settings.UseProxy = UseProxyCheckBox.IsChecked == true;
@@ -2700,113 +2755,6 @@ public sealed partial class MainWindow : Window
         _settings.ReleaseChannel =
             ReleaseChannel.Normalize((ReleaseChannelComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString());
         _settings.Theme = AppThemeService.Normalize((ThemeComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString());
-    }
-
-    private void LoadSearchFiltersIntoUi(SearchFilters filters)
-    {
-        FilterMinStarsTextBox.Text = filters.MinStars?.ToString(CultureInfo.InvariantCulture) ?? "";
-        FilterMaxStarsTextBox.Text = filters.MaxStars?.ToString(CultureInfo.InvariantCulture) ?? "";
-        FilterMinClearRateTextBox.Text = filters.MinClearRate?.ToString("0.##", CultureInfo.InvariantCulture) ?? "";
-        FilterMaxClearRateTextBox.Text = filters.MaxClearRate?.ToString("0.##", CultureInfo.InvariantCulture) ?? "";
-        FilterMinAttemptsTextBox.Text = filters.MinAttempts?.ToString(CultureInfo.InvariantCulture) ?? "";
-        FilterMaxAttemptsTextBox.Text = filters.MaxAttempts?.ToString(CultureInfo.InvariantCulture) ?? "";
-        FilterMinClearsTextBox.Text = filters.MinClears?.ToString(CultureInfo.InvariantCulture) ?? "";
-        FilterMaxClearsTextBox.Text = filters.MaxClears?.ToString(CultureInfo.InvariantCulture) ?? "";
-        FilterMinObjectsTextBox.Text = filters.MinObjects?.ToString(CultureInfo.InvariantCulture) ?? "";
-        FilterMaxObjectsTextBox.Text = filters.MaxObjects?.ToString(CultureInfo.InvariantCulture) ?? "";
-        FilterMinTimeLimitTextBox.Text = filters.MinTimeLimit?.ToString(CultureInfo.InvariantCulture) ?? "";
-        FilterMaxTimeLimitTextBox.Text = filters.MaxTimeLimit?.ToString(CultureInfo.InvariantCulture) ?? "";
-        FilterUploadFromPicker.SelectedDate = ParseFilterDate(filters.UploadFrom);
-        FilterUploadToPicker.SelectedDate = ParseFilterDate(filters.UploadTo);
-        SearchStyleFilterBar.SetSelection(
-            filters.GameStyles.Select(CourseStyleInfo.ParseGameStyle),
-            filters.Themes.Select(CourseStyleInfo.ParseTheme));
-        FilterOnlyWithCourseFileCheckBox.IsChecked = filters.OnlyWithCourseFile;
-        SelectComboBoxItemByTag(SearchOrderByComboBox, filters.OrderBy);
-        SelectComboBoxItemByTag(SearchOrderDirectionComboBox, filters.OrderDirection);
-        UpdateSearchFilterButton();
-    }
-
-    private void SearchFilterButton_OnClick(object? sender, RoutedEventArgs e)
-    {
-        SearchFilterPanel.IsVisible = !SearchFilterPanel.IsVisible;
-        SearchFilterButton.Classes.Set("open", SearchFilterPanel.IsVisible);
-        UpdateSearchFilterButton();
-    }
-
-    /// <summary>"Filter" plus the number of active filters, so hidden filters are not forgotten.</summary>
-    private void UpdateSearchFilterButton()
-    {
-        var filters = ReadSearchFiltersFromUi();
-        var active = filters.ActiveRangeFilterCount +
-                     (filters.OrderBy != "entry" || filters.OrderDirection != "desc" ? 1 : 0);
-        SearchFilterButtonText.Text = active > 0 ? $"{T("Filter")} ({active})" : T("Filter");
-        SearchFilterButton.Classes.Set("active", active > 0);
-        SearchInLabel.Text = T("SearchIn");
-        FilterAndSortLabel.Text = T("Filter");
-        SortByLabel.Text = T("SortBy");
-        FilterStyleLabel.Text = T("FilterStyle");
-    }
-    private SearchFilters ReadSearchFiltersFromUi()
-    {
-        return new SearchFilters
-        {
-            MinStars = ParseFilterInteger(FilterMinStarsTextBox.Text),
-            MaxStars = ParseFilterInteger(FilterMaxStarsTextBox.Text),
-            MinClearRate = ParseFilterNumber(FilterMinClearRateTextBox.Text, 0, 100),
-            MaxClearRate = ParseFilterNumber(FilterMaxClearRateTextBox.Text, 0, 100),
-            MinAttempts = ParseFilterInteger(FilterMinAttemptsTextBox.Text),
-            MaxAttempts = ParseFilterInteger(FilterMaxAttemptsTextBox.Text),
-            MinClears = ParseFilterInteger(FilterMinClearsTextBox.Text),
-            MaxClears = ParseFilterInteger(FilterMaxClearsTextBox.Text),
-            MinObjects = ParseFilterInteger(FilterMinObjectsTextBox.Text),
-            MaxObjects = ParseFilterInteger(FilterMaxObjectsTextBox.Text),
-            MinTimeLimit = ParseFilterInteger(FilterMinTimeLimitTextBox.Text),
-            MaxTimeLimit = ParseFilterInteger(FilterMaxTimeLimitTextBox.Text),
-            UploadFrom = FormatFilterDate(FilterUploadFromPicker.SelectedDate),
-            UploadTo = FormatFilterDate(FilterUploadToPicker.SelectedDate),
-            GameStyles = SearchStyleFilterBar.SelectedGameStyles.Select(GameStyleApiCode).OfType<string>().Order().ToList(),
-            Themes = SearchStyleFilterBar.SelectedThemes.Select(theme => (int)theme - 1).Where(theme => theme >= 0).Order().ToList(),
-            OnlyWithCourseFile = FilterOnlyWithCourseFileCheckBox.IsChecked == true,
-            OrderBy = (SearchOrderByComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "entry",
-            OrderDirection = (SearchOrderDirectionComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "desc"
-        };
-    }
-
-    private static string? GameStyleApiCode(GameStyle style) => style switch
-    {
-        GameStyle.Smb1 => "M1",
-        GameStyle.Smb3 => "M3",
-        GameStyle.Smw => "MW",
-        GameStyle.Nsmbu => "WU",
-        _ => null
-    };
-
-    private static DateTime? ParseFilterDate(string? text) =>
-        DateTime.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
-
-    private static string? FormatFilterDate(DateTime? date) =>
-        date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-
-    // Whole-number filters (stars, attempts, clears); "1,000" and "1.000" are not accepted as thousands.
-    private static int? ParseFilterInteger(string? text)
-    {
-        var value = ParseFilterNumber(text, 0, int.MaxValue);
-        return value.HasValue ? (int)Math.Floor(value.Value) : null;
-    }
-
-    // Empty or invalid input means "no filter"; accepts "2.5", "2,5" and "2.5%".
-    private static double? ParseFilterNumber(string? text, double min, double max)
-    {
-        var trimmed = text?.Trim().TrimEnd('%').Trim().Replace(',', '.');
-        if (string.IsNullOrEmpty(trimmed) ||
-            !double.TryParse(trimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ||
-            double.IsNaN(value))
-        {
-            return null;
-        }
-
-        return Math.Clamp(value, min, max);
     }
 
     private void SaveDebugSettingsFromUi()
@@ -2831,48 +2779,8 @@ public sealed partial class MainWindow : Window
         SearchCoursesTitle.Text = T("SearchCourses");
         SearchTextBox.Watermark = T("SearchWatermark");
         SearchButtonText.Text = T("Search");
-        RandomButton.Content = T("Random");
-        SearchLevelNameCheckBox.Content = T("LevelName");
-        SearchLevelIdCheckBox.Content = T("LevelId");
-        SearchCreatorNameCheckBox.Content = T("CreatorName");
-        SearchCreatorIdCheckBox.Content = T("CreatorId");
-        FilterMinStarsTextBox.Watermark = T("FilterMinStars");
-        UpdateSearchFilterButton();
-        FilterMaxStarsTextBox.Watermark = T("FilterMaxStars");
-        FilterMinClearRateTextBox.Watermark = T("FilterMinClearRate");
-        FilterMaxClearRateTextBox.Watermark = T("FilterMaxClearRate");
-        FilterMinAttemptsTextBox.Watermark = T("FilterMinAttempts");
-        FilterMaxAttemptsTextBox.Watermark = T("FilterMaxAttempts");
-        FilterMinClearsTextBox.Watermark = T("FilterMinClears");
-        FilterMaxClearsTextBox.Watermark = T("FilterMaxClears");
-        FilterMinObjectsTextBox.Watermark = T("FilterMinObjects");
-        FilterMaxObjectsTextBox.Watermark = T("FilterMaxObjects");
-        FilterMinTimeLimitTextBox.Watermark = T("FilterMinTimeLimit");
-        FilterMaxTimeLimitTextBox.Watermark = T("FilterMaxTimeLimit");
-        FilterUploadFromPicker.Watermark = T("FilterUploadFrom");
-        FilterUploadToPicker.Watermark = T("FilterUploadTo");
-        FilterOnlyWithCourseFileCheckBox.Content = T("FilterOnlyWithCourseFile");
-        FilterDetailsHintText.Text = T("FilterDetailsHint");
-        SearchStyleFilterBar.ClearToolTip = T("FilterStyleClear");
-        OrderByNewestItem.Content = T("OrderByNewest");
-        OrderByUploadDateItem.Content = T("OrderByUploadDate");
-        OrderByClearRateItem.Content = T("OrderByClearRate");
-        OrderByStarsItem.Content = T("OrderByStars");
-        OrderByAttemptsItem.Content = T("OrderByAttempts");
-        OrderByClearsItem.Content = T("OrderByClears");
-        OrderByFailuresItem.Content = T("OrderByFailures");
-        OrderByFirstClearItem.Content = T("OrderByFirstClear");
-        OrderByClearCheckDeathsItem.Content = T("OrderByClearCheckDeaths");
-        OrderByDownloadsItem.Content = T("OrderByDownloads");
-        OrderByWorldRecordItem.Content = T("OrderByWorldRecord");
-        OrderByObjectCountItem.Content = T("OrderByObjectCount");
-        OrderByCourseLengthItem.Content = T("OrderByCourseLength");
-        OrderByTimeLimitItem.Content = T("OrderByTimeLimit");
-        OrderByGameStyleItem.Content = T("OrderByGameStyle");
-        OrderByThemeItem.Content = T("OrderByTheme");
-        OrderByEditTimeItem.Content = T("OrderByEditTime");
-        OrderDescendingItem.Content = T("OrderDescending");
-        OrderAscendingItem.Content = T("OrderAscending");
+        UpdateRandomButton();
+        SearchFilters.ApplyTexts(T);
         DownloadToPackCheckBox.Content = T("SaveInLevelPack");
         PackNameTextBox.Watermark = T("LevelPackName");
         MultiSelectDownloadButton.Content = _isDownloadMultiSelectMode ? T("ExitMultiSelect") : T("MultiSelect");
@@ -5027,28 +4935,41 @@ public sealed partial class MainWindow : Window
         ["CreatorId"] = "Creator ID",
         ["Filter"] = "Filter",
         ["SearchIn"] = "Search in",
-        ["FilterAndSort"] = "Filter and sort",
-        ["FilterMinStars"] = "Min Stars",
-        ["FilterMinClearRate"] = "Min Clear Rate %",
-        ["FilterMaxClearRate"] = "Max Clear Rate %",
-        ["FilterMaxStars"] = "Max Stars",
-        ["FilterMinAttempts"] = "Min Attempts",
-        ["FilterMaxAttempts"] = "Max Attempts",
-        ["FilterMinClears"] = "Min Clears",
-        ["FilterMaxClears"] = "Max Clears",
-        ["FilterMinObjects"] = "Min Objects",
-        ["FilterMaxObjects"] = "Max Objects",
-        ["FilterMinTimeLimit"] = "Min Time Limit",
-        ["FilterMaxTimeLimit"] = "Max Time Limit",
-        ["FilterUploadFrom"] = "Uploaded from",
-        ["FilterUploadTo"] = "Uploaded until",
         ["FilterStyle"] = "Game style and theme",
         ["FilterStyleClear"] = "Clear game style and theme",
         ["FilterOnlyWithCourseFile"] = "Only courses with a stored course file",
         ["FilterDetailsHint"] = "Game style, theme, objects, time limit and stored course files are only known for levels the crawler has already read.",
         ["SortBy"] = "Sort by",
+        ["RandomCount"] = "Number of random levels",
+        ["RandomCountOne"] = "1 level",
+        ["RandomCountMany"] = "{0} levels",
+        ["FilterStyleShort"] = "Style & theme",
+        ["FilterDifficulty"] = "Difficulty",
+        ["DifficultyEasy"] = "Easy",
+        ["DifficultyNormal"] = "Normal",
+        ["DifficultyExpert"] = "Expert",
+        ["DifficultySuperExpert"] = "Super Expert",
+        ["FilterStats"] = "Popularity",
+        ["FilterAttempts"] = "Attempts",
+        ["FilterCourse"] = "Course details",
+        ["FilterObjects"] = "Objects",
+        ["FilterCourseFileShort"] = "Course file stored",
+        ["FilterDate"] = "Upload date",
+        ["FilterFrom"] = "from",
+        ["FilterTo"] = "to",
+        ["FilterReset"] = "Reset filters",
+        ["SortGroupLevel"] = "Level",
+        ["SortGroupStats"] = "Statistics",
+        ["SortGroupCourse"] = "Course details (only levels already read)",
+        ["SortNewest"] = "Newest first",
+        ["SortOldest"] = "Oldest first",
+        ["SortHighest"] = "Highest first",
+        ["SortLowest"] = "Lowest first",
+        ["SortFastest"] = "Fastest first",
+        ["SortSlowest"] = "Slowest first",
+        ["SortLongest"] = "Longest first",
+        ["SortShortest"] = "Shortest first",
         ["OrderByFailures"] = "Failures",
-        ["OrderByFirstClear"] = "First clear time",
         ["OrderByClearCheckDeaths"] = "Deaths during clear check",
         ["OrderByNewest"] = "Newest in database",
         ["OrderByUploadDate"] = "Upload date",
@@ -5394,28 +5315,41 @@ public sealed partial class MainWindow : Window
         ["CreatorId"] = "Ersteller-ID",
         ["Filter"] = "Filter",
         ["SearchIn"] = "Suchen in",
-        ["FilterAndSort"] = "Filtern und sortieren",
-        ["FilterMinStars"] = "Min. Sterne",
-        ["FilterMinClearRate"] = "Min. Clear-Rate %",
-        ["FilterMaxClearRate"] = "Max. Clear-Rate %",
-        ["FilterMaxStars"] = "Max. Sterne",
-        ["FilterMinAttempts"] = "Min. Versuche",
-        ["FilterMaxAttempts"] = "Max. Versuche",
-        ["FilterMinClears"] = "Min. Clears",
-        ["FilterMaxClears"] = "Max. Clears",
-        ["FilterMinObjects"] = "Min. Objekte",
-        ["FilterMaxObjects"] = "Max. Objekte",
-        ["FilterMinTimeLimit"] = "Min. Zeitlimit",
-        ["FilterMaxTimeLimit"] = "Max. Zeitlimit",
-        ["FilterUploadFrom"] = "Hochgeladen ab",
-        ["FilterUploadTo"] = "Hochgeladen bis",
         ["FilterStyle"] = "Spielstil und Thema",
         ["FilterStyleClear"] = "Spielstil und Thema zurücksetzen",
         ["FilterOnlyWithCourseFile"] = "Nur Kurse mit gespeicherter Kursdatei",
         ["FilterDetailsHint"] = "Spielstil, Thema, Objekte, Zeitlimit und gespeicherte Kursdateien kennt die Datenbank nur für Level, die der Crawler schon gelesen hat.",
         ["SortBy"] = "Sortieren nach",
+        ["RandomCount"] = "Anzahl der Zufallslevel",
+        ["RandomCountOne"] = "1 Level",
+        ["RandomCountMany"] = "{0} Level",
+        ["FilterStyleShort"] = "Stil & Thema",
+        ["FilterDifficulty"] = "Schwierigkeit",
+        ["DifficultyEasy"] = "Leicht",
+        ["DifficultyNormal"] = "Normal",
+        ["DifficultyExpert"] = "Experte",
+        ["DifficultySuperExpert"] = "Super-Experte",
+        ["FilterStats"] = "Beliebtheit",
+        ["FilterAttempts"] = "Versuche",
+        ["FilterCourse"] = "Kursdetails",
+        ["FilterObjects"] = "Objekte",
+        ["FilterCourseFileShort"] = "Kursdatei gespeichert",
+        ["FilterDate"] = "Upload-Datum",
+        ["FilterFrom"] = "von",
+        ["FilterTo"] = "bis",
+        ["FilterReset"] = "Filter zurücksetzen",
+        ["SortGroupLevel"] = "Level",
+        ["SortGroupStats"] = "Statistik",
+        ["SortGroupCourse"] = "Kursdetails (nur schon gelesene Level)",
+        ["SortNewest"] = "Neueste zuerst",
+        ["SortOldest"] = "Älteste zuerst",
+        ["SortHighest"] = "Höchste zuerst",
+        ["SortLowest"] = "Niedrigste zuerst",
+        ["SortFastest"] = "Schnellste zuerst",
+        ["SortSlowest"] = "Langsamste zuerst",
+        ["SortLongest"] = "Längste zuerst",
+        ["SortShortest"] = "Kürzeste zuerst",
         ["OrderByFailures"] = "Fehlversuche",
-        ["OrderByFirstClear"] = "Erstclear-Zeit",
         ["OrderByClearCheckDeaths"] = "Tode beim Clear-Check",
         ["OrderByNewest"] = "Neueste in der Datenbank",
         ["OrderByUploadDate"] = "Upload-Datum",
