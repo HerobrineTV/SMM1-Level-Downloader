@@ -380,6 +380,10 @@ public sealed class LevelDownloadService(
             catch (HttpRequestException ex)
             {
                 lastException = ex;
+                if (DownloadProblem.Classify(ex) == ConnectionProblemKind.Certificate)
+                {
+                    break; // it stays refused
+                }
             }
 
             if (attempt < 2)
@@ -521,7 +525,17 @@ public sealed class LevelDownloadService(
         await AcquireLookupAsync(cancellationToken);
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(WaybackAttemptTimeout);
-        var response = await _httpClient.SendAsync(request, timeoutCts.Token);
+        HttpResponseMessage response;
+        try
+        {
+            response = await _httpClient.SendAsync(request, timeoutCts.Token);
+        }
+        catch (HttpRequestException ex)
+        {
+            DownloadProblem.SetHost(ex, request.RequestUri);
+            throw;
+        }
+
         // the lookup itself was counted when it started; a 429/503 pauses all archive traffic
         ArchivePolicy?.Charge(startsChain: false, response.Content.Headers.ContentLength ?? 0, response.StatusCode, response.Headers.RetryAfter);
         return response;
@@ -552,12 +566,15 @@ public sealed class LevelDownloadService(
     /// wants fewer requests: wait 30 s, then 90 s (and at least as long as the shared pause it asked for) and
     /// try again, twice at most. Every attempt is charged to the shared archive budget.
     /// A broken archive entry is no slow-down: an archived error page is replaced by the last capture, and a 503 of
-    /// this one level is tried once more after a minute.
+    /// this one level is tried once more after a minute. A connection that fails or breaks off is tried again after
+    /// 5 s and 15 s, except for a refused certificate, which stays refused.
     /// </summary>
     internal async Task DownloadFileAsync(long levelId, ArchiveLocation location, string outputPath, CancellationToken cancellationToken)
     {
         TimeSpan[] waits = [TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(90)];
         var (url, later) = location;
+        TimeSpan[] connectionWaits = [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15)];
+        var connectionTries = 0;
         var triedAgain = false;
         for (var attempt = 0; ; attempt++)
         {
@@ -609,6 +626,15 @@ public sealed class LevelDownloadService(
                 AppLog.Info($"The Wayback Machine answered {(int)ex.StatusCode!}; trying again in {waits[attempt].TotalSeconds:0} s at the earliest.");
                 await _delay(waits[attempt], cancellationToken);
             }
+            catch (Exception ex) when (IsRetryableWaybackException(ex, cancellationToken) &&
+                                       connectionTries < connectionWaits.Length &&
+                                       DownloadProblem.Classify(ex) is { } problem and not ConnectionProblemKind.Certificate)
+            {
+                var wait = connectionWaits[connectionTries++];
+                attempt--; // the waits for a busy archive are counted separately
+                AppLog.Warning($"Level {levelId}: no connection to the Wayback Machine ({problem}); trying again in {wait.TotalSeconds:0} s.", exception: ex);
+                await _delay(wait, cancellationToken);
+            }
         }
     }
 
@@ -632,8 +658,9 @@ public sealed class LevelDownloadService(
         {
             response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         }
-        catch
+        catch (Exception ex)
         {
+            DownloadProblem.SetHost(ex, request.RequestUri);
             ArchivePolicy?.Charge(startsChain: false, 0);
             throw;
         }
@@ -666,10 +693,15 @@ public sealed class LevelDownloadService(
             long bytes = 0;
             try
             {
-                await using var network = await response.Content.ReadAsStreamAsync(cancellationToken);
-                await using var file = File.Create(outputPath);
-                await network.CopyToAsync(file, cancellationToken);
-                bytes = file.Length;
+                // read completely first, so a broken connection is not mixed up with a disk error
+                var data = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+                bytes = data.Length;
+                await File.WriteAllBytesAsync(outputPath, data, cancellationToken);
+            }
+            catch (HttpRequestException ex)
+            {
+                DownloadProblem.SetHost(ex, request.RequestUri);
+                throw;
             }
             finally
             {

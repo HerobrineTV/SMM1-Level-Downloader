@@ -41,6 +41,8 @@ public partial class MainWindow
         LogOverlay.ClearRequested += (_, _) => AppLog.Entries.Clear();
         LogOverlay.OpenFolderRequested += (_, _) => OpenLogFolder();
 
+        ErrorOverlay.OpenLogRequested += (_, _) => OpenLogOverlay(NotificationButton, "error");
+
         AppLog.ErrorLogged += OnErrorLogged;
     }
 
@@ -58,6 +60,7 @@ public partial class MainWindow
         LogOverlay.ApiFilterText = AppLog.ApiServerSource;
         LogOverlay.DeleteText = T("Delete");
         NotificationToastOpenLogButton.Content = T("OpenLog");
+        ErrorOverlay.SetTexts(T("DownloadFailed"), T("ErrorDetails"), T("FeedCopy"), T("OpenLog"), T("Close"));
         LogSettingsTitle.Text = T("LogTitle");
         LogSettingsHint.Text = T("LogSettingsHint");
         OpenLogButton.Content = T("OpenLog");
@@ -116,6 +119,29 @@ public partial class MainWindow
         AppLog.Error(message, exception);
     }
 
+    /// <summary>A readable message for a failed download; the texts of .NET hide the cause of connection problems.</summary>
+    private string GetDownloadErrorMessage(Exception exception) => DownloadProblem.Classify(exception) is { } problem
+        ? string.Format(CultureInfo.InvariantCulture, T("Connection" + problem), DownloadProblem.GetHost(exception) ?? "archive.org")
+        : exception.Message;
+
+    /// <summary>Popup for a failed download with the thrown error and its cause.</summary>
+    private void ShowDownloadError(LevelInfo level, string message, Exception exception)
+    {
+        if (ErrorOverlay.IsOpen)
+        {
+            return; // the first error stays; all of them are in the notifications and the log
+        }
+
+        var hint = DownloadProblem.Classify(exception) != null ? T("ConnectionHint") : null;
+        var details = DownloadProblem.Describe(exception);
+        var copy = string.Join(Environment.NewLine,
+            $"SMM1 Level Downloader {CurrentReleaseTag}, {System.Runtime.InteropServices.RuntimeInformation.OSDescription}",
+            $"Level {level.LevelId}, server {DownloadProblem.GetHost(exception) ?? "-"}, {DateTime.Now:yyyy-MM-dd HH:mm:ss}",
+            message, "", details);
+        NotificationToast.IsVisible = false;
+        ErrorOverlay.Open($"{level.Name} ({level.LevelId})", message, hint, details, copy);
+    }
+
     private void ReportWarning(string message, Exception? exception = null)
     {
         if (!Dispatcher.UIThread.CheckAccess())
@@ -139,7 +165,7 @@ public partial class MainWindow
         NotificationToastText.Text = entry.Message;
         NotificationToastErrorDot.IsVisible = entry.IsError;
         NotificationToastOpenLogButton.IsVisible = entry.IsError;
-        NotificationToast.IsVisible = !NotificationsOverlay.IsOpen && !LogOverlay.IsOpen;
+        NotificationToast.IsVisible = !NotificationsOverlay.IsOpen && !LogOverlay.IsOpen && !ErrorOverlay.IsOpen;
         UpdateNotificationButtonText();
 
         var sequence = ++_notificationSequence;
