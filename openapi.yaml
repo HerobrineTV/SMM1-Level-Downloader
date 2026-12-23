@@ -48,6 +48,10 @@ paths:
         Searches by course name, course id (numeric or `XXXX-0000-XXXX-XXXX`), creator name and/or
         creator id. Select at least one search type with `=1`; several selected types are OR'ed, the
         filters are AND'ed on top. Name searches match the exact phrase. 20 results per page.
+
+        **Paging.** The `X-Has-More` response header is `true` while there is another page and `false`
+        on the last one. For infinite scrolling, load `site + 1` until it is `false`. Sorting and filters
+        apply to the whole result before it is split into pages, and work with every search type.
       parameters:
         - $ref: '#/components/parameters/searchParam'
         - name: site
@@ -81,6 +85,8 @@ paths:
       responses:
         '200':
           description: Matching courses (empty array if none).
+          headers:
+            X-Has-More: { $ref: '#/components/headers/HasMore' }
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Level' } }
@@ -197,6 +203,8 @@ paths:
       responses:
         '200':
           description: Up to 20 courses, newest first.
+          headers:
+            X-Has-More: { $ref: '#/components/headers/HasMore' }
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Level' } }
@@ -214,7 +222,8 @@ paths:
         - name: levelid
           in: path
           required: true
-          schema: { type: integer }
+          description: Numeric level id or course id (`XXXX-0000-XXXX-XXXX`). An invalid course id returns 400.
+          schema: { type: string }
         - name: files
           in: query
           description: '`1` adds `course_data_sub_ash` (sub area course file, Base64).'
@@ -597,8 +606,7 @@ components:
       name: orderby
       in: query
       description: |
-        Sort column. Detail based sorts (`objcount`, `timelimit`, `gamestyle`, `theme`, `coursewidth`,
-        `firstclear`, `edittime`, `clearcheckdeaths`) and `downloads` put courses without that value last.
+        Sort column. Courses without a value in that column always come last, in both directions.
         `creationdate` and `date` are aliases of `uploaddate`, `objects` of `objcount`, `totalruns` of `attempts`.
       schema:
         type: string
@@ -610,6 +618,11 @@ components:
       name: order
       in: query
       schema: { type: string, enum: [asc, desc], default: desc }
+
+  headers:
+    HasMore:
+      description: '`true` if there is another page after this one, otherwise `false`. Readable from browsers (CORS).'
+      schema: { type: string, enum: ['true', 'false'] }
 
   responses:
     ContribUnknown:
