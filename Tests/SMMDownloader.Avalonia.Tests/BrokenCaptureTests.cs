@@ -218,6 +218,65 @@ public class BrokenCaptureTests : IDisposable
         Assert.False(Paused);
     }
 
+    // what .NET throws for the user's report "The SSL connection could not be established, see inner exception."
+    private static HttpRequestException SslError(Exception cause) =>
+        new(HttpRequestError.SecureConnectionError, "The SSL connection could not be established, see inner exception.", cause);
+
+    [Fact]
+    public async Task OwnDownloadTriesABrokenConnectionAgain()
+    {
+        Capture(First, () => throw SslError(new IOException("Received an unexpected EOF or 0 bytes from the transport stream.")), File_(First));
+        Assert.Equal([1, 2, 3], await Download(1));
+        Assert.Equal([TimeSpan.FromSeconds(5)], _delays);
+        Assert.False(Paused);
+    }
+
+    [Fact]
+    public async Task OwnDownloadTriesAgainWhenTheConnectionBreaksOffInTheFile()
+    {
+        Capture(First, () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new BrokenStream()) }, File_(First));
+        Assert.Equal([1, 2, 3], await Download(1));
+        Assert.Equal([TimeSpan.FromSeconds(5)], _delays);
+    }
+
+    [Fact]
+    public async Task OwnDownloadGivesUpAfterThreeConnectionsAndKeepsTheCause()
+    {
+        Capture(First, () => throw SslError(new IOException("unexpected EOF")));
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => Download(1));
+        Assert.Equal([TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15)], _delays);
+        Assert.Equal(3, _requests.Count);
+        Assert.Equal(ConnectionProblemKind.Secure, DownloadProblem.Classify(error));
+        Assert.Equal("web.archive.org", DownloadProblem.GetHost(error));
+        Assert.Contains("-> IOException: unexpected EOF", DownloadProblem.Describe(error));
+    }
+
+    [Fact]
+    public async Task OwnDownloadDoesNotRepeatARefusedCertificate()
+    {
+        Capture(First, () => throw SslError(new System.Security.Authentication.AuthenticationException(
+            "The remote certificate is invalid because of errors in the certificate chain: UntrustedRoot")));
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => Download(1));
+        Assert.Empty(_delays);
+        Assert.Single(_requests);
+        Assert.Equal(ConnectionProblemKind.Certificate, DownloadProblem.Classify(error));
+    }
+
+    [Fact]
+    public void AnswersAndOtherErrorsAreNoConnectionProblems()
+    {
+        Assert.Null(DownloadProblem.Classify(new HttpRequestException("busy", null, HttpStatusCode.ServiceUnavailable)));
+        Assert.Null(DownloadProblem.Classify(new InvalidOperationException("Level folder already exists.")));
+    }
+
+    private sealed class BrokenStream : MemoryStream
+    {
+        public override int Read(byte[] buffer, int offset, int count) => throw new IOException("cut off");
+        public override int Read(Span<byte> buffer) => throw new IOException("cut off");
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default) => throw new IOException("cut off");
+        public override Task CopyToAsync(Stream destination, int bufferSize, CancellationToken token) => throw new IOException("cut off");
+    }
+
     [Fact]
     public async Task DownloadsAndTheOtherRequestsShareTheSuspicion()
     {

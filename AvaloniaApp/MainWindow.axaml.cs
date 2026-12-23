@@ -1422,11 +1422,13 @@ public sealed partial class MainWindow : Window
             ? GetMultiSelectedDownloadLevels().ToList()
             : SearchResultLevels.ToList();
 
+        // one popup is enough if many downloads fail in a row (no connection)
+        var showErrorPopup = true;
         foreach (var level in levels)
         {
-            if (CanStartDownload(level))
+            if (CanStartDownload(level) && !await DownloadLevelAsync(level, showErrorPopup))
             {
-                await DownloadLevelAsync(level);
+                showErrorPopup = false;
             }
         }
     }
@@ -2514,19 +2516,20 @@ public sealed partial class MainWindow : Window
         PackNameTextBox.SelectedItem = null;
     }
 
-    private async Task DownloadLevelAsync(LevelInfo level)
+    /// <summary>Returns false if the download failed.</summary>
+    private async Task<bool> DownloadLevelAsync(LevelInfo level, bool showErrorPopup = true)
     {
         if (IsLevelDownloaded(level))
         {
             MarkDownloadState(level);
-            return;
+            return true;
         }
 
         var state = GetDownloadState(level.LevelId);
         if (state.IsDownloading)
         {
             ApplyDownloadState(level);
-            return;
+            return true;
         }
 
         using var cts = new CancellationTokenSource();
@@ -2559,6 +2562,7 @@ public sealed partial class MainWindow : Window
             state.IsDownloaded = true;
             LoadDownloadedThumbnail(level);
             LoadSavedLevels();
+            return true;
         }
         catch (Exception ex)
         {
@@ -2572,9 +2576,16 @@ public sealed partial class MainWindow : Window
             level.Folder = "";
             ApplyDownloadStateToSearchResults(level.LevelId);
             LoadSavedLevels();
-            state.ProgressText = ex.Message;
-            ReportError(ex.Message, ex);
-            DownloadStatusText.Text = ex.Message;
+            var message = GetDownloadErrorMessage(ex);
+            state.ProgressText = message;
+            if (showErrorPopup)
+            {
+                ShowDownloadError(level, message, ex);
+            }
+
+            ReportError(message, ex);
+            DownloadStatusText.Text = message;
+            return false;
         }
         finally
         {
@@ -5097,6 +5108,14 @@ public sealed partial class MainWindow : Window
         ["Notifications"] = "Notifications",
         ["LogTitle"] = "Log",
         ["OpenLog"] = "Open Log",
+        ["DownloadFailed"] = "Download failed",
+        ["ErrorDetails"] = "Error details",
+        ["ConnectionCertificate"] = "The security certificate of {0} was refused.",
+        ["ConnectionSecure"] = "The secure connection to {0} could not be established.",
+        ["ConnectionDns"] = "The address of {0} could not be found.",
+        ["ConnectionConnection"] = "The connection to {0} failed or was cut off.",
+        ["ConnectionTimeout"] = "{0} did not answer in time.",
+        ["ConnectionHint"] = "A VPN, virus scanner or web filter often causes this. Try another VPN server or turn the VPN off, check the date and time of your computer, and open https://web.archive.org in your browser to see if it works there.",
         ["OpenLogFolder"] = "Open Log Folder",
         ["LogSettingsHint"] = "Everything the downloader does, with error details. Log files of the last 14 days are kept.",
         ["FeedSearch"] = "Search...",
@@ -5456,6 +5475,14 @@ public sealed partial class MainWindow : Window
         ["Notifications"] = "Meldungen",
         ["LogTitle"] = "Log",
         ["OpenLog"] = "Log oeffnen",
+        ["DownloadFailed"] = "Download fehlgeschlagen",
+        ["ErrorDetails"] = "Fehlerdetails",
+        ["ConnectionCertificate"] = "Das Sicherheitszertifikat von {0} wurde abgelehnt.",
+        ["ConnectionSecure"] = "Die sichere Verbindung zu {0} konnte nicht aufgebaut werden.",
+        ["ConnectionDns"] = "Die Adresse von {0} wurde nicht gefunden.",
+        ["ConnectionConnection"] = "Die Verbindung zu {0} ist fehlgeschlagen oder wurde getrennt.",
+        ["ConnectionTimeout"] = "{0} hat nicht rechtzeitig geantwortet.",
+        ["ConnectionHint"] = "Oft liegt das an einem VPN, Virenscanner oder Webfilter. Versuche einen anderen VPN-Server oder schalte das VPN aus, pruefe Datum und Uhrzeit und oeffne https://web.archive.org im Browser, um zu sehen, ob es dort geht.",
         ["OpenLogFolder"] = "Log-Ordner oeffnen",
         ["LogSettingsHint"] = "Alles, was der Downloader macht, mit Fehlerdetails. Log-Dateien der letzten 14 Tage bleiben erhalten.",
         ["FeedSearch"] = "Suchen...",

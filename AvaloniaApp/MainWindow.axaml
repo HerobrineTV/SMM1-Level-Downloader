@@ -2240,6 +2240,7 @@
         <controls:FeedOverlay x:Name="NotificationsOverlay" />
         <controls:FeedOverlay x:Name="LogOverlay" />
         <controls:DonateOverlay x:Name="DonateOverlay" />
+        <controls:ErrorOverlay x:Name="ErrorOverlay" />
       </Panel>
     </ThemeVariantScope>
   </Grid>

@@ -1,0 +1,58 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="SMMDownloader.Avalonia.Controls.ErrorOverlay"
+             IsVisible="False"
+             Focusable="True">
+  <!--
+    Popup for a failed download: what happened, what to try, and the error that was thrown with its cause.
+    Click outside, the close button or Esc closes it.
+  -->
+  <UserControl.Styles>
+    <StyleInclude Source="avares://SMMDownloader.Avalonia/Theme/DesignSystem.axaml" />
+  </UserControl.Styles>
+  <Grid>
+    <Border Background="{DynamicResource DsScrimBrush}" PointerPressed="Scrim_OnPointerPressed" />
+    <Border Classes="dsCard"
+            MaxWidth="600"
+            Margin="24"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Padding="20,18"
+            Background="{DynamicResource DsSurfaceBrush}"
+            BoxShadow="{DynamicResource DsShadowLarge}">
+      <StackPanel Spacing="12">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+          <Ellipse Width="11" Height="11" Fill="#D64545" VerticalAlignment="Center" />
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+            <TextBlock x:Name="TitleText" Classes="dsHeading" TextWrapping="Wrap" />
+            <TextBlock x:Name="SubjectText" Classes="dsCaption" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <Button x:Name="CloseIconButton" Grid.Column="2" Classes="dsIcon dsGhost" VerticalAlignment="Top" Click="CloseButton_OnClick">
+            <Path Classes="dsIcon" Data="{DynamicResource DsIconClose}" />
+          </Button>
+        </Grid>
+        <SelectableTextBlock x:Name="MessageText" Foreground="{DynamicResource DsTextBrush}" TextWrapping="Wrap" />
+        <TextBlock x:Name="HintText" Classes="dsBody" TextWrapping="Wrap" />
+        <TextBlock x:Name="DetailsTitle" Classes="dsCaption" />
+        <Border Background="{DynamicResource DsSurfaceSubtleBrush}"
+                BorderBrush="{DynamicResource DsBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="10"
+                Padding="12,10">
+          <ScrollViewer MaxHeight="190">
+            <SelectableTextBlock x:Name="DetailsText"
+                                 FontSize="12"
+                                 FontFamily="Consolas,Menlo,monospace"
+                                 Foreground="{DynamicResource DsTextSecondaryBrush}"
+                                 TextWrapping="Wrap" />
+          </ScrollViewer>
+        </Border>
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+          <Button x:Name="CopyButton" Click="CopyButton_OnClick" />
+          <Button x:Name="OpenLogButton" Click="OpenLogButton_OnClick" />
+          <Button x:Name="CloseButton" Click="CloseButton_OnClick" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>
