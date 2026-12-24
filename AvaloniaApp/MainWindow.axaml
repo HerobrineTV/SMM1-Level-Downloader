@@ -297,26 +297,7 @@
                             ClipToBounds="True"
                             MinHeight="120">
                       <!-- Over a picture the hint gets a dark veil; both fade out while the mouse is on it. -->
-                      <Grid x:Name="SearchThumbnailFrame" Background="Transparent">
-                        <Grid.Styles>
-                          <Style Selector="Border.previewVeil">
-                            <Setter Property="Transitions">
-                              <Transitions>
-                                <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
-                              </Transitions>
-                            </Setter>
-                          </Style>
-                          <Style Selector="Border.previewVeil.overImage">
-                            <Setter Property="Background" Value="#A6000000" />
-                          </Style>
-                          <Style Selector="Border.previewVeil.overImage > TextBlock">
-                            <Setter Property="Foreground" Value="White" />
-                            <Setter Property="FontWeight" Value="SemiBold" />
-                          </Style>
-                          <Style Selector="Grid#SearchThumbnailFrame:pointerover > Border.previewVeil.overImage">
-                            <Setter Property="Opacity" Value="0" />
-                          </Style>
-                        </Grid.Styles>
+                      <Grid x:Name="SearchThumbnailFrame" Classes="previewFrame" Background="Transparent">
                         <Image x:Name="SearchThumbnailImage" Stretch="Uniform" MaxHeight="240" />
                         <Border Classes="previewVeil"
                                 Classes.overImage="{Binding #SearchThumbnailImage.Source, Converter={x:Static ObjectConverters.IsNotNull}}"
@@ -1755,8 +1736,22 @@
                           ClipToBounds="True"
                           Cursor="Hand"
                           PointerPressed="ProfileThumbnail_OnPointerPressed"
-                          IsVisible="{Binding HasThumbnail}">
-                    <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                          IsVisible="{Binding HasDisplayThumbnail}">
+                    <Image Source="{Binding DisplayThumbnail}" Stretch="UniformToFill" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                  </Border>
+                  <Border Width="72"
+                          Height="42"
+                          Background="{DynamicResource DsSurfaceMutedBrush}"
+                          BorderBrush="{DynamicResource DsBorderBrush}"
+                          BorderThickness="1"
+                          CornerRadius="{DynamicResource DsRadiusSmall}"
+                          ClipToBounds="True"
+                          ToolTip.Tip="Data Not Available"
+                          IsVisible="{Binding ShowNoDataPlaceholder}">
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="0">
+                      <TextBlock Text="?" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" Classes="muted" />
+                      <TextBlock Text="Data Not Available" FontSize="7" HorizontalAlignment="Center" TextAlignment="Center" Classes="muted" />
+                    </StackPanel>
                   </Border>
                   <StackPanel Grid.Column="1">
                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource DsTextBrush}" />
@@ -1839,6 +1834,27 @@
               <StackPanel Spacing="8">
                 <TextBlock x:Name="ProfileSelectedLevelTitle" Text="No level selected" TextWrapping="Wrap" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
                 <StackPanel x:Name="ProfileSelectedDetailsPanel" Spacing="8" IsVisible="False">
+                <!-- The real thumbnail once downloaded, until then the rendered course start (DataContext: the level) -->
+                <Border x:Name="ProfileSelectedThumbnailBorder"
+                        x:DataType="models:LevelInfo"
+                        Background="{DynamicResource DsSurfaceMutedBrush}"
+                        BorderBrush="{DynamicResource DsBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{DynamicResource DsRadius}"
+                        ClipToBounds="True"
+                        IsVisible="{Binding HasDisplayThumbnail, FallbackValue=False}">
+                  <Grid x:Name="ProfileSelectedThumbnailFrame" Classes="previewFrame" Background="Transparent">
+                    <Image Source="{Binding DisplayThumbnail}" Stretch="Uniform" MaxHeight="240" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                    <Border Classes="previewVeil overImage" IsVisible="{Binding !HasThumbnail}" IsHitTestVisible="False">
+                      <TextBlock x:Name="ProfileSelectedThumbnailHint"
+                                 TextWrapping="Wrap"
+                                 TextAlignment="Center"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center"
+                                 Margin="12" />
+                    </Border>
+                  </Grid>
+                </Border>
                 <StackPanel Spacing="8">
                   <Grid x:Name="ProfileSelectedCreatorRow" ColumnDefinitions="64,*" ColumnSpacing="10" IsVisible="False">
                     <Border Width="46"

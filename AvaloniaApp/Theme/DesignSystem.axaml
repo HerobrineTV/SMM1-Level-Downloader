@@ -710,4 +710,23 @@
     <Setter Property="TextElement.FontSize" Value="{DynamicResource DsFontOverline}" />
     <Setter Property="TextElement.FontWeight" Value="SemiBold" />
   </Style>
+
+  <!-- Hint on a preview picture: a dark veil behind the text; both fade out while the mouse is on the picture. -->
+  <Style Selector=".ds Border.previewVeil">
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector=".ds Border.previewVeil.overImage">
+    <Setter Property="Background" Value="#A6000000" />
+  </Style>
+  <Style Selector=".ds Border.previewVeil.overImage > TextBlock">
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector=".ds Grid.previewFrame:pointerover > Border.previewVeil.overImage">
+    <Setter Property="Opacity" Value="0" />
+  </Style>
 </Styles>

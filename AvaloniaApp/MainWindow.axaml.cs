@@ -126,6 +126,7 @@ public sealed partial class MainWindow : Window
         InitializeThumbnailPreview();
         SearchResultsListBox.ItemsSource = _searchResults;
         ProfileLevelsListBox.ItemsSource = _profileLevels;
+        ProfileLevelsListBox.ContainerPrepared += ProfileLevelsListBox_OnContainerPrepared;
         SavedLevelsTreeView.ItemsSource = _savedNodes;
         SavedStyleFilterBar.FilterChanged += (_, _) => ApplySavedFilter();
         _themeService.Register(RootThemeScope);
@@ -686,6 +687,7 @@ public sealed partial class MainWindow : Window
             ProfileHeaderMiiImage.Source = miiImage;
             ProfileSummaryText.Text = $"Loading levels for {userName}...";
             ResetProfileStats();
+            ReleaseProfileCourseStarts();
             _profileLevels.Clear();
             _profileWorldRecordLevels.Clear();
             _profileWorldRecordsLoadedFor = null;
@@ -1051,6 +1053,8 @@ public sealed partial class MainWindow : Window
 
         ShowProfileSelectedLevelContainer();
         ProfileSelectedDetailsPanel.IsVisible = true;
+        ProfileSelectedThumbnailBorder.DataContext = level;
+        ProfileSelectedThumbnailHint.Text = TP("ProfileCourseStart");
         ProfileSelectedLevelTitle.Text = $"{level.Name} | {level.DisplayCode}";
         ProfileSelectedCreatorNameText.Text = FormatName(level.Creator);
         ProfileSelectedWorldRecordText.Text = level.WorldRecordMs > 0
@@ -1086,6 +1090,7 @@ public sealed partial class MainWindow : Window
         ProfileSelectedCreatorRow.IsVisible = false;
         ProfileSelectedWorldRecordRow.IsVisible = false;
         ProfileSelectedPreviewPanel.IsVisible = false;
+        ProfileSelectedThumbnailBorder.DataContext = null;
     }
 
     private void ResetSearchSelectedLevelDetails()
