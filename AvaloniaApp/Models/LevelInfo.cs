@@ -112,12 +112,37 @@ public sealed class LevelInfo : INotifyPropertyChanged
     public bool? HasCourseFile { get; set; }
 
     /// <summary>
-    /// Main area course file (ASH0, Base64) sent with search results. Only used to render the course
-    /// start as a stand-in thumbnail, then cleared so it never ends up in the saved level lists.
+    /// Main area course file (ASH0, Base64) sent with search results. <see cref="KeepSuppliedCourse"/> moves it
+    /// to <see cref="SuppliedCourseAsh"/> so it never ends up in the saved level lists.
     /// </summary>
     [JsonPropertyName("course_data_ash")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CourseDataAsh { get; set; }
+
+    /// <summary>
+    /// The course file that came with the search result (main area only, still compressed). Lets the course viewer
+    /// show levels that are not downloaded; never saved.
+    /// </summary>
+    [JsonIgnore]
+    public byte[]? SuppliedCourseAsh { get; private set; }
+
+    public void KeepSuppliedCourse()
+    {
+        var encoded = CourseDataAsh;
+        CourseDataAsh = null;
+        if (string.IsNullOrWhiteSpace(encoded))
+        {
+            return;
+        }
+
+        try
+        {
+            SuppliedCourseAsh = Convert.FromBase64String(encoded);
+        }
+        catch (FormatException)
+        {
+        }
+    }
 
     [JsonPropertyName("pack")]
     public string? Pack { get; set; }

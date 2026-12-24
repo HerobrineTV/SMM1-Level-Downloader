@@ -107,6 +107,9 @@ public sealed class SmmCourseParser
         return Parse(File.ReadAllBytes(courseDataPath));
     }
 
+    /// <summary>Parses an ASH0-compressed course file as the API sends it.</summary>
+    public CoursePreview ParseCompressed(byte[] ash) => Parse(AshExtractor.Decompress(ash));
+
     /// <summary>Parses an uncompressed course_data.cdt.</summary>
     public CoursePreview Parse(byte[] data)
     {

@@ -28,6 +28,8 @@ public partial class MainWindow
     private ThumbnailDiskCache? _thumbnailDiskCache;
     private readonly List<(LevelInfo Level, Bitmap Bitmap)> _rowThumbnailBitmaps = new();
     private readonly List<(LevelInfo Level, Bitmap Bitmap)> _rowCourseStartBitmaps = new();
+    private readonly List<(LevelInfo Level, Bitmap Bitmap)> _profileCourseStartBitmaps = new();
+    private long _profileGeneration;
 
     private const int DefaultThumbnailCacheLimitMb = 100;
     private const int MaxThumbnailCacheLimitMb = 10000;
@@ -76,6 +78,7 @@ public partial class MainWindow
         _previewImageGeneration++;
         ClearPreviewImages();
         ReleaseRowThumbnails();
+        ReleaseProfileCourseStarts();
     }
 
     /// <summary>A new result set replaces every row, so earlier preview proof no longer applies.</summary>
@@ -175,7 +178,12 @@ public partial class MainWindow
 
         _rowThumbnailBitmaps.Clear();
 
-        foreach (var (level, bitmap) in _rowCourseStartBitmaps)
+        ReleaseCourseStarts(_rowCourseStartBitmaps);
+    }
+
+    private static void ReleaseCourseStarts(List<(LevelInfo Level, Bitmap Bitmap)> bitmaps)
+    {
+        foreach (var (level, bitmap) in bitmaps)
         {
             if (ReferenceEquals(level.CourseStartImage, bitmap))
             {
@@ -185,50 +193,79 @@ public partial class MainWindow
             bitmap.Dispose();
         }
 
-        _rowCourseStartBitmaps.Clear();
+        bitmaps.Clear();
+    }
+
+    /// <summary>Another profile replaces every profile row.</summary>
+    private void ReleaseProfileCourseStarts()
+    {
+        _profileGeneration++;
+        ReleaseCourseStarts(_profileCourseStartBitmaps);
+    }
+
+    /// <summary>
+    /// Profiles load all their levels at once (world records can be thousands), so a course start is only
+    /// rendered when its row scrolls into view.
+    /// </summary>
+    private async void ProfileLevelsListBox_OnContainerPrepared(object? sender, ContainerPreparedEventArgs e)
+    {
+        if (ProfileLevelsListBox.Items[e.Index] is LevelInfo { Thumbnail: null } level)
+        {
+            var generation = _profileGeneration;
+            await RenderCourseStartAsync(level, _profileCourseStartBitmaps, () => generation == _profileGeneration);
+        }
     }
 
     /// <summary>
     /// The API sends the main course file with every search result: render the course start as a
-    /// stand-in until (or instead of) a real thumbnail. The file is dropped afterwards.
+    /// stand-in until (or instead of) a real thumbnail.
     /// </summary>
     private async Task RenderSearchRowCourseStartAsync(LevelInfo level)
     {
-        var encoded = level.CourseDataAsh;
-        level.CourseDataAsh = null;
-        if (string.IsNullOrWhiteSpace(encoded))
+        var generation = _searchGeneration;
+        if (await RenderCourseStartAsync(level, _rowCourseStartBitmaps, () => generation == _searchGeneration) &&
+            ReferenceEquals(SearchResultsListBox.SelectedItem, level) && SearchThumbnailImage.Source == null)
         {
-            return;
+            ShowCourseStartFallback(level);
+        }
+    }
+
+    /// <summary>
+    /// Renders the course start from the supplied course file, unless the rows were replaced meanwhile.
+    /// The bitmap is added to <paramref name="owned"/>, which releases it later.
+    /// </summary>
+    private async Task<bool> RenderCourseStartAsync(LevelInfo level, List<(LevelInfo Level, Bitmap Bitmap)> owned, Func<bool> isCurrent)
+    {
+        if (level.SuppliedCourseAsh is not { } ash || level.CourseStartImage != null)
+        {
+            return false;
         }
 
-        var generation = _searchGeneration;
         CoursePreview? course;
         try
         {
-            course = await Task.Run(() => _courseParser.Parse(AshExtractor.Decompress(Convert.FromBase64String(encoded))));
+            course = await Task.Run(() => _courseParser.ParseCompressed(ash));
         }
         catch
         {
-            return;
+            return false;
         }
 
-        if (generation != _searchGeneration || level.CourseStartImage != null)
+        if (!isCurrent() || level.CourseStartImage != null)
         {
-            return;
+            return false;
         }
 
         try
         {
             var bitmap = CoursePreviewControl.RenderStartSection(course);
             level.CourseStartImage = bitmap;
-            _rowCourseStartBitmaps.Add((level, bitmap));
-            if (ReferenceEquals(SearchResultsListBox.SelectedItem, level) && SearchThumbnailImage.Source == null)
-            {
-                ShowCourseStartFallback(level);
-            }
+            owned.Add((level, bitmap));
+            return true;
         }
         catch
         {
+            return false;
         }
     }
 
@@ -359,7 +396,10 @@ public partial class MainWindow
 
                 break;
             case PreviewState.Disabled:
-                SetPreviewStatus(TP("PreviewDisabled"));
+                // With the supplied course there already is a picture, just not the real thumbnail.
+                SetPreviewStatus(TP(update.Identity.Owner is LevelInfo { SuppliedCourseAsh: not null }
+                    ? "PreviewDisabledWithCourse"
+                    : "PreviewDisabled"));
                 break;
             case PreviewState.Waiting:
             case PreviewState.Loading:
@@ -644,6 +684,8 @@ public partial class MainWindow
         ["UpscaleThumbnailsHint"] = "Sharpens large course images 4x with Real-ESRGAN on this PC. Each image is computed once (about a quarter second) and kept in the thumbnail cache.",
         ["PreviewLoading"] = "Loading thumbnail...",
         ["PreviewDisabled"] = "Enable \"Download Thumbnails on search\" in Settings to see a thumbnail.",
+        ["PreviewDisabledWithCourse"] = "Enable \"Download Thumbnails on search\" in Settings to see the actual thumbnail.",
+        ["ProfileCourseStart"] = "Download the level to see the actual thumbnail.",
         ["PreviewRateLimited"] = "Preview paused to protect downloads. Select the course again later.",
         ["PreviewArchiveUnavailable"] = "No archived course found for a preview.",
         ["PreviewInvalid"] = "Thumbnail is damaged.",
@@ -665,6 +707,8 @@ public partial class MainWindow
         ["UpscaleThumbnailsHint"] = "Schärft große Levelbilder mit Real-ESRGAN auf diesem PC auf das Vierfache. Jedes Bild wird einmal berechnet (etwa eine Viertelsekunde) und im Thumbnail-Cache gespeichert.",
         ["PreviewLoading"] = "Thumbnail wird geladen...",
         ["PreviewDisabled"] = "Aktiviere \"Thumbnails bei der Suche laden\" in den Einstellungen, um ein Thumbnail zu sehen.",
+        ["PreviewDisabledWithCourse"] = "Aktiviere \"Thumbnails bei der Suche laden\" in den Einstellungen, um das echte Thumbnail zu sehen.",
+        ["ProfileCourseStart"] = "Lade das Level herunter, um das echte Thumbnail zu sehen.",
         ["PreviewRateLimited"] = "Vorschau pausiert, damit Downloads nicht gebremst werden. Wähle das Level später erneut aus.",
         ["PreviewArchiveUnavailable"] = "Kein archiviertes Level für eine Vorschau gefunden.",
         ["PreviewInvalid"] = "Thumbnail ist beschädigt.",

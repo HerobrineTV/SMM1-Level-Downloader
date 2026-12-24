@@ -370,8 +370,15 @@ public sealed class CoursePreviewControl : Control
             return;
         }
 
-        var position = point.Position;
-        if (!TryGetTile(position, Course, out var tileX, out var tileY))
+        ToggleDebugAnchor(point.Position);
+        e.Handled = true;
+    }
+
+    /// <summary>Pins the debug info of the tile at <paramref name="position"/>, or releases it (debug mode only).</summary>
+    public void ToggleDebugAnchor(Point position)
+    {
+        if (!DebugLevelViewer || Course == null ||
+            !TryGetTile(position, Course, out var tileX, out var tileY))
         {
             return;
         }
@@ -385,7 +392,6 @@ public sealed class CoursePreviewControl : Control
             _debugAnchor = new DebugTileSelection(tileX, tileY, position);
         }
 
-        e.Handled = true;
         InvalidateVisual();
     }
 

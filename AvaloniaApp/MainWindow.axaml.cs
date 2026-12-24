@@ -72,6 +72,8 @@ public sealed partial class MainWindow : Window
     private bool _searchAgain;
     private static readonly int[] RandomLevelCounts = [1, 5, 10, 20];
     private LevelInfo? _selectedSearchResult;
+    private readonly CoursePanZoom _largeViewerPanZoom;
+    private readonly CoursePanZoom _cemuPagePanZoom;
     private LevelInfo? _lastMultiSelectedSearchResult;
     private string _currentProfileUserName = "";
     private LevelInfo? _selectedPreviewLevel;
@@ -124,6 +126,7 @@ public sealed partial class MainWindow : Window
         InitializeThumbnailPreview();
         SearchResultsListBox.ItemsSource = _searchResults;
         ProfileLevelsListBox.ItemsSource = _profileLevels;
+        ProfileLevelsListBox.ContainerPrepared += ProfileLevelsListBox_OnContainerPrepared;
         SavedLevelsTreeView.ItemsSource = _savedNodes;
         SavedStyleFilterBar.FilterChanged += (_, _) => ApplySavedFilter();
         _themeService.Register(RootThemeScope);
@@ -133,6 +136,8 @@ public sealed partial class MainWindow : Window
         CemuReplaceResultsListBox.ItemsSource = _cemuReplaceResults;
         InitializeFeedOverlays();
         ChangeNotesItemsControl.ItemsSource = _changeNotes;
+        _largeViewerPanZoom = new CoursePanZoom(LevelViewerScrollViewer, LevelViewerZoom, LevelViewerCanvas);
+        _cemuPagePanZoom = new CoursePanZoom(CemuPagePreviewScrollViewer, CemuPagePreviewZoom, CemuPagePreviewCanvas);
         CourseViewerOverlay.DebugOptionsChanged += (tiles, regions, grid) =>
         {
             _settings.Debug.LevelViewer = tiles;
@@ -682,6 +687,7 @@ public sealed partial class MainWindow : Window
             ProfileHeaderMiiImage.Source = miiImage;
             ProfileSummaryText.Text = $"Loading levels for {userName}...";
             ResetProfileStats();
+            ReleaseProfileCourseStarts();
             _profileLevels.Clear();
             _profileWorldRecordLevels.Clear();
             _profileWorldRecordsLoadedFor = null;
@@ -796,6 +802,7 @@ public sealed partial class MainWindow : Window
                 foreach (var level in results.Where(level => existingIds.Add(level.LevelId)))
                 {
                     MarkDownloadState(level);
+                    level.KeepSuppliedCourse();
                     _profileWorldRecordLevels.Add(level);
                     _ = LoadProfileLevelMiiImagesAsync(level);
                     added++;
@@ -1046,6 +1053,8 @@ public sealed partial class MainWindow : Window
 
         ShowProfileSelectedLevelContainer();
         ProfileSelectedDetailsPanel.IsVisible = true;
+        ProfileSelectedThumbnailBorder.DataContext = level;
+        ProfileSelectedThumbnailHint.Text = TP("ProfileCourseStart");
         ProfileSelectedLevelTitle.Text = $"{level.Name} | {level.DisplayCode}";
         ProfileSelectedCreatorNameText.Text = FormatName(level.Creator);
         ProfileSelectedWorldRecordText.Text = level.WorldRecordMs > 0
@@ -1081,6 +1090,7 @@ public sealed partial class MainWindow : Window
         ProfileSelectedCreatorRow.IsVisible = false;
         ProfileSelectedWorldRecordRow.IsVisible = false;
         ProfileSelectedPreviewPanel.IsVisible = false;
+        ProfileSelectedThumbnailBorder.DataContext = null;
     }
 
     private void ResetSearchSelectedLevelDetails()
@@ -3317,6 +3327,7 @@ public sealed partial class MainWindow : Window
 
     private void AddSearchResult(LevelInfo level)
     {
+        level.KeepSuppliedCourse();
         MarkDownloadState(level);
         level.IsMultiSelectMode = _isDownloadMultiSelectMode;
         level.IsMultiSelected = false;
@@ -3400,6 +3411,7 @@ public sealed partial class MainWindow : Window
 
     private void AddProfileLevel(LevelInfo level)
     {
+        level.KeepSuppliedCourse();
         MarkDownloadState(level);
         _profileLevels.Add(level);
         _ = LoadProfileLevelMiiImagesAsync(level);
@@ -3869,26 +3881,29 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void ShowInlineCoursePreview(LevelInfo level, CoursePreviewControl previewControl, Control panel)
+    /// <summary>
+    /// The downloaded course file, or for the main area the one the API sent with the level; null when neither is there.
+    /// </summary>
+    private CoursePreview? ReadCourse(LevelInfo level, string courseFileName)
     {
         var folder = ResolveDownloadedCourseFolder(level);
-        if (folder == null)
+        var courseData = folder == null ? "" : Path.Combine(folder, courseFileName);
+        if (File.Exists(courseData))
         {
-            panel.IsVisible = false;
-            return;
+            return _courseParser.Read(courseData);
         }
 
-        var courseData = Path.Combine(folder, "course_data.cdt");
-        if (!File.Exists(courseData))
-        {
-            panel.IsVisible = false;
-            return;
-        }
+        return courseFileName == CourseViewerOverlay.MainArea && level.SuppliedCourseAsh is { } ash
+            ? _courseParser.ParseCompressed(ash)
+            : null;
+    }
 
+    private void ShowInlineCoursePreview(LevelInfo level, CoursePreviewControl previewControl, Control panel)
+    {
         try
         {
-            previewControl.Course = _courseParser.Read(courseData);
-            panel.IsVisible = true;
+            previewControl.Course = ReadCourse(level, CourseViewerOverlay.MainArea);
+            panel.IsVisible = previewControl.Course != null;
         }
         catch (Exception ex)
         {
@@ -3900,8 +3915,7 @@ public sealed partial class MainWindow : Window
 
     private void OpenLargeLevelViewer(LevelInfo level, bool returnToProfilePage)
     {
-        var folder = ResolveDownloadedCourseFolder(level);
-        if (folder == null)
+        if (ResolveDownloadedCourseFolder(level) == null && level.SuppliedCourseAsh == null)
         {
             SetStatus("Download the level first to open the viewer.");
             return;
@@ -3915,6 +3929,7 @@ public sealed partial class MainWindow : Window
         LevelViewerPage.IsVisible = true;
         LevelViewerTitle.Text = $"{level.Name} | {level.DisplayCode} | DL {level.DownloadsText}";
         LevelViewerCanvas.ShowHiddenBlocks = false;
+        _largeViewerPanZoom.Reset();
         LevelViewerHiddenBlocksButton.Content = T("RevealHiddenBlocks");
         UpdateLargeViewerAreaButtons(level);
         LoadLargeLevelViewer(level, _largeViewerFile);
@@ -3922,27 +3937,23 @@ public sealed partial class MainWindow : Window
 
     private void LoadLargeLevelViewer(LevelInfo level, string courseFileName)
     {
-        var folder = ResolveDownloadedCourseFolder(level);
-        var courseData = folder == null ? "" : Path.Combine(folder, courseFileName);
-        if (string.IsNullOrWhiteSpace(courseData) || !File.Exists(courseData))
-        {
-            LevelViewerCanvas.Course = null;
-            LevelViewerInfo.Text = $"No {courseFileName} found for this entry.";
-            return;
-        }
-
         try
         {
-            var preview = _courseParser.Read(courseData);
+            var preview = ReadCourse(level, courseFileName);
+            if (preview == null)
+            {
+                LevelViewerCanvas.Course = null;
+                LevelViewerInfo.Text = $"No {courseFileName} found for this entry.";
+                return;
+            }
+
             LevelViewerCanvas.Course = preview;
             var areaName = courseFileName == "course_data_sub.cdt" ? T("Underworld") : T("Overworld");
-            LevelViewerInfo.Text = $"{areaName} - {preview.Summary}";
+            LevelViewerInfo.Text = ResolveDownloadedCourseFolder(level) == null
+                ? $"{areaName} - {preview.Summary} · {T("SuppliedCourseHint")}"
+                : $"{areaName} - {preview.Summary}";
             LevelViewerUnderworldButton.Content = GetAreaSwitchText(courseFileName);
-            Dispatcher.UIThread.Post(() =>
-            {
-                var maxY = Math.Max(0, LevelViewerScrollViewer.Extent.Height - LevelViewerScrollViewer.Viewport.Height);
-                LevelViewerScrollViewer.Offset = new Vector(0, maxY);
-            }, DispatcherPriority.Background);
+            _largeViewerPanZoom.ScrollToStart();
         }
         catch (Exception ex)
         {
@@ -4037,6 +4048,7 @@ public sealed partial class MainWindow : Window
         _ = LoadCemuLevelMiiImagesAsync(level);
 
         CemuPagePreviewCanvas.ShowHiddenBlocks = false;
+        _cemuPagePanZoom.Reset();
         CemuPageHiddenBlocksButton.Content = T("RevealHiddenBlocks");
         _selectedCemuPreviewFile = "course_data.cdt";
         UpdateCemuPageAreaButtons(level);
@@ -4084,11 +4096,7 @@ public sealed partial class MainWindow : Window
             var areaName = courseFileName == "course_data_sub.cdt" ? T("Underworld") : T("Overworld");
             CemuPagePreviewInfo.Text = $"{areaName} - {preview.Summary}";
             CemuPageUnderworldButton.Content = GetAreaSwitchText(courseFileName);
-            Dispatcher.UIThread.Post(() =>
-            {
-                var maxY = Math.Max(0, CemuPagePreviewScrollViewer.Extent.Height - CemuPagePreviewScrollViewer.Viewport.Height);
-                CemuPagePreviewScrollViewer.Offset = new Vector(0, maxY);
-            }, DispatcherPriority.Background);
+            _cemuPagePanZoom.ScrollToStart();
         }
         catch (Exception ex)
         {
@@ -5075,6 +5083,7 @@ public sealed partial class MainWindow : Window
         ["NoSavedCoursesMatch"] = "No course matches the filter.",
         ["CoursePreviewHint"] = "Open the course viewer to explore the whole course.",
         ["Overworld"] = "Overworld",
+        ["SuppliedCourseHint"] = "Not downloaded: a possible underworld shows after the download",
         ["Underworld"] = "Underworld",
         ["RevealHiddenBlocks"] = "Reveal Hidden ? Blocks",
         ["HideHiddenBlocks"] = "Hide Hidden ? Blocks",
@@ -5455,6 +5464,7 @@ public sealed partial class MainWindow : Window
         ["NoSavedCoursesMatch"] = "Kein Level passt zum Filter.",
         ["CoursePreviewHint"] = "Im Course Viewer kannst du dir das ganze Level ansehen.",
         ["Overworld"] = "Oberwelt",
+        ["SuppliedCourseHint"] = "Nicht heruntergeladen: eine mögliche Unterwelt siehst du nach dem Download",
         ["Underworld"] = "Unterwelt",
         ["RevealHiddenBlocks"] = "Versteckte ?-Bloecke zeigen",
         ["HideHiddenBlocks"] = "Versteckte ?-Bloecke ausblenden",

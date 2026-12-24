@@ -296,15 +296,21 @@
                             CornerRadius="{DynamicResource DsRadius}"
                             ClipToBounds="True"
                             MinHeight="120">
-                      <Grid>
+                      <!-- Over a picture the hint gets a dark veil; both fade out while the mouse is on it. -->
+                      <Grid x:Name="SearchThumbnailFrame" Classes="previewFrame" Background="Transparent">
                         <Image x:Name="SearchThumbnailImage" Stretch="Uniform" MaxHeight="240" />
-                        <TextBlock x:Name="SearchThumbnailStatusText"
-                                   Classes="muted"
-                                   TextWrapping="Wrap"
-                                   TextAlignment="Center"
-                                   HorizontalAlignment="Center"
-                                   VerticalAlignment="Center"
-                                   Margin="12" />
+                        <Border Classes="previewVeil"
+                                Classes.overImage="{Binding #SearchThumbnailImage.Source, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                IsVisible="{Binding #SearchThumbnailStatusText.IsVisible}"
+                                IsHitTestVisible="False">
+                          <TextBlock x:Name="SearchThumbnailStatusText"
+                                     Classes="muted"
+                                     TextWrapping="Wrap"
+                                     TextAlignment="Center"
+                                     HorizontalAlignment="Center"
+                                     VerticalAlignment="Center"
+                                     Margin="12" />
+                        </Border>
                       </Grid>
                     </Border>
                     <Border x:Name="SearchStripBorder"
@@ -1730,8 +1736,22 @@
                           ClipToBounds="True"
                           Cursor="Hand"
                           PointerPressed="ProfileThumbnail_OnPointerPressed"
-                          IsVisible="{Binding HasThumbnail}">
-                    <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                          IsVisible="{Binding HasDisplayThumbnail}">
+                    <Image Source="{Binding DisplayThumbnail}" Stretch="UniformToFill" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                  </Border>
+                  <Border Width="72"
+                          Height="42"
+                          Background="{DynamicResource DsSurfaceMutedBrush}"
+                          BorderBrush="{DynamicResource DsBorderBrush}"
+                          BorderThickness="1"
+                          CornerRadius="{DynamicResource DsRadiusSmall}"
+                          ClipToBounds="True"
+                          ToolTip.Tip="Data Not Available"
+                          IsVisible="{Binding ShowNoDataPlaceholder}">
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="0">
+                      <TextBlock Text="?" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" Classes="muted" />
+                      <TextBlock Text="Data Not Available" FontSize="7" HorizontalAlignment="Center" TextAlignment="Center" Classes="muted" />
+                    </StackPanel>
                   </Border>
                   <StackPanel Grid.Column="1">
                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource DsTextBrush}" />
@@ -1814,6 +1834,27 @@
               <StackPanel Spacing="8">
                 <TextBlock x:Name="ProfileSelectedLevelTitle" Text="No level selected" TextWrapping="Wrap" Foreground="{DynamicResource DsTextBrush}" FontWeight="SemiBold" />
                 <StackPanel x:Name="ProfileSelectedDetailsPanel" Spacing="8" IsVisible="False">
+                <!-- The real thumbnail once downloaded, until then the rendered course start (DataContext: the level) -->
+                <Border x:Name="ProfileSelectedThumbnailBorder"
+                        x:DataType="models:LevelInfo"
+                        Background="{DynamicResource DsSurfaceMutedBrush}"
+                        BorderBrush="{DynamicResource DsBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{DynamicResource DsRadius}"
+                        ClipToBounds="True"
+                        IsVisible="{Binding HasDisplayThumbnail, FallbackValue=False}">
+                  <Grid x:Name="ProfileSelectedThumbnailFrame" Classes="previewFrame" Background="Transparent">
+                    <Image Source="{Binding DisplayThumbnail}" Stretch="Uniform" MaxHeight="240" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                    <Border Classes="previewVeil overImage" IsVisible="{Binding !HasThumbnail}" IsHitTestVisible="False">
+                      <TextBlock x:Name="ProfileSelectedThumbnailHint"
+                                 TextWrapping="Wrap"
+                                 TextAlignment="Center"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center"
+                                 Margin="12" />
+                    </Border>
+                  </Grid>
+                </Border>
                 <StackPanel Spacing="8">
                   <Grid x:Name="ProfileSelectedCreatorRow" ColumnDefinitions="64,*" ColumnSpacing="10" IsVisible="False">
                     <Border Width="46"
@@ -1997,8 +2038,13 @@
             <ScrollViewer x:Name="CemuPagePreviewScrollViewer"
                           Grid.Row="1"
                           HorizontalScrollBarVisibility="Auto"
+                          Cursor="SizeAll"
+                          Background="Transparent"
                           VerticalScrollBarVisibility="Auto">
-              <controls:CoursePreviewControl x:Name="CemuPagePreviewCanvas" />
+              <!-- Drag to pan, mouse wheel zooms towards the cursor, double-click resets the zoom. -->
+              <LayoutTransformControl x:Name="CemuPagePreviewZoom" VerticalAlignment="Center" HorizontalAlignment="Center">
+                <controls:CoursePreviewControl x:Name="CemuPagePreviewCanvas" />
+              </LayoutTransformControl>
             </ScrollViewer>
           </Grid>
           <Border Grid.Column="1"
@@ -2091,8 +2137,13 @@
         <ScrollViewer x:Name="LevelViewerScrollViewer"
                       Grid.Row="1"
                       HorizontalScrollBarVisibility="Auto"
+                      Cursor="SizeAll"
+                      Background="Transparent"
                       VerticalScrollBarVisibility="Auto">
-          <controls:CoursePreviewControl x:Name="LevelViewerCanvas" />
+          <!-- Drag to pan, mouse wheel zooms towards the cursor, double-click resets the zoom. -->
+          <LayoutTransformControl x:Name="LevelViewerZoom" VerticalAlignment="Center" HorizontalAlignment="Center">
+            <controls:CoursePreviewControl x:Name="LevelViewerCanvas" />
+          </LayoutTransformControl>
         </ScrollViewer>
       </Grid>
     </Border>
