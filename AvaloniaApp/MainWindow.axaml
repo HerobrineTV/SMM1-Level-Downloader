@@ -296,15 +296,40 @@
                             CornerRadius="{DynamicResource DsRadius}"
                             ClipToBounds="True"
                             MinHeight="120">
-                      <Grid>
+                      <!-- Over a picture the hint gets a dark veil; both fade out while the mouse is on it. -->
+                      <Grid x:Name="SearchThumbnailFrame" Background="Transparent">
+                        <Grid.Styles>
+                          <Style Selector="Border.previewVeil">
+                            <Setter Property="Transitions">
+                              <Transitions>
+                                <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+                              </Transitions>
+                            </Setter>
+                          </Style>
+                          <Style Selector="Border.previewVeil.overImage">
+                            <Setter Property="Background" Value="#A6000000" />
+                          </Style>
+                          <Style Selector="Border.previewVeil.overImage > TextBlock">
+                            <Setter Property="Foreground" Value="White" />
+                            <Setter Property="FontWeight" Value="SemiBold" />
+                          </Style>
+                          <Style Selector="Grid#SearchThumbnailFrame:pointerover > Border.previewVeil.overImage">
+                            <Setter Property="Opacity" Value="0" />
+                          </Style>
+                        </Grid.Styles>
                         <Image x:Name="SearchThumbnailImage" Stretch="Uniform" MaxHeight="240" />
-                        <TextBlock x:Name="SearchThumbnailStatusText"
-                                   Classes="muted"
-                                   TextWrapping="Wrap"
-                                   TextAlignment="Center"
-                                   HorizontalAlignment="Center"
-                                   VerticalAlignment="Center"
-                                   Margin="12" />
+                        <Border Classes="previewVeil"
+                                Classes.overImage="{Binding #SearchThumbnailImage.Source, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                IsVisible="{Binding #SearchThumbnailStatusText.IsVisible}"
+                                IsHitTestVisible="False">
+                          <TextBlock x:Name="SearchThumbnailStatusText"
+                                     Classes="muted"
+                                     TextWrapping="Wrap"
+                                     TextAlignment="Center"
+                                     HorizontalAlignment="Center"
+                                     VerticalAlignment="Center"
+                                     Margin="12" />
+                        </Border>
                       </Grid>
                     </Border>
                     <Border x:Name="SearchStripBorder"
