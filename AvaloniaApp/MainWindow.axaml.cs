@@ -24,7 +24,7 @@ public sealed partial class MainWindow : Window
     private const string ApiPingUrl = "https://api.bobac-analytics.com/smm1/ping";
     private const string ArchivePingUrl = "https://web.archive.org/__wb/sparkline?output=json&url=https%3A%2F%2Fexample.com&collection=web";
     private const string GithubReleasesUrl = "https://api.github.com/repos/HerobrineTV/SMM1-Level-Downloader/releases";
-    private const string CurrentReleaseTag = "RC2_V2.0.0";
+    private const string CurrentReleaseTag = "RC3_V2.0.0";
     private const string LevelBackupsFolderName = "LevelBackups";
     private const string SavedMovePlaceholderTag = "__move_placeholder";
 
@@ -4620,7 +4620,7 @@ public sealed partial class MainWindow : Window
             var selectedRelease = FindReleaseForChannel(document.RootElement, _settings.ReleaseChannel);
             if (selectedRelease == null ||
                 string.IsNullOrWhiteSpace(selectedRelease.TagName) ||
-                string.Equals(selectedRelease.TagName, CurrentReleaseTag, StringComparison.OrdinalIgnoreCase))
+                !ReleaseVersion.IsNewer(selectedRelease.TagName, CurrentReleaseTag))
             {
                 ClearAvailableUpdate();
                 Dispatcher.UIThread.Post(UpdateReleaseStatusUi);
