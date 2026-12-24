@@ -16,6 +16,17 @@ public sealed class LevelApiClient
         CancellationToken cancellationToken,
         SearchFilters? filters = null)
     {
+        return (await SearchPageAsync(settings, phrase, page, cancellationToken, filters)).Levels;
+    }
+
+    /// <summary>One page of search results and whether there is another one.</summary>
+    public async Task<SearchPage> SearchPageAsync(
+        AppSettings settings,
+        string phrase,
+        int page,
+        CancellationToken cancellationToken,
+        SearchFilters? filters = null)
+    {
         var search = phrase.Trim();
         if (settings.SearchParams.LevelID &&
             !long.TryParse(search, out _) &&
@@ -40,7 +51,15 @@ public sealed class LevelApiClient
             url += "&" + filterQuery;
         }
 
-        return await _httpClient.GetFromJsonAsync<List<LevelInfo>>(url, cancellationToken) ?? [];
+        using var response = await _httpClient.GetAsync(url, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var levels = await response.Content.ReadFromJsonAsync<List<LevelInfo>>(cancellationToken) ?? [];
+        // Servers without the header: a page with results may have a successor.
+        var hasMore = response.Headers.TryGetValues("X-Has-More", out var values) &&
+                      bool.TryParse(values.FirstOrDefault(), out var value)
+            ? value
+            : levels.Count > 0;
+        return new SearchPage(levels, hasMore);
     }
 
     public Task<IReadOnlyList<LevelInfo>> SearchCreatorAsync(
@@ -114,23 +133,38 @@ public sealed class LevelApiClient
         };
     }
 
+    /// <summary>Up to <paramref name="count"/> random levels (1 to 20) that match the filters.</summary>
     public async Task<IReadOnlyList<LevelInfo>> RandomAsync(
         AppSettings settings,
         CancellationToken cancellationToken,
-        SearchFilters? filters = null)
+        SearchFilters? filters = null,
+        int count = 1)
     {
-        var random = Random.Shared.Next(18118278);
         var api = settings.ApiLink.TrimEnd('/');
-        var url = $"{api}/searchRandomLevels/{random}";
+        var filterQuery = "";
         if (filters?.HasRangeFilter == true)
         {
-            // Sorting does not matter for a single random level, only the stars / clear rate filters are sent.
+            // Random levels have no order, only the filters are sent.
             var rangeOnly = filters.Clone();
             rangeOnly.OrderBy = "entry";
             rangeOnly.OrderDirection = "desc";
-            url += "?" + rangeOnly.ToQueryString();
+            filterQuery = rangeOnly.ToQueryString();
         }
 
+        var randomUrl = $"{api}/randomLevels?count={Math.Clamp(count, 1, 20)}" +
+                        (filterQuery.Length > 0 ? "&" + filterQuery : "");
+        using (var response = await _httpClient.GetAsync(randomUrl, cancellationToken))
+        {
+            if (response.StatusCode != System.Net.HttpStatusCode.NotFound)
+            {
+                response.EnsureSuccessStatusCode();
+                return await response.Content.ReadFromJsonAsync<List<LevelInfo>>(cancellationToken) ?? [];
+            }
+        }
+
+        // Older servers only know the endpoint for a single random level.
+        var url = $"{api}/searchRandomLevels/{Random.Shared.Next(18118278)}" +
+                  (filterQuery.Length > 0 ? "?" + filterQuery : "");
         await using var stream = await _httpClient.GetStreamAsync(url, cancellationToken);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
         // The API answers {"error":"No Random Level Found!"} when nothing matches.
@@ -176,6 +210,8 @@ public sealed class LevelApiClient
         response.EnsureSuccessStatusCode();
     }
 }
+
+public sealed record SearchPage(IReadOnlyList<LevelInfo> Levels, bool HasMore);
 
 public sealed record CrawlProgress(
     [property: System.Text.Json.Serialization.JsonPropertyName("TotalLevels")] long TotalLevels,

@@ -1,0 +1,156 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:SMMDownloader.Avalonia.Controls"
+             x:Class="SMMDownloader.Avalonia.Controls.SearchFilterBar">
+  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+    <!-- One chip per filter topic; a set chip shows its values, a click opens the inputs below it -->
+    <WrapPanel ItemSpacing="6" LineSpacing="6" VerticalAlignment="Center">
+      <Button x:Name="SearchInChip" Classes="dsChip dsFilterChip">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <StackPanel x:Name="SearchInChipIcons" Orientation="Horizontal" Spacing="4" IsVisible="False" />
+          <TextBlock x:Name="SearchInChipText" VerticalAlignment="Center" MaxWidth="300" TextTrimming="CharacterEllipsis" />
+          <Path Classes="dsIcon dsChevron" Height="6" Data="M6,9 L12,15 L18,9" />
+        </StackPanel>
+        <Button.Flyout>
+          <Flyout Placement="BottomEdgeAlignedLeft" VerticalOffset="4" FlyoutPresenterClasses="dsFlyout">
+            <StackPanel Classes="ds" Width="220" Spacing="12">
+              <TextBlock x:Name="SearchInTitle" Classes="dsStrong" />
+              <StackPanel Spacing="4">
+                <CheckBox x:Name="LevelNameCheckBox" />
+                <CheckBox x:Name="LevelIdCheckBox" />
+                <CheckBox x:Name="CreatorNameCheckBox" />
+                <CheckBox x:Name="CreatorIdCheckBox" />
+              </StackPanel>
+            </StackPanel>
+          </Flyout>
+        </Button.Flyout>
+      </Button>
+      <Button x:Name="StyleChip" Classes="dsChip dsFilterChip">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <StackPanel x:Name="StyleChipIcons" Orientation="Horizontal" Spacing="4" IsVisible="False" />
+          <TextBlock x:Name="StyleChipText" VerticalAlignment="Center" MaxWidth="300" TextTrimming="CharacterEllipsis" />
+          <Path Classes="dsIcon dsChevron" Height="6" Data="M6,9 L12,15 L18,9" />
+        </StackPanel>
+        <Button.Flyout>
+          <Flyout Placement="BottomEdgeAlignedLeft" VerticalOffset="4" FlyoutPresenterClasses="dsFlyout">
+            <StackPanel Classes="ds" Width="330" Spacing="12">
+              <TextBlock x:Name="StyleTitle" Classes="dsStrong" />
+              <controls:CourseStyleFilterBar x:Name="StyleBar" IsStacked="True" Margin="0,0,0,-6" />
+              <TextBlock x:Name="StyleHintText" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+            </StackPanel>
+          </Flyout>
+        </Button.Flyout>
+      </Button>
+      <Button x:Name="DifficultyChip" Classes="dsChip dsFilterChip">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <StackPanel x:Name="DifficultyChipIcons" Orientation="Horizontal" Spacing="4" IsVisible="False" />
+          <TextBlock x:Name="DifficultyChipText" VerticalAlignment="Center" MaxWidth="300" TextTrimming="CharacterEllipsis" />
+          <Path Classes="dsIcon dsChevron" Height="6" Data="M6,9 L12,15 L18,9" />
+        </StackPanel>
+        <Button.Flyout>
+          <Flyout Placement="BottomEdgeAlignedLeft" VerticalOffset="4" FlyoutPresenterClasses="dsFlyout">
+            <StackPanel Classes="ds" Width="380" Spacing="12">
+              <TextBlock x:Name="DifficultyTitle" Classes="dsStrong" />
+              <WrapPanel x:Name="DifficultyPresets" ItemSpacing="6" LineSpacing="6" />
+                <Grid ColumnDefinitions="*,96,Auto,96" ColumnSpacing="8" RowSpacing="8"
+                      RowDefinitions="Auto">
+                  <TextBlock x:Name="ClearRateLabel" Grid.Row="0" Classes="dsBody" VerticalAlignment="Center" />
+                  <TextBox x:Name="MinClearRateBox" Grid.Row="0" Grid.Column="1" Classes="dsRange" />
+                  <TextBlock Grid.Row="0" Grid.Column="2" Text="–" Classes="muted" VerticalAlignment="Center" />
+                  <TextBox x:Name="MaxClearRateBox" Grid.Row="0" Grid.Column="3" Classes="dsRange" />
+                </Grid>
+            </StackPanel>
+          </Flyout>
+        </Button.Flyout>
+      </Button>
+      <Button x:Name="StatsChip" Classes="dsChip dsFilterChip">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <StackPanel x:Name="StatsChipIcons" Orientation="Horizontal" Spacing="4" IsVisible="False" />
+          <TextBlock x:Name="StatsChipText" VerticalAlignment="Center" MaxWidth="300" TextTrimming="CharacterEllipsis" />
+          <Path Classes="dsIcon dsChevron" Height="6" Data="M6,9 L12,15 L18,9" />
+        </StackPanel>
+        <Button.Flyout>
+          <Flyout Placement="BottomEdgeAlignedLeft" VerticalOffset="4" FlyoutPresenterClasses="dsFlyout">
+            <StackPanel Classes="ds" Width="340" Spacing="12">
+              <TextBlock x:Name="StatsTitle" Classes="dsStrong" />
+                <Grid ColumnDefinitions="*,96,Auto,96" ColumnSpacing="8" RowSpacing="8"
+                      RowDefinitions="Auto,Auto,Auto">
+                  <TextBlock x:Name="StarsLabel" Grid.Row="0" Classes="dsBody" VerticalAlignment="Center" />
+                  <TextBox x:Name="MinStarsBox" Grid.Row="0" Grid.Column="1" Classes="dsRange" />
+                  <TextBlock Grid.Row="0" Grid.Column="2" Text="–" Classes="muted" VerticalAlignment="Center" />
+                  <TextBox x:Name="MaxStarsBox" Grid.Row="0" Grid.Column="3" Classes="dsRange" />
+                  <TextBlock x:Name="AttemptsLabel" Grid.Row="1" Classes="dsBody" VerticalAlignment="Center" />
+                  <TextBox x:Name="MinAttemptsBox" Grid.Row="1" Grid.Column="1" Classes="dsRange" />
+                  <TextBlock Grid.Row="1" Grid.Column="2" Text="–" Classes="muted" VerticalAlignment="Center" />
+                  <TextBox x:Name="MaxAttemptsBox" Grid.Row="1" Grid.Column="3" Classes="dsRange" />
+                  <TextBlock x:Name="ClearsLabel" Grid.Row="2" Classes="dsBody" VerticalAlignment="Center" />
+                  <TextBox x:Name="MinClearsBox" Grid.Row="2" Grid.Column="1" Classes="dsRange" />
+                  <TextBlock Grid.Row="2" Grid.Column="2" Text="–" Classes="muted" VerticalAlignment="Center" />
+                  <TextBox x:Name="MaxClearsBox" Grid.Row="2" Grid.Column="3" Classes="dsRange" />
+                </Grid>
+            </StackPanel>
+          </Flyout>
+        </Button.Flyout>
+      </Button>
+      <Button x:Name="CourseChip" Classes="dsChip dsFilterChip">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <StackPanel x:Name="CourseChipIcons" Orientation="Horizontal" Spacing="4" IsVisible="False" />
+          <TextBlock x:Name="CourseChipText" VerticalAlignment="Center" MaxWidth="300" TextTrimming="CharacterEllipsis" />
+          <Path Classes="dsIcon dsChevron" Height="6" Data="M6,9 L12,15 L18,9" />
+        </StackPanel>
+        <Button.Flyout>
+          <Flyout Placement="BottomEdgeAlignedLeft" VerticalOffset="4" FlyoutPresenterClasses="dsFlyout">
+            <StackPanel Classes="ds" Width="340" Spacing="12">
+              <TextBlock x:Name="CourseTitle" Classes="dsStrong" />
+                <Grid ColumnDefinitions="*,96,Auto,96" ColumnSpacing="8" RowSpacing="8"
+                      RowDefinitions="Auto,Auto">
+                  <TextBlock x:Name="ObjectsLabel" Grid.Row="0" Classes="dsBody" VerticalAlignment="Center" />
+                  <TextBox x:Name="MinObjectsBox" Grid.Row="0" Grid.Column="1" Classes="dsRange" />
+                  <TextBlock Grid.Row="0" Grid.Column="2" Text="–" Classes="muted" VerticalAlignment="Center" />
+                  <TextBox x:Name="MaxObjectsBox" Grid.Row="0" Grid.Column="3" Classes="dsRange" />
+                  <TextBlock x:Name="TimeLimitLabel" Grid.Row="1" Classes="dsBody" VerticalAlignment="Center" />
+                  <TextBox x:Name="MinTimeLimitBox" Grid.Row="1" Grid.Column="1" Classes="dsRange" />
+                  <TextBlock Grid.Row="1" Grid.Column="2" Text="–" Classes="muted" VerticalAlignment="Center" />
+                  <TextBox x:Name="MaxTimeLimitBox" Grid.Row="1" Grid.Column="3" Classes="dsRange" />
+                </Grid>
+              <CheckBox x:Name="CourseFileCheckBox" />
+              <TextBlock x:Name="CourseHintText" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+            </StackPanel>
+          </Flyout>
+        </Button.Flyout>
+      </Button>
+      <Button x:Name="DateChip" Classes="dsChip dsFilterChip">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <StackPanel x:Name="DateChipIcons" Orientation="Horizontal" Spacing="4" IsVisible="False" />
+          <TextBlock x:Name="DateChipText" VerticalAlignment="Center" MaxWidth="300" TextTrimming="CharacterEllipsis" />
+          <Path Classes="dsIcon dsChevron" Height="6" Data="M6,9 L12,15 L18,9" />
+        </StackPanel>
+        <Button.Flyout>
+          <Flyout Placement="BottomEdgeAlignedLeft" VerticalOffset="4" FlyoutPresenterClasses="dsFlyout">
+            <StackPanel Classes="ds" Width="400" Spacing="12">
+              <TextBlock x:Name="DateTitle" Classes="dsStrong" />
+              <WrapPanel x:Name="YearPresets" ItemSpacing="6" LineSpacing="6" />
+              <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8">
+                <CalendarDatePicker x:Name="UploadFromPicker" SelectedDateFormat="Short" HorizontalAlignment="Stretch" />
+                <TextBlock Grid.Column="1" Text="–" Classes="muted" VerticalAlignment="Center" />
+                <CalendarDatePicker x:Name="UploadToPicker" Grid.Column="2" SelectedDateFormat="Short" HorizontalAlignment="Stretch" />
+              </Grid>
+            </StackPanel>
+          </Flyout>
+        </Button.Flyout>
+      </Button>
+      <Button x:Name="ResetButton" Classes="dsChip dsGhost dsFilterChip" IsVisible="False" Click="ResetButton_OnClick">
+        <Path Classes="dsIcon dsChevron" Data="{DynamicResource DsIconClose}" />
+      </Button>
+    </WrapPanel>
+    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
+      <ComboBox x:Name="SortComboBox" MinWidth="170" MaxDropDownHeight="560" />
+      <Button x:Name="SortDirectionButton" Click="SortDirectionButton_OnClick">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Path x:Name="SortDirectionIcon" Classes="dsIcon dsChevron" />
+          <TextBlock x:Name="SortDirectionText" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+    </StackPanel>
+  </Grid>
+</UserControl>

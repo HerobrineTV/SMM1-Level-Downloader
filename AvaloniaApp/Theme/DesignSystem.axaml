@@ -665,4 +665,49 @@
   </Style>
   <Style Selector=".ds Button.dsFilterButton.open Path.dsIcon, .ds Button.dsFilterButton.active Path.dsIcon">
     <Setter Property="Fill" Value="{DynamicResource DsAccentBrush}" />
-  </Style></Styles>
+  </Style>
+
+  <!-- Search filter bar: chips that open a flyout with the inputs of their topic -->
+  <Style Selector=".ds WrapPanel > Button.dsFilterChip">
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="Padding" Value="12,5" />
+  </Style>
+  <Style Selector=".ds Path.dsIcon.dsChevron">
+    <Setter Property="Width" Value="10" />
+    <Setter Property="Height" Value="10" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector=".ds TextBox.dsRange">
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MinHeight" Value="34" />
+  </Style>
+  <Style Selector="FlyoutPresenter.dsFlyout">
+    <Setter Property="Background" Value="{DynamicResource DsSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DsBorderBrush}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource DsRadiusLarge}" />
+    <Setter Property="Padding" Value="16,14" />
+    <Setter Property="MaxWidth" Value="460" />
+  </Style>
+  <Style Selector=".ds CalendarDatePicker">
+    <Setter Property="Background" Value="{DynamicResource DsSurfaceBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DsTextBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DsBorderStrongBrush}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource DsRadius}" />
+    <Setter Property="FontSize" Value="{DynamicResource DsFontBody}" />
+  </Style>
+  <Style Selector=".ds CalendarDatePicker /template/ TextBox#PART_TextBox">
+    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector=".ds CalendarDatePicker /template/ TextBox#PART_TextBox /template/ Border#PART_BorderElement">
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <!-- Heading inside a dropdown list -->
+  <Style Selector=".ds ComboBoxItem.dsGroup /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource DsTextMutedBrush}" />
+    <Setter Property="TextElement.FontSize" Value="{DynamicResource DsFontOverline}" />
+    <Setter Property="TextElement.FontWeight" Value="SemiBold" />
+  </Style>
+</Styles>

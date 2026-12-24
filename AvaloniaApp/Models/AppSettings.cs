@@ -25,6 +25,10 @@ public sealed class AppSettings
     [JsonPropertyName("recentFoundLevels")]
     public Dictionary<string, LevelInfo> RecentFoundLevels { get; set; } = [];
 
+    /// <summary>How many levels the Random button loads at once (the API allows up to 20).</summary>
+    [JsonPropertyName("randomLevelCount")]
+    public int RandomLevelCount { get; set; } = 1;
+
     [JsonPropertyName("useProxy")]
     public bool UseProxy { get; set; }
 
@@ -291,7 +295,7 @@ public sealed class SearchFilters
 
     public bool HasRangeFilter => ActiveRangeFilterCount > 0;
 
-    /// <summary>How many of the min/max range filters are set.</summary>
+    /// <summary>How many filters are set (sorting does not count).</summary>
     public int ActiveRangeFilterCount =>
         new object?[]
             {
