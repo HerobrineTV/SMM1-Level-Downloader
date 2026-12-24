@@ -190,13 +190,11 @@ public partial class MainWindow
 
     /// <summary>
     /// The API sends the main course file with every search result: render the course start as a
-    /// stand-in until (or instead of) a real thumbnail. The file is dropped afterwards.
+    /// stand-in until (or instead of) a real thumbnail.
     /// </summary>
     private async Task RenderSearchRowCourseStartAsync(LevelInfo level)
     {
-        var encoded = level.CourseDataAsh;
-        level.CourseDataAsh = null;
-        if (string.IsNullOrWhiteSpace(encoded))
+        if (level.SuppliedCourseAsh is not { } ash)
         {
             return;
         }
@@ -205,7 +203,7 @@ public partial class MainWindow
         CoursePreview? course;
         try
         {
-            course = await Task.Run(() => _courseParser.Parse(AshExtractor.Decompress(Convert.FromBase64String(encoded))));
+            course = await Task.Run(() => _courseParser.ParseCompressed(ash));
         }
         catch
         {

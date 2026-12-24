@@ -32,23 +32,12 @@ public partial class CourseViewerOverlay : UserControl
     private int _animationId;
     private bool _isClosing;
 
-    private const double MinZoom = 0.25;
-    private const double MaxZoom = 4;
-    private const double WheelZoomStep = 1.15;
-    private double _zoom = 1;
-    private bool _isPanning;
-    private Point _panStart;
-    private Vector _panStartOffset;
+    private readonly CoursePanZoom _panZoom;
 
     public CourseViewerOverlay()
     {
         InitializeComponent();
-        // Tunnel so the wheel zooms instead of the ScrollViewer scrolling.
-        ViewerScroll.AddHandler(PointerWheelChangedEvent, ViewerScroll_OnPointerWheelChanged, RoutingStrategies.Tunnel);
-        ViewerScroll.AddHandler(PointerPressedEvent, ViewerScroll_OnPointerPressed, RoutingStrategies.Tunnel);
-        ViewerScroll.AddHandler(PointerMovedEvent, ViewerScroll_OnPointerMoved, RoutingStrategies.Tunnel);
-        ViewerScroll.AddHandler(PointerReleasedEvent, ViewerScroll_OnPointerReleased, RoutingStrategies.Tunnel);
-        ViewerScroll.AddHandler(PointerCaptureLostEvent, (_, _) => _isPanning = false, RoutingStrategies.Tunnel);
+        _panZoom = new CoursePanZoom(ViewerScroll, ViewerZoom, Viewer);
     }
 
     public event EventHandler? Closed;
@@ -135,7 +124,7 @@ public partial class CourseViewerOverlay : UserControl
         TitleText.Text = title;
         AreaButton.IsVisible = hasUnderworld;
         Viewer.ShowHiddenBlocks = showHiddenBlocks;
-        SetZoom(1);
+        _panZoom.Reset();
         UpdateButtons();
         LoadArea();
 
@@ -179,11 +168,7 @@ public partial class CourseViewerOverlay : UserControl
         Viewer.Course = course;
         InfoText.Text = info;
         UpdateButtons();
-        Dispatcher.UIThread.Post(() =>
-        {
-            var maxY = Math.Max(0, ViewerScroll.Extent.Height - ViewerScroll.Viewport.Height);
-            ViewerScroll.Offset = new Vector(0, maxY);
-        }, DispatcherPriority.Background);
+        _panZoom.ScrollToStart();
     }
 
     private void UpdateButtons()
@@ -202,101 +187,6 @@ public partial class CourseViewerOverlay : UserControl
     {
         Viewer.ShowHiddenBlocks = !Viewer.ShowHiddenBlocks;
         UpdateButtons();
-    }
-
-    private void SetZoom(double zoom)
-    {
-        _zoom = Math.Clamp(zoom, MinZoom, MaxZoom);
-        ViewerZoom.LayoutTransform = new ScaleTransform(_zoom, _zoom);
-    }
-
-    /// <summary>Zooms so the course point under <paramref name="anchor"/> (viewport coordinates) stays put.</summary>
-    private void ZoomAt(double zoom, Point anchor)
-    {
-        var target = Math.Clamp(zoom, MinZoom, MaxZoom);
-        if (Math.Abs(target - _zoom) < 0.0001)
-        {
-            return;
-        }
-
-        var coursePoint = ViewerScroll.TranslatePoint(anchor, Viewer);
-        SetZoom(target);
-        ViewerScroll.UpdateLayout();
-        if (coursePoint is { } point && Viewer.TranslatePoint(point, ViewerScroll) is { } now)
-        {
-            ViewerScroll.Offset = ClampOffset(ViewerScroll.Offset + (now - anchor));
-        }
-    }
-
-    private Vector ClampOffset(Vector offset)
-    {
-        var maxX = Math.Max(0, ViewerScroll.Extent.Width - ViewerScroll.Viewport.Width);
-        var maxY = Math.Max(0, ViewerScroll.Extent.Height - ViewerScroll.Viewport.Height);
-        return new Vector(Math.Clamp(offset.X, 0, maxX), Math.Clamp(offset.Y, 0, maxY));
-    }
-
-    private void ViewerScroll_OnPointerWheelChanged(object? sender, PointerWheelEventArgs e)
-    {
-        if (e.Delta.Y == 0)
-        {
-            return;
-        }
-
-        var factor = Math.Pow(WheelZoomStep, e.Delta.Y);
-        ZoomAt(_zoom * factor, e.GetPosition(ViewerScroll));
-        e.Handled = true;
-    }
-
-    private void ViewerScroll_OnPointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        // Leave the scrollbars alone.
-        if (e.Source is Visual source && source.FindAncestorOfType<global::Avalonia.Controls.Primitives.ScrollBar>(includeSelf: true) != null)
-        {
-            return;
-        }
-
-        var point = e.GetCurrentPoint(ViewerScroll);
-        if (!point.Properties.IsLeftButtonPressed && !point.Properties.IsMiddleButtonPressed)
-        {
-            return;
-        }
-
-        if (e.ClickCount == 2 && point.Properties.IsLeftButtonPressed)
-        {
-            ZoomAt(1, point.Position);
-            e.Handled = true;
-            return;
-        }
-
-        _isPanning = true;
-        _panStart = point.Position;
-        _panStartOffset = ViewerScroll.Offset;
-        e.Pointer.Capture(ViewerScroll);
-        e.Handled = true;
-    }
-
-    private void ViewerScroll_OnPointerMoved(object? sender, PointerEventArgs e)
-    {
-        if (!_isPanning)
-        {
-            return;
-        }
-
-        var delta = e.GetPosition(ViewerScroll) - _panStart;
-        ViewerScroll.Offset = ClampOffset(_panStartOffset - delta);
-        e.Handled = true;
-    }
-
-    private void ViewerScroll_OnPointerReleased(object? sender, PointerReleasedEventArgs e)
-    {
-        if (!_isPanning)
-        {
-            return;
-        }
-
-        _isPanning = false;
-        e.Pointer.Capture(null);
-        e.Handled = true;
     }
 
     private void CloseButton_OnClick(object? sender, RoutedEventArgs e) => Close();

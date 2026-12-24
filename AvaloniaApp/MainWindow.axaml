@@ -1997,8 +1997,13 @@
             <ScrollViewer x:Name="CemuPagePreviewScrollViewer"
                           Grid.Row="1"
                           HorizontalScrollBarVisibility="Auto"
+                          Cursor="SizeAll"
+                          Background="Transparent"
                           VerticalScrollBarVisibility="Auto">
-              <controls:CoursePreviewControl x:Name="CemuPagePreviewCanvas" />
+              <!-- Drag to pan, mouse wheel zooms towards the cursor, double-click resets the zoom. -->
+              <LayoutTransformControl x:Name="CemuPagePreviewZoom" VerticalAlignment="Center" HorizontalAlignment="Center">
+                <controls:CoursePreviewControl x:Name="CemuPagePreviewCanvas" />
+              </LayoutTransformControl>
             </ScrollViewer>
           </Grid>
           <Border Grid.Column="1"
@@ -2091,8 +2096,13 @@
         <ScrollViewer x:Name="LevelViewerScrollViewer"
                       Grid.Row="1"
                       HorizontalScrollBarVisibility="Auto"
+                      Cursor="SizeAll"
+                      Background="Transparent"
                       VerticalScrollBarVisibility="Auto">
-          <controls:CoursePreviewControl x:Name="LevelViewerCanvas" />
+          <!-- Drag to pan, mouse wheel zooms towards the cursor, double-click resets the zoom. -->
+          <LayoutTransformControl x:Name="LevelViewerZoom" VerticalAlignment="Center" HorizontalAlignment="Center">
+            <controls:CoursePreviewControl x:Name="LevelViewerCanvas" />
+          </LayoutTransformControl>
         </ScrollViewer>
       </Grid>
     </Border>
