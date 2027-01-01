@@ -16,6 +16,12 @@ namespace SMMDownloader.Avalonia;
 /// </summary>
 public sealed partial class MainWindow
 {
+    /// <summary>
+    /// The local server is not part of the release yet: no tab, no "Show in game", and a saved "Start with the app"
+    /// is ignored. The saved settings stay as they are. Set to true to bring it back.
+    /// </summary>
+    internal static readonly bool LocalServerAvailable = false;
+
     private const int LocalServerLogLimit = 300;
 
     private readonly ObservableCollection<string> _localServerLog = [];
@@ -27,6 +33,12 @@ public sealed partial class MainWindow
 
     private void InitializeLocalServerUi()
     {
+        LocalServerTab.IsVisible = LocalServerAvailable;
+        if (!LocalServerAvailable)
+        {
+            return;
+        }
+
         _isLoadingLocalServerUi = true;
         LocalServerLogListBox.ItemsSource = _localServerLog;
         LocalServerAutoStartCheckBox.IsChecked = _settings.LocalServerAutoStart;
@@ -61,7 +73,7 @@ public sealed partial class MainWindow
 
     private void StartLocalServer()
     {
-        if (LocalServerRunning) return;
+        if (!LocalServerAvailable || LocalServerRunning) return;
         var log = new ServerLog();
         log.Written += entry => Dispatcher.UIThread.Post(() => AddLocalServerLog(entry));
         var server = new LocalSmmServer(LocalServerOptions, log, new PreviewArchiveBudget(_previewPolicy));

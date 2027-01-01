@@ -896,7 +896,7 @@
           </Border>
         </Grid>
       </TabItem>
-      <TabItem x:Name="LocalServerTab" Header="Local Server">
+      <TabItem x:Name="LocalServerTab" Header="Local Server" IsVisible="False">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Spacing="12" Margin="0,12,0,0">
             <!-- Local Super Mario Maker server: courses from the level API, Cemu connects to it -->
